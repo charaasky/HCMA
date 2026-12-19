@@ -265,32 +265,56 @@ def _drop_privileges():
     return os.geteuid() != 0 and os.getuid() != 0
 
 
+CONNECT_MAX_TRIES = int(os.environ.get("HCMA_TOOL_CONNECT_TRIES", "10"))
+CONNECT_RETRY_S = float(os.environ.get("HCMA_TOOL_CONNECT_RETRY", "2.0"))
+
+
 def main():
-    # one-shot: conecta, resuelve UNA tarea, y RETORNA (exit). El `poweroff` lo hace /init como
-    # root (este proceso corre sin privilegios). Reintenta solo si el connect falla (el supervisor
-    # puede no estar escuchando todavía en el arranque).
+    # one-shot: conecta (retry acotado SOLO del connect), resuelve UNA tarea, y RETORNA siempre.
+    # El `poweroff` lo hace /init como root (este proceso corre sin privilegios).
     if not _drop_privileges():
         print("[tool-guest] FAILED to drop privileges; refusing to run as root", file=sys.stderr)
         return
-    while True:
-        sock = None
+
+    # (issue #223) retry del connect SOLO, acotado en intentos: el supervisor puede no estar
+    # escuchando todavía en el arranque. Una tarea que falló tras conectar NO debe reintentar.
+    sock = None
+    for intento in range(CONNECT_MAX_TRIES):
         try:
             sock = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
             sock.settimeout(15.0)
             sock.connect((CID_HOST, VSOCK_PORT))
-            print("[tool-guest] connected uptime=%.2f" % _uptime(), file=sys.stderr)
-            handle_one_task(sock)
-            print("[tool-guest] done uptime=%.2f" % _uptime(), file=sys.stderr)
-            return
+            break
         except Exception as e:
-            print("[tool-guest] reconectando (%s)" % e, file=sys.stderr)
-        finally:
+            print("[tool-guest] conectando (%d/%d): %s" % (intento + 1, CONNECT_MAX_TRIES, e),
+                  file=sys.stderr)
             if sock is not None:
                 try:
                     sock.close()
                 except Exception:
                     pass
-        time.sleep(2)
+                sock = None
+            time.sleep(CONNECT_RETRY_S)
+    else:
+        print("[tool-guest] connect agotado (%d intentos); apagando la VM" % CONNECT_MAX_TRIES,
+              file=sys.stderr)
+        return
+
+    print("[tool-guest] connected uptime=%.2f" % _uptime(), file=sys.stderr)
+
+    # (issue #223) UNA sola tarea, en try/finally que cierra el socket; SIEMPRE retorna (incluso
+    # ante error de framing/tarea) para que /init apague la VM en vez de reintentar hasta exec_timeout.
+    try:
+        handle_one_task(sock)
+        print("[tool-guest] done uptime=%.2f" % _uptime(), file=sys.stderr)
+    except Exception as e:
+        print("[tool-guest] task error (apagando): %s" % e, file=sys.stderr)
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

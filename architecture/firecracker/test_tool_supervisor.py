@@ -266,6 +266,27 @@ def test_vcs_strict_blocks_before_vm():
           len(lines) == 1 and json.loads(lines[0])["estado"] == "error")
 
 
+def test_orphan_match_exacto():
+    """(issue #223) sweep_orphans solo mata firecracker con NUESTRO --api-sock exacto."""
+    api = "/run/hcma-firecracker/tool-4.sock"
+    good = (b"/usr/bin/firecracker\x00--api-sock\x00" + api.encode() +
+            b"\x00--config-file\x00/x.json\x00")
+    check("firecracker con --api-sock exacto => True",
+          ToolSupervisor._cmdline_is_firecracker(good, api) is True)
+    other = b"/usr/bin/firecracker\x00--api-sock\x00/run/hcma-firecracker/tool-9.sock\x00"
+    check("firecracker con OTRO --api-sock => False",
+          ToolSupervisor._cmdline_is_firecracker(other, api) is False)
+    principal = b"/usr/bin/firecracker\x00--api-sock\x00/run/hcma-firecracker/api.sock\x00"
+    check("microVM principal del agente (api-sock distinto) => False",
+          ToolSupervisor._cmdline_is_firecracker(principal, api) is False)
+    nofire = b"/bin/sh\x00-c\x00echo firecracker\x00"
+    check("no-firecracker con 'firecracker' en args => False",
+          ToolSupervisor._cmdline_is_firecracker(nofire, api) is False)
+    sinapi = b"/usr/bin/firecracker\x00--config-file\x00/x.json\x00"
+    check("firecracker sin --api-sock => False",
+          ToolSupervisor._cmdline_is_firecracker(sinapi, api) is False)
+
+
 if __name__ == "__main__":
     test_happy_path()
     test_exec_timeout()
@@ -274,5 +295,6 @@ if __name__ == "__main__":
     test_image_mismatch_fail_closed()
     test_image_match_proceeds()
     test_vcs_strict_blocks_before_vm()
+    test_orphan_match_exacto()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
