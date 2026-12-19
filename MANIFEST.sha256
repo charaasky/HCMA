@@ -1,5 +1,5 @@
 {
- "commit": "31049c655e07ca2e789d38f8b2ac2b6fa6b9fb4b",
+ "commit": "cce47e7640bda98edf34b1534f891d43505feaac",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -439,7 +439,7 @@
   "architecture/scripts/test_get_version.py": "9bea100e2ab1ccf5dfa950b4c436f110fdeed42a5eeba40d8dc25b050364194b",
   "architecture/scripts/test_golden.py": "f8c048c3635f5b7bf233f47875169dc23b4d9e2bb5bdc1b59750e91439a54a3e",
   "architecture/scripts/test_governance_falsification.py": "4fe561f95c13c3fac97d09aa6f04f5b9832e4bf2dba52910cbee7792456b73dc",
-  "architecture/scripts/test_governed_action.py": "f44b9e73a1bce6b3f6a411536847cffd3567ab776df790ea82f21d4909d394e1",
+  "architecture/scripts/test_governed_action.py": "1bf169013499456cddde53c27bf9353e8ce7ebe9587759b459bf8bfd79e6bdc4",
   "architecture/scripts/test_governed_quorum.py": "c4462c41fb1a845aa13dacf696bbec27074b89183a9806d284a2c16df9febd62",
   "architecture/scripts/test_governed_service_stop.py": "121d74702456c0486cf0e3687c5d607f3e6bf01fe110f8b0ceb9399936f922a6",
   "architecture/scripts/test_grade_e2e.py": "10c93066ee9605e8c4a9ee2df023bec2fae549cbd573a3e55344bcb6168b1ca0",
