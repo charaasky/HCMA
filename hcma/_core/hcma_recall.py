@@ -118,7 +118,12 @@ def _search(memory, method, q, top_k, user, strict=False):
         return fn(q, **kwargs) or []
     except MemoryReadError:
         raise
-    except TypeError:
+    except TypeError as e:
+        # (#229) solo el TypeError de "unexpected keyword argument" es un fallo de FIRMA de kwarg
+        # (backend RAM sin usuario/strict). Un TypeError interno del store (p.ej. SQLite) se propaga:
+        # no debe degradar en silencio a [] (NO_HIT).
+        if "unexpected keyword" not in str(e):
+            raise
         # Backend que no acepta `usuario`/`strict` (RAM prototype): no es un store corrupto, solo
         # no tiene ese kwarg. Sin `usuario` no hay scope => no search (fail-closed, como antes).
         # Si solo falta `strict`, reintenta sin él (el backend simple no tiene store persistente).
@@ -213,11 +218,15 @@ def resolve(query, memory, top_k=5, user=None):
     if hits:
         # H3 (anti-ambigüedad): varios hechos con cobertura plena de la key NO se resuelven
         # eligiendo uno en silencio; se devuelven TODOS (orden determinista). RECALL_PURO sólo si
-        # TODOS los hits plenos no dejan residuo (respuesta determinista completa); si alguno deja
-        # residuo, es HIT_CONTEXTUAL (el LLM responde, advisory).
-        puros = [h for h in hits if not h["residuo"]]
-        chosen = _rank(puros) if puros else _rank(hits)
-        kind = "RECALL_PURO" if puros else "HIT_CONTEXTUAL"
+        # TODOS los hits (hechos, no alias) no dejan residuo; si ALGUNO deja residuo, es
+        # HIT_CONTEXTUAL (el LLM responde, advisory). Las aristas alias:* son metadata de
+        # indirección, no hechos que respondan: no participan de la decisión.
+        facts = [h for h in hits if not (h["fact"].get("key") or "").startswith("alias:")]
+        base = facts or hits
+        puros = [h for h in base if not h["residuo"]]
+        all_puros = len(puros) == len(base)
+        chosen = _rank(base)
+        kind = "RECALL_PURO" if all_puros else "HIT_CONTEXTUAL"
         ev = {"Q": sorted(Q), "K": chosen[0]["K"], "m": chosen[0]["m"],
               "cob_key": round(chosen[0]["cob_key"], 4), "residuo": chosen[0]["residuo"],
               "hits": len(hits), "ambiguo": len(chosen) > 1}
@@ -237,9 +246,12 @@ def resolve(query, memory, top_k=5, user=None):
     hits_c, relevant_c = _evaluate(cands_c, Q)
 
     if hits_c:
-        puros_c = [h for h in hits_c if not h["residuo"]]
-        chosen_c = _rank(puros_c) if puros_c else _rank(hits_c)
-        kind = "HIT_CLAIMED" if puros_c else "HIT_CONTEXTUAL"
+        facts_c = [h for h in hits_c if not (h["fact"].get("key") or "").startswith("alias:")]
+        base_c = facts_c or hits_c
+        puros_c = [h for h in base_c if not h["residuo"]]
+        all_puros_c = len(puros_c) == len(base_c)
+        chosen_c = _rank(base_c)
+        kind = "HIT_CLAIMED" if all_puros_c else "HIT_CONTEXTUAL"
         ev = {"Q": sorted(Q), "K": chosen_c[0]["K"], "m": chosen_c[0]["m"],
               "cob_key": round(chosen_c[0]["cob_key"], 4), "residuo": chosen_c[0]["residuo"],
               "hits": len(hits_c), "ambiguo": len(chosen_c) > 1}

@@ -277,6 +277,9 @@ def _dechunk(body):
                 size = int(data[:i].split(b";")[0].strip(), 16)
             except ValueError:
                 return body
+            # (#229) un tamaño negativo (p.ej. "-1") es válido para int() y distorsiona el slicing.
+            if size < 0:
+                return body
             rest = data[i + 2:]
             if size == 0:
                 return bytes(out)
@@ -303,19 +306,31 @@ def _snapshot(intent, req, body_bytes):
     status = None
     content_type = None
     redirect_no_seguido = False
-    # separate header (up to CRLFCRLF) from body
+    # separate header (up to CRLFCRLF) from body, skipping 1xx preliminary responses
     head_bytes = body_bytes
     body_content = body_bytes
     if b"\r\n\r\n" in body_bytes:
         head_bytes, body_content = body_bytes.split(b"\r\n\r\n", 1)
-    lines = head_bytes.split(b"\r\n")
-    if lines and lines[0].startswith(b"HTTP/"):
-        parts = lines[0].split(b" ", 2)
-        if len(parts) >= 2:
-            try:
-                status = int(parts[1])
-            except ValueError:
-                status = None
+    while True:
+        lines = head_bytes.split(b"\r\n")
+        if lines and lines[0].startswith(b"HTTP/"):
+            parts = lines[0].split(b" ", 2)
+            if len(parts) >= 2:
+                try:
+                    status = int(parts[1])
+                except ValueError:
+                    status = None
+        # (#229) saltar respuestas preliminares 1xx (p.ej. "100 Continue"): el estado real y los
+        # headers del 200 OK van DESPUÉS, no deben entrar en el cuerpo hasheado.
+        if status is not None and 100 <= status < 200 and b"\r\n\r\n" in body_content:
+            head_bytes, body_content = body_content.split(b"\r\n\r\n", 1)
+            continue
+        break
+    # (#229) fail-closed: una respuesta sin estado HTTP final (truncada, no-HTTP, o solo 1xx) no
+    # debe reportarse como `ok: True` hasheando bytes crudos.
+    if status is None or (100 <= status < 200):
+        return {"ok": False, "blocked": True,
+                "detail": "proxy: respuesta sin estado HTTP final (truncada o no-HTTP)"}
     if status is not None and 300 <= status < 400:
         redirect_no_seguido = True
     chunked = False
