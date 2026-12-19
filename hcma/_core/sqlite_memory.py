@@ -527,8 +527,12 @@ class HCMAMemorySQLite:
         if read_only:
             # Read-only dashboard/audit mode opens with mode=ro, without write PRAGMAs or schema
             # creation. Any attempted write raises "readonly database".
-            self.conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            # (issue #218) busy_timeout evita 'database is locked' bajo WAL/ráfaga del monitor, y
+            # `quote` escapa '?'/'#' en el path (la interpolación directa en la URI fallaba).
+            from urllib.parse import quote
+            self.conn = sqlite3.connect(f"file:{quote(path, safe='/')}?mode=ro", uri=True)
             self.conn.row_factory = sqlite3.Row
+            self.conn.execute("PRAGMA busy_timeout=5000")
             return
         self.conn = sqlite3.connect(path)
         self.conn.row_factory = sqlite3.Row

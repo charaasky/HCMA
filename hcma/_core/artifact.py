@@ -23,6 +23,8 @@ import tempfile
 
 ARTIFACT_PREFIX = "artefacto:"
 ARTIFACT_DIR = os.environ.get("HCMA_ARTIFACT_DIR", "/var/lib/hcma/artifacts")
+# (issue #218) tope de tamaño al VALIDAR un artefacto (defensa contra un archivo gigante/symlink).
+ARTIFACT_MAX_BYTES = int(os.environ.get("HCMA_ARTIFACT_MAX_BYTES", str(64 * 1024 * 1024)))
 
 ARTIFACT_KINDS = {"pdf", "svg", "png", "code", "markdown", "tex", "json", "txt"}
 
@@ -159,13 +161,21 @@ def register_artifact(m, kind, filename, data, *, source="monitor", meta=None,
     h = content_hash(data)
     key = ARTIFACT_PREFIX + h
 
+    # (issue #218) si el hash ya está revocado, no escribir el archivo en disco (evita reescribir
+    # un hash revocado en ARTIFACT_DIR y bytes huérfanos).
+    if m.is_revoked(key):
+        return {"ok": False, "detalle": "artefacto revocado: %s" % h}
+
+    path = _artifact_path(h)
+    existed_before = os.path.exists(path)
+
     # atomic write (temp + replace, same filesystem)
     try:
         os.makedirs(ARTIFACT_DIR, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=ARTIFACT_DIR, prefix=".art_")
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        os.replace(tmp, _artifact_path(h))
+        os.replace(tmp, path)
     except Exception as e:
         try:
             os.remove(tmp)
@@ -188,6 +198,12 @@ def register_artifact(m, kind, filename, data, *, source="monitor", meta=None,
                           meta={"tipo": "artefacto", **(meta or {})},
                           session_id=session_id or "~anon")
     except Exception as e:
+        # (issue #218) si el write falla y el archivo NO existía antes, limpiar el huérfano.
+        if not existed_before:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
         return {"ok": False, "detalle": "write rejected: %s" % e}
     return {"ok": True, "content_hash": h, "key": key, "version": version}
 
@@ -209,8 +225,13 @@ def validate_artifact(m, h):
     if fact is None or fact.get("stale") or m.is_revoked(ARTIFACT_PREFIX + h):
         return {"ok": False, "detalle": "artefacto revocado o no vigente"}
 
+    path = _artifact_path(h)
     try:
-        with open(_artifact_path(h), "rb") as f:
+        # (issue #218) O_NOFOLLOW (no seguir symlinks) + tope de tamaño antes de leer.
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        with os.fdopen(os.open(path, flags), "rb") as f:
+            if os.fstat(f.fileno()).st_size > ARTIFACT_MAX_BYTES:
+                return {"ok": False, "detalle": "artefacto excede el tope de tamaño"}
             data = f.read()
     except OSError:
         return {"ok": False, "detalle": "archivo del artefacto no encontrado"}
@@ -252,7 +273,8 @@ def list_artifacts(m):
     out = []
     for k in m.raw_keys(ARTIFACT_PREFIX):
         f = m.current_raw(k)
-        if f is None:
+        # (issue #218) ocultar artefactos revocados (stale o con tombstone), igual que validate_artifact.
+        if f is None or f.get("stale") or m.is_revoked(k):
             continue
         v = f.get("value") or {}
         out.append({"content_hash": k[len(ARTIFACT_PREFIX):], "kind": v.get("kind"),

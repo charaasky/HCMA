@@ -319,8 +319,10 @@ def main():
     # 1. verify checkpoint
     ckp = verify_checkpoint()
     print("checkpoint:", ckp["detalle"])
-    if ckp["ok"] is False and os.path.exists("/etc/hcma/checkpoint.json"):
-        # there is a checkpoint but it did not verify => FAIL-CLOSED
+    # (issue #218) fail-closed REAL: si el checkpoint no verifica y existe checkpoint.json O
+    # checkpoint.pub (despliegue con checkpoint firmado), el monitor muere. Borrar checkpoint.json
+    # con checkpoint.pub presente NO puede degradar a arranque sin verificación.
+    if ckp["ok"] is False and (os.path.exists(CKP_JSON) or os.path.exists(CKP_PUB)):
         print("MONITOR MUERE: checkpoint no verificado", file=sys.stderr)
         sys.exit(1)
 

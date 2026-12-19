@@ -82,7 +82,23 @@ def _audit_anchor(conn, anchor_path, seq_total=None):
             if detached_signature:
                 problemas.append({"tipo": "ancla_firma_desvinculada",
                                   "firma_seq": seq, "firma_head": head_f})
-    if integra is False:
+    # (issue #218) truncamiento contra el ancla: el ÚLTIMO (seq, head_hash) de ancla.log debe existir
+    # con ese hash en facts_log. `_inputs` (antes descartado) es la lista de entradas del ancla; su
+    # último elemento es el checkpoint más reciente. Detecta truncamiento tanto en `ancla_sin_firma`
+    # como en la cola posterior al checkpoint firmado (que `signed_head()` no cubre).
+    truncated = False
+    if integra and _inputs:
+        last = _inputs[-1]
+        a_seq = last.get("seq")
+        a_head = last.get("head_hash")
+        if isinstance(a_seq, int) and isinstance(a_head, str) and a_head:
+            row = conn.execute("SELECT hash FROM facts_log WHERE seq=?", (a_seq,)).fetchone()
+            if row is None or row["hash"] != a_head:
+                problemas.append({"tipo": "store_truncado",
+                                  "detalle": (f"facts_log no alcanza el último checkpoint del ancla "
+                                              f"(seq={a_seq}, head={a_head[:12]}...)")})
+                truncated = True
+    if integra is False or truncated:
         garantia = "consistencia_interna"
     elif signature.get("presente") and signature.get("valida") and not detached_signature:
         # La firma es un checkpoint PERIÓDICO: cubre SOLO hasta firma_seq. Si hay cola sin firmar,
@@ -135,6 +151,8 @@ def audit(path, anchor_path=None):
             try:
                 pl = json.loads(r["payload"])
             except Exception:
+                problemas.append({"tipo": "payload_invalido", "seq": r["seq"],
+                                  "contexto": "downgrade_payload"})
                 continue
             if pl.get("pv") != 2:
                 problemas.append({"tipo": "downgrade_payload", "seq": r["seq"],
@@ -200,6 +218,7 @@ def audit(path, anchor_path=None):
         try:
             pl = json.loads(r["payload"])
         except Exception:
+            problemas.append({"tipo": "payload_invalido", "contexto": "chain_nonces"})
             continue
         n = pl.get("nonce")
         if n:

@@ -169,10 +169,16 @@ class PublicAnchor:
         pub_hex = FA.derive_public_hex(private_key_bytes)
         sig_path = get_sig_path()
         os.makedirs(os.path.dirname(sig_path), exist_ok=True)
-        with open(sig_path, "w", encoding="utf-8") as f:
+        # (issue #218) escritura ATÓMICA: temp + fsync + os.replace. Un corte a mitad de un
+        # open(...) directo dejaba ancla.sig truncado → ancla_firma_invalida (FROZEN).
+        tmp = sig_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"seq": last["seq"], "head_hash": last["head_hash"], "firma": signature},
                       f, sort_keys=True)
             f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, sig_path)
         return signature, pub_hex
 
     def signed_head(self):
