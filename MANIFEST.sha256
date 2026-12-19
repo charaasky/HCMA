@@ -1,5 +1,5 @@
 {
- "commit": "249d6153da609b7c53edec0978903d0d41d470bc",
+ "commit": "ddd448d92d7f9f6216caeb22cb7f20648dbdead2",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -449,7 +449,7 @@
   "architecture/scripts/test_hcma_properties.py": "471c6f12336aedabb48b3317f347bbb2ae6d8925aa718bbf0fdd9aac637da9a6",
   "architecture/scripts/test_hcma_proxy.py": "ad4f129008d149b40255fa49793fbe52fe376b01c6541e5a2947d908af295198",
   "architecture/scripts/test_incident_lifecycle.py": "bdf6797713a333314beaa3ff68b4cd1d82cac3b876054fc8499101e50d07abd6",
-  "architecture/scripts/test_ingest_ssrf.py": "07e9a2a1106a68c1b049bb9063b798069c849a0425f01d0d40fe27082c62fb48",
+  "architecture/scripts/test_ingest_ssrf.py": "d147db8f076bc15e71d28dfdc14ec3f34c2f2f59e22c3649321729fd6b2c947f",
   "architecture/scripts/test_ingesta_mcp.py": "16a5f0a9bd758648ed33fc5bba1ddbe4578ddf8614c227cd52421f824aa8967e",
   "architecture/scripts/test_inventory.py": "edfa94418562f93e0e025fee8d1b28f9010e72d70d67bef529f0e5f1fd53ea29",
   "architecture/scripts/test_ip_global_v4.py": "8af48d0195c97983aab84908714fd9a89097f9665686aad8224bc29901bcb059",
