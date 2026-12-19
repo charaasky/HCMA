@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `0a0e20e`
-- **en-vuelo:** _(nada)_ — #225 **mergeado** (#240, merge commit `0a0e20e`, no squash). **Próximo: #226** (Deploy: colisión `hcma-llm` usuario/grupo + `DASH_USER` firecracker + código self-owned monitor/proxy lib).
+- **branch:** `feature/226-deploy-llm-fwd-dashuser-lib-ownership`
+- **HEAD:** `a6a5d9a`
+- **en-vuelo:** **#226** implementado + revisión pre-merge (round 2): `chgrp` de `[4/6]` acotado (sin `-R` sobre todo `/var/lib/hcma-monitor`; `store/` 2750 + `nonces.log`), `chmod u=rwX,g=rX,o=` en `hcma/`, y limpieza de `__pycache__` raíz en ambos `deploy_*_lib.sh`. Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR #241 abierto, esperando CI 8/8 verde + revisión humana del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
