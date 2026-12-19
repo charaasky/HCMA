@@ -32,7 +32,7 @@ _(vacío)_
   fallara a mitad del lote quedarían escrituras previas; acotado (tier `observed` 0/0 + dedup M0), pospuesto.
   · _(orden P2)_ **auditoría adversarial MCP E2E** primero (corre en el mismo host, sin dependencias
   externas); **validación VCS en segunda máquina** a la espera de otra CPU (Intel L3 inclusiva / MBA).
-  · _(auditoría 4 pasadas → issues consolidados)_ **#209** (quórum monitor + binding de `payload`),
+  · _(auditoría 6 pasadas → issues consolidados)_ **#209** (quórum monitor + binding de `payload`),
     **#218** (Core/Auditoría: nonces `prev`, `_audit_anchor` truncamiento, checkpoint fail-open,
     `busy_timeout`+URI, `sign_head` atómico, `artifact.py`), **#219** (Dashboard/Auth/DoS: `auth.py`,
     `writeback.db`, deque rate limiter, `_TTL` monotonic, Slowloris, SSRF `_fetch_url_text`), **#220**
@@ -42,7 +42,10 @@ _(vacío)_
     (`security_scan._clamscan` fail-open rc>=2), **#223** (tool_supervisor `sweep_orphans` SIGKILL +
     tool_guest retry + estado sin lock), **#224** (sign_checkpoint clave 0600 + write_anchor atómico +
     mcp_egress key_file), **#225** (concurrencia: llm_egress deadline, llm_vsock hilos, lean_verifier,
-    hcma_services, `_test_omml.docx`, monitor_multiplex). Orden sugerido: #209 → #218 → #219 → #220 → #221 → #222 → #223 → #224 → #225.
+    hcma_services, `_test_omml.docx`, monitor_multiplex), **#226** (Deploy: colisión `hcma-llm`
+    usuario/grupo + `DASH_USER` firecracker + código self-owned monitor/proxy lib), **#227**
+    (Deploy/audit: auditd.rules + system_manifest.py + state_cutover.sh nonces.log + firecracker pin +
+    provenance.py HMAC). Orden sugerido: #209 → #218 → #219 → #220 → #221 → #222 → #223 → #224 → #225 → #226 → #227.
   · _(P2, sin issue propio — nota consolidada)_ `memory_soc` (Unicode Bidi/Tags + ReDoS + invisibles);
     `dense_retrieval_service` logging/head-of-line + `retrieve_semantic` O(N) + `llm_config` sobrelectura;
     temp dirs kicad/ngspice; CI `requirements.lock`+`--require-hashes` + bandit coverage + `pyproject` 0.2.0;
@@ -195,6 +198,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · **pasada 6 → issues #226–#227** (Deploy: colisión `hcma-llm` usuario/grupo + `DASH_USER` firecracker + código self-owned monitor/proxy lib; Deploy/audit: auditd.rules + system_manifest.py + state_cutover.sh + firecracker pin + provenance.py HMAC). Colisión `hcma-llm` **verificada contra código** (`llm-egress/deploy.sh` `groupadd hcma-llm` vs `firecracker/deploy.sh` `useradd hcma-llm`). Sin ramas ni código: `main` intacto, solo `SESSION_STATE.md`.
 
 - `2026-12-18` · agente · **pasada 4 → issues #221–#225** (Ingesta SSRF/OOM, `security_scan._clamscan` fail-open, tool_supervisor/tool_guest, sign_checkpoint + mcp_egress key_file, concurrencia/operación). **Corrección #220**: retirado `skill_lib` bwrap (ya resuelto en `cdd7c8c`, verificado contra `skill_lib.execute_in_subprocess` → `run_sandboxed`). Sin ramas ni código: `main` intacto, solo `SESSION_STATE.md`.
 
