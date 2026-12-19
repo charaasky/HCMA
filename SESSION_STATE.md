@@ -11,10 +11,10 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/2b-ratification-snapshot`
-- **HEAD:** `96128da`
-- **en-vuelo:** 2B — snapshot firmado de ratificación Lean (`--export`/`--check-snapshot`). Revisión pre-merge aplicada (fail-closed en `--check-snapshot` + verificación de `esquema`). Pendiente PR a `main`.
-  Falta (loop humano): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el gate a *gating*.
+- **branch:** `main`
+- **HEAD:** `120b3e0`
+- **en-vuelo:** _(nada)_ — 2B snapshot **mergeado** (#206, merge commit, no squash).
+  Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
@@ -23,8 +23,9 @@ _(vacío)_
   · _(signing oracle → **#205**)_ cerrarlo de verdad exige aprobación **out-of-band** (CLI TTY bajo
   UID/sesión separado, como `sign_checkpoint.py`, o token hardware/WebAuthn). Si el quórum del dashboard
   opera sin interacción TTY, asumirlo explícitamente como límite del modelo de amenazas.
-  · _(2B ratificación Lean)_ política de cobertura CI: ver sección «2B — política de CI» (Fase 1 piso
-  `opaque/axiom/inductive/structure/def`; Fase 2 `--include-sustantivos`; snapshot firmado + `--check-snapshot`).
+  · _(2B ratificación Lean, **loop humano**)_ snapshot `--export`/`--check-snapshot` **MERGEADO** (#206).
+  Falta: generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en
+  Secrets para pasar el paso CI de *informativo* a *gating* (ver sección «2B — política de CI»).
   · `ingest_mcp` fuera del panel (frontera UID). `schematic_svg.svg_to_pdf` in-process (SVG mínimo).
   · _(residual #178, sin issue propio)_ `style-src 'unsafe-inline'` (CSS injection, riesgo menor) pendiente de refactor de hojas de estilo.
   · _(residual `mcp_ingestor`, sin issue propio)_ fase 2 no transaccional: si `sqlite_memory.write()`
@@ -178,6 +179,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · 2B **MERGEADO** (#206 a `main`, merge commit `120b3e0`, no squash): snapshot firmado de ratificación Lean con los 3 fixes de revisión (fail-closed sin `--pubkeys`, `esquema` validado + re-verificado, `ci.yml` sin `|| echo`). Manifest firmado (`96128da`) alcanzable en `main`; fingerprint `f8577224…`. CI 7/7 verde. Rama `feature/2b-ratification-snapshot` borrada (remota + local). **Falta (loop humano):** generar/firmar el snapshot base de Fase 1 (64) y fijar `HCMA_RATIFY_PUBKEYS`.
 
 - `2026-12-18` · agente · 2B revisión pre-merge (en rama `feature/2b-ratification-snapshot`): **3 fixes de revisión** — (1) `--check-snapshot` sin `--pubkeys` ahora **fail-closed** (`return 2`; el modo informativo queda solo explícito vía `--allow-unsigned`, nunca degradación silenciosa); (2) `esquema` ahora se **valida** (`esquema not in SS.SCHEMES` → `badsig`) y la firma se re-verifica con `scheme=esquema` (`verify_ratification`/`pubkey_valid` ganan `scheme=None` retrocompatible); (3) `ci.yml` sin `|| echo` — si el snapshot existe pero falta `HCMA_RATIFY_PUBKEYS` → `exit 1` (fail-closed). Manifest re-firmado (644 archivos, fingerprint `f8577224…`). Suite 343 passed / 262 subtests (único fallo esperado `test_attest` por drift, resuelto al re-firmar). **Falta (loop humano):** generar/firmar el snapshot base de Fase 1 (64) y fijar `HCMA_RATIFY_PUBKEYS`.
 
