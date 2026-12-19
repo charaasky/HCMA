@@ -310,12 +310,23 @@ def _send_upstream(req, key, resolver=None, ssl_context=None):
         t_req = time.monotonic()
         conn.request(req["method"], req["path"], body=body, headers=headers)
         st["phase"] = "response"
+        # (issue #225) deadline no inflable: una vez conectado (conn.request), acotar cada
+        # read al tiempo RESTANTE en vez de reiniciar el timeout total. conn.sock es None antes
+        # de conectar, por eso setttimeout se aplica sólo cuando el socket ya existe.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise socket.timeout("total deadline exceeded before response")
+        if conn.sock is not None:
+            conn.sock.settimeout(remaining)
         resp = conn.getresponse()
         st["ttfb_ms"] = (time.monotonic() - t_req) * 1000
         chunks, total = [], 0
         while True:
-            if time.monotonic() > deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 raise socket.timeout("total deadline exceeded while reading response")
+            if conn.sock is not None:
+                conn.sock.settimeout(remaining)
             fact = resp.read(65536)
             if not fact:
                 break

@@ -321,8 +321,11 @@ class MultiAgentLoop:
         """
         # (hallazgo 4) re-chequear el bloqueo por identidad en CADA op, no solo al saludo: si un
         # incidente se registra DESPUÉS del saludo (por otro canal), el peer queda bloqueado sin
-        # esperar a reconectar. Cubre además el reconnect sin saludo vía session_id.
-        if not getattr(peer, "governance", False):
+        # esperar a reconectar.
+        # (issue #225) SOLO para peers de AGENTE (agent_id conocido). Un watcher (agent_id None) NO
+        # se auto-bloquea: reporta incidentes de OTROS agentes, no el suyo.
+        if (not getattr(peer, "governance", False)
+                and getattr(peer, "agent_id", None) is not None):
             m = self._memory()
             if m is not None:
                 try:
@@ -373,6 +376,16 @@ class MultiAgentLoop:
             # (H1 re-verificado) host watchers ONLY. A client that never greets must NOT get
             # AGENT_OPS: agent ops require the saludo_sesion greeting (the launcher greets before
             # handing the FD). WATCHER_OPS remain here for the trusted host watchers (detection).
+            # (issue #225) los WATCHER_OPS del socket regular solo se aceptan de un par de CONFIANZA
+            # (root o el monitor), verificado por SO_PEERCRED.
+            uid = _peer_uid(peer.sock)
+            if uid not in (0, os.getuid()):
+                try:
+                    IPC.send_frame(peer.sock, {"ok": False, "denegado": True,
+                                               "detalle": "watcher peer UID not authorized"})
+                except (OSError, IPC.FrameError):
+                    pass
+                return
             allowed = WATCHER_OPS
             canal = "watcher"
             detail = "agent socket: only detection ops until greeted"

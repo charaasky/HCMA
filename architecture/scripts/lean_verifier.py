@@ -18,11 +18,13 @@ The `lean_lint_rapido()` substring is ONLY UX (friendly early rejection), NOT th
 boundary. The real security is sandbox + binding + axiom audit.
 """
 import hashlib
+import itertools
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
 
 DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
 if DEP not in __import__("sys").path and os.path.isdir(DEP):
@@ -318,20 +320,44 @@ def lean_runsc_available():
             and os.path.isdir(GVISOR_BUNDLE + "/rootfs/opt/lean/bin"))
 
 
+_RUNSC_LOCK = threading.Lock()
+_RUNSC_SEQ = itertools.count(1)
+
+
 def _execute_runsc(run_dir, timeout=60):
-    """Runs the gVisor bundle: copies the candidate to GVISOR_WORK (bind-mount to /work in config.json)
-    and runs `runsc run`. Memory is capped by the systemd unit (MemoryMax), not the OCI spec."""
+    """Runs the gVisor bundle SERIALIZADO (GVISOR_WORK es un dir fijo compartido), con un ID de
+    contenedor `runsc` único por corrida, y limpiando GVISOR_WORK en `finally` (issue #225)."""
     # Gate VCS centralizado (fail-closed): misma decisión que bwrap/microVM. Sin esto el camino
     # gVisor/runsc era un bypass del gate (red-team #179 objetivo 3).
     vcs.execution_gate()
-    try:
-        os.makedirs(GVISOR_WORK, exist_ok=True)
-    except OSError:
-        pass
-    shutil.copy(os.path.join(run_dir, "Proof.lean"),
-                os.path.join(GVISOR_WORK, "Proof.lean"))
-    cmd = ["runsc", "--network=none", "run", "--bundle", GVISOR_BUNDLE, "hcma-lean-sandbox"]
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    cid = "hcma-lean-sandbox-%d-%d" % (os.getpid(), next(_RUNSC_SEQ))
+    with _RUNSC_LOCK:
+        try:
+            os.makedirs(GVISOR_WORK, exist_ok=True)
+        except OSError:
+            pass
+        try:
+            # empezar limpio: borrar residuos de una corrida previa (evita olean stale)
+            for f in ("Proof.lean", "Proof.olean"):
+                try:
+                    os.unlink(os.path.join(GVISOR_WORK, f))
+                except OSError:
+                    pass
+            shutil.copy(os.path.join(run_dir, "Proof.lean"),
+                        os.path.join(GVISOR_WORK, "Proof.lean"))
+            cmd = ["runsc", "--network=none", "run", "--bundle", GVISOR_BUNDLE, cid]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            # copiar el .olean de vuelta a run_dir BAJO el lock (el caller lo consume tras el return)
+            if r.returncode == 0:
+                shutil.copy(os.path.join(GVISOR_WORK, "Proof.olean"),
+                            os.path.join(run_dir, "Proof.olean"))
+            return r
+        finally:
+            for f in ("Proof.lean", "Proof.olean"):
+                try:
+                    os.unlink(os.path.join(GVISOR_WORK, f))
+                except OSError:
+                    pass
 
 
 def _microvm_available():
@@ -497,10 +523,7 @@ def lean_connector(artifacto):
         shutil.rmtree(run_dir, ignore_errors=True)
         return _res(KERNEL_REJECTED, (r.stderr or r.stdout or "error de type-checking").strip()[:500])
 
-    # In gVisor the olean stays in GVISOR_WORK (bind to /work); bring it to run_dir for the audit.
-    if runsc_ok:
-        shutil.copy(os.path.join(GVISOR_WORK, "Proof.olean"),
-                    os.path.join(run_dir, "Proof.olean"))
+    # (issue #225) el .olean ya se copió de vuelta a run_dir dentro de _execute_runsc (bajo lock).
 
     # Phase 2 (execution): audit in a SEPARATE process (bwrap), without the LLM's code.
     try:

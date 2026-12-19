@@ -523,6 +523,10 @@ def test_agent_socket_allowlist():
             self.frames = []
         def sendall(self, b):
             self.frames.append(b)
+        def getsockopt(self, level, optname, buflen):
+            # (issue #225) SO_PEERCRED del watcher: este proceso (root o monitor) es el par
+            import struct as _st
+            return _st.pack("3i", os.getpid(), os.getuid(), os.getgid())
 
     def _desp(op, is_vsock=False, greeted=True):
         peer = MP.Peer(None, "agente-1")

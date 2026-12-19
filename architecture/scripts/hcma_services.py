@@ -43,6 +43,12 @@ SERVICES = [
     "hcma-llm-egress",
     "hcma-audit-watcher",
     "hcma-dashboard",
+    # (issue #225) servicios faltantes en el panel de salud (read-only):
+    "hcma-signer",
+    "hcma-mcp-egress",
+    "hcma-dense",
+    "hcma-cloud-hypervisor",
+    "hcma-llm-vsock-forward",
 ]
 
 # Servicios cuyo ciclo de vida el dashboard puede controlar (excluye el dashboard,
@@ -107,15 +113,19 @@ _SHOW_TTL = 15.0
 
 
 def _show_cached(svc):
-    """systemctl show cacheado (el estado no cambia cada request; TTL 15s)."""
+    """systemctl show cacheado (el estado no cambia cada request; TTL 15s).
+
+    (issue #225) NO se cachea el `{}` de un fallo/timeout transitorio de `systemctl show`: un
+    servicio sano no debe reportarse caído durante toda la ventana por UN timeout aislado."""
     now = time.monotonic()
     with _SHOW_LOCK:
         ent = _SHOW_CACHE.get(svc)
         if ent is not None and now - ent[0] < _SHOW_TTL:
             return ent[1]
     s = _show(svc)
-    with _SHOW_LOCK:
-        _SHOW_CACHE[svc] = (now, s)
+    if s:
+        with _SHOW_LOCK:
+            _SHOW_CACHE[svc] = (now, s)
     return s
 
 

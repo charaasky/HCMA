@@ -14,44 +14,61 @@ Env:
   HCMA_LLM_PORT        puerto TCP del llama-server en el guest (default 8080)
 """
 import os
-import select
+import selectors
 import socket
 import threading
 
 VSOCK_PORT = int(os.environ.get("HCMA_LLM_VSOCK_PORT", "5001"))
 LLM_PORT = int(os.environ.get("HCMA_LLM_PORT", "8080"))
 CID_ANY = getattr(socket, "VMADDR_CID_ANY", -1)
+# (issue #225) cota de hilos concurrentes + timeout de inactividad.
+MAX_CONNS = int(os.environ.get("HCMA_LLM_VSOCK_MAX_CONNS", "32"))
+IDLE_TIMEOUT_S = float(os.environ.get("HCMA_LLM_VSOCK_IDLE_TIMEOUT", "300"))
 
 
-def pipe(a, b):
-    """Relé bidireccional con half-close (idéntico al del forwarder). Ver `llm_vsock_forward.py`."""
+def pipe(a, b, timeout=IDLE_TIMEOUT_S):
+    """Relé bidireccional con half-close (idéntico al del forwarder). Ver `llm_vsock_forward.py`.
+
+    (issue #225) `selectors.DefaultSelector` (sin techo FD_SETSIZE) + timeout de inactividad."""
+    a.settimeout(timeout)
+    b.settimeout(timeout)
+    sel = selectors.DefaultSelector()
     a_open = b_open = True
-    while a_open or b_open:
-        readers = [s for s, o in ((a, a_open), (b, b_open)) if o]
-        if not readers:
-            break
-        r, _, _ = select.select(readers, [], [])
-        for s in r:
-            other = b if s is a else a
-            try:
-                data = s.recv(65536)
-            except OSError:
-                data = b""
-            if data:
+    sel.register(a, selectors.EVENT_READ, b)
+    sel.register(b, selectors.EVENT_READ, a)
+    try:
+        while a_open or b_open:
+            events = sel.select(timeout=timeout)
+            if not events:
+                break
+            for key, _ in events:
+                s = key.fileobj
+                other = key.data
                 try:
-                    other.sendall(data)
+                    data = s.recv(65536)
                 except OSError:
-                    a_open = b_open = False
-                    break
-            else:
-                try:
-                    other.shutdown(socket.SHUT_WR)
-                except OSError:
-                    pass
-                if s is a:
-                    a_open = False
+                    data = b""
+                if data:
+                    try:
+                        other.sendall(data)
+                    except OSError:
+                        a_open = b_open = False
+                        break
                 else:
-                    b_open = False
+                    try:
+                        other.shutdown(socket.SHUT_WR)
+                    except OSError:
+                        pass
+                    if s is a:
+                        a_open = False
+                    else:
+                        b_open = False
+                    try:
+                        sel.unregister(s)
+                    except Exception:
+                        pass
+    finally:
+        sel.close()
 
 
 def handle(conn):
@@ -80,10 +97,24 @@ def main():
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind((CID_ANY, VSOCK_PORT))
     srv.listen(64)
+    sem = threading.BoundedSemaphore(MAX_CONNS)
     print("llm_vsock_shim: vsock port %d -> 127.0.0.1:%d" % (VSOCK_PORT, LLM_PORT), flush=True)
+
+    def _worker(c):
+        try:
+            handle(c)
+        finally:
+            sem.release()
+
     while True:
         conn, _ = srv.accept()
-        threading.Thread(target=handle, args=(conn,), daemon=True).start()
+        if not sem.acquire(blocking=False):
+            try:
+                conn.close()
+            except OSError:
+                pass
+            continue
+        threading.Thread(target=_worker, args=(conn,), daemon=True).start()
 
 
 if __name__ == "__main__":
