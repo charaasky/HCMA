@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/224-sign-checkpoint-mcp-keyfile`
-- **HEAD:** `93b8b89`
+- **HEAD:** `d3f0734`
 - **en-vuelo:** **#224** (`sign_checkpoint` clave 0600 + `write_anchor` atómico + `mcp_egress._credencial` key_file) — resuelto en la rama, **PR pendiente de abrir** (freno pre-merge).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#224 revisión pre-merge (round 2)** — `_credencial` valida `isinstance(kf, str)` y captura `ValueError` de `commonpath` (fail-closed). Confirmado: `chmod` antes de `os.replace` en `_atomic_write` y `with os.fdopen(fd)` en `_generate_key`. Manifest re-firmado (648 archivos, `f8577224…`). **Freno: esperar luz verde + CI antes del merge.**
 
 - `2026-12-19` · agente · **#224 resuelto** (en rama `feature/224-sign-checkpoint-mcp-keyfile`, PR pendiente): `sign_checkpoint._generate_key` con `os.open(O_CREAT|O_EXCL, 0600)` (sin ventana 0644 ni TOCTOU) + guard sin subdirectorio + print corregido; `write_anchor` atómico (`_atomic_write` temp+fsync+chmod+`os.replace`+limpieza); `mcp_egress_daemon._credencial` confina `key_file` a `keys_dir` (realpath+commonpath, bloquea `../` y symlinks) y `keys_dir` se thread-ea por `_post_jsonrpc`/`_tools_call_once`/`atender`. Tests `test_sign_checkpoint` (generate_key/write_anchor) + `test_mcp_egress` (key_file confinado) + `fake_post` acepta `keys_dir`. Manifest re-firmado (648 archivos, `f8577224…`). Suite 360 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
 
