@@ -135,6 +135,22 @@ def build_system_manifest():
     cfg_principal = os.path.join(GVISOR_DIR, "bundle", "config.json")
     manifest_value["politica"]["config_bundle_sha256"] = _sha256_file(cfg_principal)
 
+    # (issue #227) congelar también el stack post-gVisor: VMM (Firecracker/Cloud Hypervisor),
+    # imágenes del guest, px-motor + política firmada, clave pública del signer y daemons de egreso.
+    # `_sha256_file`/`_sha256_files_de_dir` devuelven None si el artefacto no está desplegado.
+    manifest_value["despliegue"] = {
+        "firecracker_bin_sha256": _sha256_file("/usr/bin/firecracker"),
+        "cloud_hypervisor_bin_sha256": _sha256_file("/usr/bin/cloud-hypervisor"),
+        "vmlinux_sha256": _sha256_file("/var/lib/hcma-firecracker/vmlinux"),
+        "rootfs_ext4_sha256": _sha256_file("/var/lib/hcma-firecracker/rootfs.ext4"),
+        "firecracker_config_sha256": _sha256_file("/var/lib/hcma-firecracker/config.json"),
+        "px_motor_bin_sha256": _sha256_file("/usr/local/bin/px-motor"),
+        "px_motor_policy_sha256": _sha256_file("/var/lib/px-motor/policy.json"),
+        "signer_pub_sha256": _sha256_file("/var/lib/hcma-signer/humano_ed25519.pub"),
+        "llm_egress_lib_sha256": _sha256_files_de_dir("/usr/local/lib/hcma-llm-egress"),
+        "mcp_egress_lib_sha256": _sha256_files_de_dir("/usr/local/lib/hcma-mcp-egress"),
+    }
+
     return manifest_value
 
 

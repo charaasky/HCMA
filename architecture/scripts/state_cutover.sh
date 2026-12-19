@@ -37,9 +37,9 @@ print_instructions() {
   echo "# 3) Verify that the copy digest matches the checkpoint digest:"
   echo "sha256sum ${STORE_DST} ${STORE_SRC}"
   echo ""
-  echo "# 4) Create an empty nonce log (append-only, owned by the monitor):"
-  echo "sudo install -m 0600 -o ${MONITOR_USER} -g ${MONITOR_USER} /dev/null ${NONCE_DST}"
-  echo "sudo install -m 0600 -o ${MONITOR_USER} -g ${MONITOR_USER} /dev/null ${NONCE_DST}.head"
+  echo "# 4) Create an empty nonce log (append-only, owned by the monitor, readable by audit):"
+  echo "sudo install -m 0640 -o ${MONITOR_USER} -g ${AUDIT_GROUP} /dev/null ${NONCE_DST}"
+  echo "sudo install -m 0640 -o ${MONITOR_USER} -g ${AUDIT_GROUP} /dev/null ${NONCE_DST}.head"
   echo ""
   echo "# 5) Remove the original after verifying the digest:"
   echo "sudo rm ${STORE_SRC}"
@@ -67,9 +67,9 @@ apply_changes() {
     exit 1
   fi
   echo "digest verified: ${DST_SUM}"
-  # Create an empty nonce log.
-  sudo install -m 0600 -o "${MONITOR_USER}" -g "${MONITOR_USER}" /dev/null "${NONCE_DST}"
-  sudo install -m 0600 -o "${MONITOR_USER}" -g "${MONITOR_USER}" /dev/null "${NONCE_DST}.head"
+  # Create an empty nonce log (readable by the audit group, like hcma-setup.sh: 0640).
+  sudo install -m 0640 -o "${MONITOR_USER}" -g "${AUDIT_GROUP}" /dev/null "${NONCE_DST}"
+  sudo install -m 0640 -o "${MONITOR_USER}" -g "${AUDIT_GROUP}" /dev/null "${NONCE_DST}.head"
   echo "nonce log initialized at ${NONCE_DST}"
   # Leave the original for a human to verify and remove manually after inspection.
   echo "NOTE: the original ${STORE_SRC} was NOT removed. Remove it manually after verification:"

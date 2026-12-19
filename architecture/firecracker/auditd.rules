@@ -25,6 +25,16 @@
 -w /var/lib/hcma-monitor -p rwxa -k hcma_secretos
 -w /var/lib/hcma-proxy -p rwxa -k hcma_secretos
 
+# 2b. Secretos incorporados después (#227): clave maestra del signer (#192), denylist, keys de
+# egreso (llm/mcp) y claves públicas ancladas. Defensa en profundidad: `-w /etc/hcma` NO es
+# recursivo, así que cada archivo/directorio sensible necesita su propio watch.
+-w /var/lib/hcma-signer/hcma_validators.key -p rwxa -k hcma_secretos
+-w /etc/hcma/denylist.key -p rwxa -k hcma_secretos
+-w /etc/hcma/llm-keys -p rwxa -k hcma_secretos
+-w /etc/hcma/mcp-keys -p rwxa -k hcma_secretos
+-w /etc/hcma/ancla.pub -p rwxa -k hcma_secretos
+-w /etc/hcma/checkpoint.pub -p rwxa -k hcma_secretos
+
 # 3. Privilege escalation: setuid/setgid/capset from sandbox binaries.
 -a always,exit -F arch=b64 -F exe=/usr/bin/runsc -S setuid -S setgid -S capset -k hcma_priv
 -a always,exit -F arch=b64 -F exe=/usr/bin/firecracker -S setuid -S setgid -S capset -k hcma_priv
