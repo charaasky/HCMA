@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/220-deploy-privileges-ci`
-- **HEAD:** `2ebef4e`
+- **HEAD:** `5366ef1`
 - **en-vuelo:** **#220** (Deploy/Privilegios/CI) — resuelto en la rama, **PR #235 abierto, en revisión pre-merge** (freno).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#220 revisión pre-merge (round 3)** — borde de re-deploy limpio: `[1/5]` vuelve a instalar `px-motor` **solo si `[ ! -x INSTALL_BIN ]`** (host limpio con `POLICY_KEY`/`LEGACY_KEY` preexistente cuyo público == upstream ya no queda sin binario → `-policy-check` no falla); re-deploy con clave rotada conserva el binario. Manifest re-firmado (646 archivos, `f8577224…`). Suite 358 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
 
 - `2026-12-19` · agente · **#220 revisión pre-merge (round 2)** — 3 fixes del review: (1) `hcma-monitor` también a `hcma-gov` vía `usermod` (el `os.chown` de grupo en `gobernanza.sock` exige membresía; `SupplementaryGroups` ya lo daba en runtime, queda explícito); (2) `px-motor/deploy.sh` idempotente al re-deploy: `px-motor` ya no se instala en `[1/5]` con la pública upstream (solo se re-instala en `[2/5]` al rotar clave; con clave existente se conserva el binario correcto, sin romper `-policy-check`); (3) `test_generate_policy.py` negativo determinista (parchea `_uid_firecracker` in-process, ya no depende de la ausencia del usuario). Manifest re-firmado (646 archivos, `f8577224…`). Suite 358 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
 
