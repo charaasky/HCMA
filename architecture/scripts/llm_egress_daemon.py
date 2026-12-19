@@ -301,7 +301,12 @@ def _send_upstream(req, key, resolver=None, ssl_context=None):
         t = time.monotonic()
         ips = resolver(req["host"], req["port"])
         st["dns_ms"] = (time.monotonic() - t) * 1000
-        conn = _ConnPinned(req["host"], req["port"], ips[0], ctx, req["timeout_s"], st)
+        # (issue #225) la conexión/TLS se acotan al tiempo RESTANTE tras el DNS, no al timeout
+        # total: una resolución lenta ya no regala otro timeout_s completo a connect()/TLS.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise socket.timeout("total deadline exceeded after DNS")
+        conn = _ConnPinned(req["host"], req["port"], ips[0], ctx, remaining, st)
         headers = {"accept": "application/json", "user-agent": "hcma-llm-egress/" + VERSION,
                    "connection": "close"}
         headers.update(req["headers"])
@@ -310,12 +315,23 @@ def _send_upstream(req, key, resolver=None, ssl_context=None):
         t_req = time.monotonic()
         conn.request(req["method"], req["path"], body=body, headers=headers)
         st["phase"] = "response"
+        # (issue #225) deadline no inflable: una vez conectado (conn.request), acotar cada
+        # read al tiempo RESTANTE en vez de reiniciar el timeout total. conn.sock es None antes
+        # de conectar, por eso setttimeout se aplica sólo cuando el socket ya existe.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise socket.timeout("total deadline exceeded before response")
+        if conn.sock is not None:
+            conn.sock.settimeout(remaining)
         resp = conn.getresponse()
         st["ttfb_ms"] = (time.monotonic() - t_req) * 1000
         chunks, total = [], 0
         while True:
-            if time.monotonic() > deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 raise socket.timeout("total deadline exceeded while reading response")
+            if conn.sock is not None:
+                conn.sock.settimeout(remaining)
             fact = resp.read(65536)
             if not fact:
                 break

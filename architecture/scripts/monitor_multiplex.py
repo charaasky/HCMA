@@ -155,7 +155,7 @@ class MultiAgentLoop:
     _legacy_instancia = _instancia
 
     def __init__(self, facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
-                 max_gob=8, vsock_sock=None, frame_deadline=10.0, gov_uids=None):
+                 max_gob=8, vsock_sock=None, frame_deadline=10.0, gov_uids=None, watcher_uids=None):
         self.facade = facade
         # Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor
         # escucha en DOS sockets de agente: el regular (watchers host: kernel_observer/audit)
@@ -168,6 +168,9 @@ class MultiAgentLoop:
         # (#220) UIDs autorizados para gobernanza vía SO_PEERCRED. None = sin validación (modo
         # in-process de tests / retrocompat); un set vacío = fail-closed (ningún par autorizado).
         self.gov_uids = gov_uids
+        # (#225) UIDs autorizados para WATCHER_OPS vía SO_PEERCRED en el socket regular. None = sin
+        # validación (solo tests unitarios in-process); un set vacío = fail-closed (ningún watcher).
+        self.watcher_uids = watcher_uids
         # (#21) socket vsock (canal del guest Firecracker): identidad ESTABLE por canal, no por
         # saludo. El guest es no confiable y conecta SIEMPRE por acá; el bloqueo debe sobrevivir a
         # la reconexión aunque el guest no envíe saludo.
@@ -321,8 +324,12 @@ class MultiAgentLoop:
         """
         # (hallazgo 4) re-chequear el bloqueo por identidad en CADA op, no solo al saludo: si un
         # incidente se registra DESPUÉS del saludo (por otro canal), el peer queda bloqueado sin
-        # esperar a reconectar. Cubre además el reconnect sin saludo vía session_id.
-        if not getattr(peer, "governance", False):
+        # esperar a reconectar.
+        # (issue #225) SOLO para peers de AGENTE (is_vsock o saludado). Un watcher (sin saludo ni
+        # vsock) NO se auto-bloquea: reporta incidentes de OTROS agentes, no el suyo.
+        if (not getattr(peer, "governance", False)
+                and (getattr(peer, "is_vsock", getattr(peer, "es_vsock", False))
+                     or getattr(peer, "greeted", getattr(peer, "saludado", False)))):
             m = self._memory()
             if m is not None:
                 try:
@@ -373,6 +380,19 @@ class MultiAgentLoop:
             # (H1 re-verificado) host watchers ONLY. A client that never greets must NOT get
             # AGENT_OPS: agent ops require the saludo_sesion greeting (the launcher greets before
             # handing the FD). WATCHER_OPS remain here for the trusted host watchers (detection).
+            # (issue #225) los WATCHER_OPS del socket regular solo se aceptan de un par de CONFIANZA
+            # (SO_PEERCRED contra watcher_uids). None = sin validación (solo tests in-process); el
+            # daemon pasa un set explícito y falla cerrado si el UID del par no está autorizado.
+            watcher_uids = getattr(self, "watcher_uids", None)
+            if watcher_uids is not None:
+                uid = _peer_uid(peer.sock)
+                if uid is None or uid not in watcher_uids:
+                    try:
+                        IPC.send_frame(peer.sock, {"ok": False, "denegado": True,
+                                                   "detalle": "watcher peer UID not authorized"})
+                    except (OSError, IPC.FrameError):
+                        pass
+                    return
             allowed = WATCHER_OPS
             canal = "watcher"
             detail = "agent socket: only detection ops until greeted"
@@ -606,17 +626,18 @@ LoopMultiagente = MultiAgentLoop
 
 
 def serve(facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
-           vsock_sock=None, gov_uids=None):
+           vsock_sock=None, gov_uids=None, watcher_uids=None):
     """Punto de entrada: corre el event loop multiagente (agente + gobernanza) hasta el cierre.
 
     `gov_sock` es el socket de GOBERNANZA (opcional): solo acepta las ops humanas de
     incident_lifecycle (allowlist GOBERNANZA_OPS), autenticadas por SO_PEERCRED contra `gov_uids`
-    (None = sin validación, para tests in-process). `vsock_sock` es el socket del virtio-vsock
-    (opcional): los peers que entran por ahí reciben la identidad estable de canal "vsock" (#21).
-    Corre en el MISMO hilo/selector: nunca hay un segundo escritor SQLite."""
+    (None = sin validación, para tests in-process). `watcher_uids` es la lista equivalente para
+    WATCHER_OPS del socket regular (None = sin validación, tests in-process). `vsock_sock` es el
+    socket del virtio-vsock (opcional): los peers que entran por ahí reciben la identidad estable
+    de canal "vsock" (#21). Corre en el MISMO hilo/selector: nunca hay un segundo escritor SQLite."""
     loop = MultiAgentLoop(facade, listen_sock, gov_sock=gov_sock,
                            max_conns=max_conns, idle_timeout=idle_timeout,
-                           vsock_sock=vsock_sock, gov_uids=gov_uids)
+                           vsock_sock=vsock_sock, gov_uids=gov_uids, watcher_uids=watcher_uids)
     loop.run()
 
 

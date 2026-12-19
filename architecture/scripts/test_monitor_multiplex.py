@@ -412,6 +412,7 @@ def test_identity_block_rechecked_per_operation():
 
     peer = MP.Peer(None, "s_nueva")
     peer.agent_id = "agente-a"   # identidad conocida (saludo previo)
+    peer.greeted = True          # (#225) la re-evaluación es por identidad de AGENTE (saludado)
     peer.blocked = False       # NO bloqueado al saludo (el incidente llegó después)
     peer.sock = FakeSock()
     loop._dispatch(peer, {"tipo": "leer_clave", "key": "x"})
@@ -517,18 +518,26 @@ def test_agent_socket_allowlist():
     loop = MP.MultiAgentLoop.__new__(MP.MultiAgentLoop)
     loop.facade = MF.MonitorFacade(m)
     loop.gov_sock = None
+    # (issue #225) watchers: SO_PEERCRED explícito en el socket regular (producción); en tests se
+    # ejercita el camino autorizado (UID del proceso) y el negativo (UID ajeno).
+    loop.watcher_uids = {os.getuid()}
 
     class FakeSock:
-        def __init__(self):
+        def __init__(self, uid=None):
             self.frames = []
+            self.uid = os.getuid() if uid is None else uid
         def sendall(self, b):
             self.frames.append(b)
+        def getsockopt(self, level, optname, buflen):
+            # (issue #225) SO_PEERCRED del watcher.
+            import struct as _st
+            return _st.pack("3i", os.getpid(), self.uid, os.getgid())
 
-    def _desp(op, is_vsock=False, greeted=True):
+    def _desp(op, is_vsock=False, greeted=True, uid=None):
         peer = MP.Peer(None, "agente-1")
         peer.is_vsock = is_vsock
         peer.greeted = greeted
-        peer.sock = FakeSock()
+        peer.sock = FakeSock(uid)
         loop._dispatch(peer, op)
         import json
         return json.loads(peer.sock.frames[0][4:])  # salta el header uint32
@@ -567,6 +576,13 @@ def test_agent_socket_allowlist():
           denied_h2.get("ok") is False and denied_h2.get("denegado") is True, str(denied_h2))
     check("H2: watcher (sin saludo) permitido para op de detección",
           permitida_h2.get("ok") is True, str(permitida_h2))
+
+    # (issue #225) un watcher con UID NO autorizado (SO_PEERCRED) es denegado (fail-closed).
+    denied_watcher_uid = _desp({"tipo": "procesar_log_px", "agent_id": "vsock", "lineas": []},
+                               greeted=False, uid=12345)
+    check("watcher con UID no autorizado denegado (SO_PEERCRED)",
+          denied_watcher_uid.get("ok") is False and denied_watcher_uid.get("denegado") is True,
+          str(denied_watcher_uid))
 
 
 def test_multi_listener_dos_sockets():

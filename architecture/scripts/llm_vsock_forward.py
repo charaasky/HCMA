@@ -19,13 +19,16 @@ Env:
 conexión (tráfico LLM bajo; un hilo por request es suficiente).
 """
 import os
-import select
+import selectors
 import socket
 import threading
 
 LISTEN = os.environ.get("HCMA_LLM_FORWARD_LISTEN", "127.0.0.1:8080")
 UDS_BASE = os.environ.get("HCMA_VSOCK_UDS", "/run/hcma/vsock.sock")
 VSOCK_PORT = int(os.environ.get("HCMA_LLM_VSOCK_PORT", "5001"))
+# (issue #225) cota de hilos concurrentes: un hilo por conexión no puede crecer sin cota.
+MAX_CONNS = int(os.environ.get("HCMA_LLM_FORWARD_MAX_CONNS", "32"))
+IDLE_TIMEOUT_S = float(os.environ.get("HCMA_LLM_VSOCK_IDLE_TIMEOUT", "300"))
 
 
 def uds_path():
@@ -33,39 +36,48 @@ def uds_path():
     return "%s_%d" % (UDS_BASE, VSOCK_PORT)
 
 
-def pipe(a, b):
+def pipe(a, b, timeout=IDLE_TIMEOUT_S):
     """Relé bidireccional con half-close: copia a<->b hasta que AMBOS lados cierran.
 
-    Cuando un lado hace EOF (recv -> b''), se propaga el half-close (shutdown(SHUT_WR)) al otro y
-    se sigue reenviando la dirección restante. Esto soporta HTTP/1.1 keep-alive sin cortar la
-    conexión a la primera respuesta. Es la misma función que usa el shim del guest."""
+    (issue #225) usa `selectors.DefaultSelector` (sin el techo FD_SETSIZE=1024 de select.select) y
+    un timeout de inactividad: un par que no envía ni cierra no retiene el hilo indefinidamente.
+    Cuando un lado hace EOF (recv -> b''), se propaga el half-close (shutdown(SHUT_WR)) al otro."""
+    a.settimeout(timeout)
+    b.settimeout(timeout)
     a_open = b_open = True
-    while a_open or b_open:
-        readers = [s for s, o in ((a, a_open), (b, b_open)) if o]
-        if not readers:
-            break
-        r, _, _ = select.select(readers, [], [])
-        for s in r:
-            other = b if s is a else a
-            try:
-                data = s.recv(65536)
-            except OSError:
-                data = b""
-            if data:
+    with selectors.DefaultSelector() as sel:
+        sel.register(a, selectors.EVENT_READ, b)
+        sel.register(b, selectors.EVENT_READ, a)
+        while a_open or b_open:
+            events = sel.select(timeout=timeout)
+            if not events:
+                break  # inactividad: cortar el relé
+            for key, _ in events:
+                s = key.fileobj
+                other = key.data
                 try:
-                    other.sendall(data)
+                    data = s.recv(65536)
                 except OSError:
-                    a_open = b_open = False  # el otro lado se cayó: cerrar ambas direcciones
-                    break
-            else:
-                try:
-                    other.shutdown(socket.SHUT_WR)
-                except OSError:
-                    pass
-                if s is a:
-                    a_open = False
+                    data = b""
+                if data:
+                    try:
+                        other.sendall(data)
+                    except OSError:
+                        a_open = b_open = False  # el otro lado se cayó: cerrar ambas direcciones
+                        break
                 else:
-                    b_open = False
+                    try:
+                        other.shutdown(socket.SHUT_WR)
+                    except OSError:
+                        pass
+                    if s is a:
+                        a_open = False
+                    else:
+                        b_open = False
+                    try:
+                        sel.unregister(s)
+                    except Exception:
+                        pass
 
 
 def handle(conn):
@@ -96,10 +108,25 @@ def main():
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind((host, port))
     srv.listen(64)
+    sem = threading.BoundedSemaphore(MAX_CONNS)
     print("llm_vsock_forward: %s -> %s" % (LISTEN, uds_path()), flush=True)
+
+    def _worker(c):
+        try:
+            handle(c)
+        finally:
+            sem.release()
+
     while True:
         conn, _ = srv.accept()
-        threading.Thread(target=handle, args=(conn,), daemon=True).start()
+        if not sem.acquire(blocking=False):
+            # saturado: cerrar sin atender (evita hilos/FDs sin cota)
+            try:
+                conn.close()
+            except OSError:
+                pass
+            continue
+        threading.Thread(target=_worker, args=(conn,), daemon=True).start()
 
 
 if __name__ == "__main__":
