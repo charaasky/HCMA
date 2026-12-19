@@ -517,7 +517,7 @@ def set_password(username, password):
         cur = c.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone()
         if not cur:
             raise ValueError("usuario no existe")
-        c.execute("UPDATE users SET password_hash=?, salt=? WHERE username=?",
+        c.execute("UPDATE users SET password_hash=?, salt=?, must_change_password=1 WHERE username=?",
                   (ph, salt, username))
         c.commit()
     finally:
@@ -641,6 +641,9 @@ def reset_totp(username):
         c.commit()
     finally:
         c.close()
+    # (issue #219) resetear el secreto TOTP expulsa las sesiones previas: una sesión abierta
+    # antes del reset no debe seguir válida tras regenerar el segundo factor.
+    destroy_sessions_for(username)
     return secret
 
 
