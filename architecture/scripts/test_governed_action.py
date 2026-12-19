@@ -200,12 +200,20 @@ def test_monitor_rejects_direct_incident_with_co_validators():
     f.memory.set_revocation_quorum(2, author="admin")
     r = f._op_rehabilitate_incident({"id": "i1"})
     assert r["ok"] is False and "quórum" in r.get("detalle", ""), r
-    # mono-validador (n_val <= quorum): directa permitida (fallback directo, como _op_delete_fact)
+    # n_val == quorum (2 validadores, quorum=2): el proponente no puede auto-votarse; bloquear la
+    # directa produciría deadlock → permitida (mismo criterio que _op_delete_fact).
     m2 = HCMAMemorySQLite(_tmp())
     f2 = MonitorFacade(m2)
     _register(m2, "usuario1")
-    f2.memory.set_revocation_quorum(1, author="admin")
+    _register(m2, "usuario2")
+    f2.memory.set_revocation_quorum(2, author="admin")
     assert f2._governed_direct_blocked("rehabilitate_incident") is None
+    # mono-validador (n_val <= quorum): directa permitida.
+    m3 = HCMAMemorySQLite(_tmp())
+    f3 = MonitorFacade(m3)
+    _register(m3, "usuario1")
+    f3.memory.set_revocation_quorum(1, author="admin")
+    assert f3._governed_direct_blocked("rehabilitate_incident") is None
 
 
 if __name__ == "__main__":
