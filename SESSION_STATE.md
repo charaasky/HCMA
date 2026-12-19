@@ -12,8 +12,8 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/227-deploy-audit-manifest-provenance`
-- **HEAD:** `ac8d186`
-- **en-vuelo:** **#227** (partes 1–4) implementado: `auditd.rules` (+6 watches de secretos), `system_manifest.py` (congela stack post-gVisor), `state_cutover.sh` (nonces.log 0640 hcma-audit), `firecracker/deploy.sh` (sin apt sin pin + `instalar_servicio` para monitor.service). **Parte 5 (provenance HMAC → asimétrico) escindida a #242.** Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma + 1 fallo local pre-existente `test_upgrade_architecture` por Python 3.14, ajeno a este cambio). **PR pendiente de abrir → frenar para revisión humana + CI verde.**
+- **HEAD:** `d77a092`
+- **en-vuelo:** **#227** (partes 1–4) implementado + revisión pre-merge (round 2): `.pub` en `-p wa` + `-i` en `auditd.rules`, `rootfs.ext4` por tamaño (no SHA-256), `store/` 2750, `trap` de `FC_DIR`. **Parte 5 (provenance HMAC → asimétrico) escindida a #242.** Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma + 1 fallo local pre-existente `test_upgrade_architecture` por Python 3.14, ajeno). **PR #243 abierto, esperando CI 8/8 verde + revisión humana del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
