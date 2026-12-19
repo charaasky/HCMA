@@ -1,5 +1,5 @@
 {
- "commit": "24465c9c7e38f3f8e883788d035eca19ec2f09ed",
+ "commit": "2fe5f2adfab501f2d877d5c3c25b2de375e9ac6f",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -108,7 +108,7 @@
   "architecture/firecracker/build_vmlinux.sh": "396b6b223a75961c4f121970bb6e0ad429cdc9c0dae59012bd2cc33dac7e283f",
   "architecture/firecracker/build_weights_disk.sh": "4ffd0ea01c3cbfd589acf65ee6c72a99834db325302b6cb0c9454f38ef28d729",
   "architecture/firecracker/config.json": "fed4bc96e0114ab93cff70d68ca655f34bab145390ed996d75a325b7d0ac20ea",
-  "architecture/firecracker/deploy.sh": "ad82c7cf06f7eec08eaa66755f45e7105ed608d1f841e13c8d8b413a7de81c27",
+  "architecture/firecracker/deploy.sh": "70bc4214d7b5854ed11ef30b6cd114c3d46e6a27c3047b55a385349fe73d4715",
   "architecture/firecracker/generate_config.py": "dc9164cf564da6480c10bb4ddba308a28b7ee82ff93b9c741a0e34887f2ef82f",
   "architecture/firecracker/gpu_mode_sign.py": "eaecd75dd267ef37ee8c939b3fa2e2fd10825989e6de6e7ea0c96770954c44b1",
   "architecture/firecracker/gpu_passthrough_check.py": "05fdc45cec502531d45fa04f342a30d11b764324a1e0705b3a9941863853441e",
@@ -210,8 +210,8 @@
   "architecture/scripts/dense_model_verify.py": "88828902f2d47cdfd9092ebe1d3cf6936cd77b2781c4d7bd923fb4033f2cce81",
   "architecture/scripts/dense_retrieval_service.py": "d4d4bbdf7e225be4f3a6965fa581a79c1f9045f2335553f3a1607100800f86b8",
   "architecture/scripts/deontics.py": "d4b936277e7ebb45144c75a49b84390e183eb1db81d51cb7f204984668d26426",
-  "architecture/scripts/deploy_monitor_lib.sh": "703252ebe2e290849aaaf42fb90361a07d32db48441ddd2d88f721f3637608da",
-  "architecture/scripts/deploy_proxy_lib.sh": "3f151dc0863ab7d9f5b47725356faff07a7c803b4eb42fd27fafeb26bafebed2",
+  "architecture/scripts/deploy_monitor_lib.sh": "75f8fef332b65d5f46a5a48aacecdedb8a4bfb06ee9d0dc1a5aacba6acd74488",
+  "architecture/scripts/deploy_proxy_lib.sh": "6be91ef9c27fe9071b1a2889a93cd4cad8babba2c5c94f2cfaac71d56fe8a6ff",
   "architecture/scripts/detect_shingles.py": "eb86537ddae711f3502578abd385cabdd20d3419be44f988f3e28366ac4da030",
   "architecture/scripts/detect_spanish_identifiers.py": "88cfc9e879650ba7435130add08912c274c965af07010c29cebc4ea9bd3c4901",
   "architecture/scripts/detect_spanish_names.py": "49b18c7f15b6755b11959192e7ac26fc8d4c038ddc38257d9df78f731b7455dc",
