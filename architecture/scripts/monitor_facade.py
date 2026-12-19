@@ -991,10 +991,28 @@ class MonitorFacade:
         import incident_lifecycle as INC
         return {"ok": INC.patch(self.memory, iid, session_id, mitigacion)}
 
+    def _governed_direct_blocked(self, action_label):
+        """(issue #209) Rejects a DIRECT security-degrading action when there are MORE validators
+        than the quorum (no single validator can act unilaterally). Mirror of `_op_delete_fact`.
+        Returns a rejection dict, or None if direct execution is allowed (mono-usuario / un solo
+        validador). La salida de FROZEN/DEGRADED para incidentes se preserva por el flujo de
+        quórum (propose_governed_action -> vote -> _execute_action_governed), no por estas ops."""
+        quorum = self.memory.revocation_quorum()
+        n_val = len(self.memory.registered_public_keys())
+        if n_val > quorum:
+            return {"ok": False,
+                    "detalle": (f"{action_label} (ejecución directa) requiere quórum: hay {n_val} "
+                                f"validador(es) registrado(s) y el quórum es {quorum}; usá "
+                                f"propose_governed_action -> vote_governed_action")}
+        return None
+
     def _op_rehabilitate_incident(self, op, session_id=None):
         iid = op.get("id")
         if not isinstance(iid, str) or not iid:
             raise OpError("rehabilitar_incidente requires id str")
+        gate = self._governed_direct_blocked("rehabilitate_incident")
+        if gate:
+            return gate
         import incident_lifecycle as INC
         return {"ok": INC.rehabilitate(self.memory, iid, session_id)}
 
@@ -1003,6 +1021,9 @@ class MonitorFacade:
         reason = op.get("reason", op.get("motivo", ""))
         if not isinstance(iid, str) or not iid:
             raise OpError("eliminar_incidente requires id str")
+        gate = self._governed_direct_blocked("delete_incident")
+        if gate:
+            return gate
         import incident_lifecycle as INC
         return {"ok": INC.delete(self.memory, iid, session_id or "humano", reason=reason)}
 
@@ -1312,6 +1333,9 @@ class MonitorFacade:
         tool_id = op.get("tool_id")
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("aprobar_instalacion_herramienta requires tool_id str")
+        gate = self._governed_direct_blocked("approve_tool_installation")
+        if gate:
+            return gate
         import tool_lifecycle as HR
         return {"ok": HR.approve_installation(self.memory, tool_id, session_id or "humano")}
 
@@ -1339,6 +1363,9 @@ class MonitorFacade:
         tool_id = op.get("tool_id")
         if not isinstance(tool_id, str) or not tool_id:
             raise OpError("aprobar_cableado_herramienta requires tool_id str")
+        gate = self._governed_direct_blocked("approve_tool_wiring")
+        if gate:
+            return gate
         import tool_lifecycle as HR
         return {"ok": HR.approve_wiring(self.memory, tool_id, session_id or "humano")}
 

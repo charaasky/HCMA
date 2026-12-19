@@ -174,10 +174,46 @@ def test_facade_english_incident_quorum():
     print("  ✔ fachada: rehabilitar incidente exige quorum=2 y ejecuta al alcanzarlo")
 
 
+def test_payload_bound_in_proposal_hash():
+    """(issue #209) el hash de propuesta incluye el payload: dos payloads distintos con el mismo
+    (tipo, objetivo, motivo, quorum, autor, ts) producen hashes distintos."""
+    args = dict(action_type="patch_rehabilitate_incidente", objective="i1", reason="parchado",
+                quorum=2, proposed_by="admin", proposal_timestamp="2026-01-01T00:00:00Z")
+    h_a = FM.hash_proposal_action_governed(**args, payload={"mitigation": "quitar binario"})
+    h_b = FM.hash_proposal_action_governed(**args, payload={"mitigation": "otra mitigación"})
+    assert h_a != h_b, "payload debe quedar atado al hash de propuesta"
+    # payload None y {} canonicalizan igual (no cambian el hash de propuestas sin payload)
+    h_empty = FM.hash_proposal_action_governed(**args, payload={})
+    h_none = FM.hash_proposal_action_governed(**args, payload=None)
+    assert h_empty == h_none, "payload None y {} deben canonicalizar igual"
+
+
+def test_monitor_rejects_direct_incident_with_co_validators():
+    """(issue #209) el monitor rechaza la ejecución DIRECTA de rehabilitar_incidente cuando hay más
+    validadores que el quórum (defensa en profundidad, no solo el dashboard)."""
+    from monitor_facade import MonitorFacade
+    m = HCMAMemorySQLite(_tmp())
+    f = MonitorFacade(m)
+    _register(m, "usuario1")
+    _register(m, "usuario2")
+    _register(m, "usuario3")  # 3 validadores, quorum=2 → n_val > quorum
+    f.memory.set_revocation_quorum(2, author="admin")
+    r = f._op_rehabilitate_incident({"id": "i1"})
+    assert r["ok"] is False and "quórum" in r.get("detalle", ""), r
+    # mono-validador (n_val <= quorum): directa permitida (fallback directo, como _op_delete_fact)
+    m2 = HCMAMemorySQLite(_tmp())
+    f2 = MonitorFacade(m2)
+    _register(m2, "usuario1")
+    f2.memory.set_revocation_quorum(1, author="admin")
+    assert f2._governed_direct_blocked("rehabilitate_incident") is None
+
+
 if __name__ == "__main__":
     test_memory_propose_vote_mark()
     test_proposal_bound_to_governed_quorum()
     test_facade_rehabilitate_incident_quorum()
     test_facade_english_incident_quorum()
     test_facade_approve_wiring_quorum()
+    test_payload_bound_in_proposal_hash()
+    test_monitor_rejects_direct_incident_with_co_validators()
     print("\nTODOS LOS TESTS DE ACCIÓN GOBERNADA PASARON")
