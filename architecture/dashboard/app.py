@@ -41,6 +41,7 @@ import psutil
 import ipaddress
 import socket
 import urllib.request
+import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -131,7 +132,10 @@ def _gateway_rate_limited(ip):
             while q and q[0] < now - _GATEWAY_RATE_WINDOW:
                 q.popleft()
             if not q:
-                del _GATEWAY_RATE_IP[ip]  # cola vacía: retirar la entrada (anti fuga)
+                # (issue #219) cola vacía: reinsertar una deque FRESCA (no la desvinculada) para que
+                # la primera petición tras inactividad quede contabilizada por IP.
+                q = deque()
+                _GATEWAY_RATE_IP[ip] = q
         while _GATEWAY_RATE_ALL and _GATEWAY_RATE_ALL[0] < now - _GATEWAY_RATE_WINDOW:
             _GATEWAY_RATE_ALL.popleft()
         if len(q) >= _GATEWAY_RATE_PER_IP or len(_GATEWAY_RATE_ALL) >= _GATEWAY_RATE_GLOBAL:
@@ -251,20 +255,54 @@ def _is_private_ip(host):
     return False
 
 
+class _PinnedPublicHTTPSHandler(urllib.request.HTTPSHandler):
+    """HTTPS a host PÚBLICO conectándose a la IP validada (anti DNS rebinding)."""
+    def https_open(self, req):
+        return self.do_open(llm_gateway._PinnedHTTPSConnection, req, context=self._context)
+
+
+class _PinnedPublicHTTPConnection(http.client.HTTPConnection):
+    """HTTP a host PÚBLICO conectándose a la IP validada (anti DNS rebinding)."""
+    def connect(self):
+        host, port = self.host, self.port or 80
+        addrs = llm_gateway._public_addrs(host, port)
+        if not addrs:
+            raise OSError("destination not allowed: %s does not resolve to public IPs" % host)
+        last = None
+        for ip in addrs:
+            try:
+                sock = socket.create_connection((ip, port), self.timeout, self.source_address)
+                break
+            except OSError as e:
+                last = e
+        else:
+            raise last
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock = sock
+
+
+class _PinnedPublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PinnedPublicHTTPConnection, req)
+
+
 def _fetch_url_text(url):
-    """Downloads a URL (http/https) and returns its plain text. SSRF-aware: http/https only,
-    blocks private/reserved hosts, does NOT follow redirects, with timeout and byte cap."""
+    """Downloads a URL (http/https) and returns its plain text. SSRF-aware: http/https only, se
+    conecta a la IPv4 pública PINEADA (anti DNS rebinding), NO sigue redirects, con timeout y cap."""
     u = (url or "").strip()
     if not u:
         return "", "sin URL"
     p = urlparse(u)
     if p.scheme not in ("http", "https") or not p.netloc:
         return "", "URL inválida (solo http/https)"
-    if not p.hostname or _is_private_ip(p.hostname):
-        return "", "URL bloqueada (host privado/reservado)"
     try:
         req = urllib.request.Request(u, headers={"User-Agent": "HCMA-dashboard/1.0"})
-        with urllib.request.build_opener(_NoRedirect()).open(req, timeout=30) as r:
+        # (issue #219) ProxyHandler({}) desactiva HTTP_PROXY/HTTPS_PROXY del entorno: si quedara un
+        # túnel proxy activo, _PinnedHTTPSConnection saltearía el pinning DNS (rama _tunnel_host).
+        opener = urllib.request.build_opener(_NoRedirect(), urllib.request.ProxyHandler({}),
+                                             _PinnedPublicHTTPSHandler(),
+                                             _PinnedPublicHTTPHandler())
+        with opener.open(req, timeout=30) as r:
             raw = r.read(MAX_URL_BYTES + 1)
     except urllib.error.HTTPError as e:
         return "", f"HTTP {e.code} {e.reason}"
@@ -346,6 +384,28 @@ def _cookie_header(token):
 _TTL_CACHE = {}
 _TTL_LOCK = threading.Lock()
 _TTL_LOCKS = {}   # key -> threading.Lock (single-flight por key)
+# (issue #219) tope duro de entradas del TTL cache: endpoints parametrizados generan keys dinámicas
+# (memory_events:<limit>:<before_seq>, memory_lineage:<ver>:<dir>, memory_arbol:<key>); sin evicción,
+# _TTL_CACHE y _TTL_LOCKS crecen sin límite (una entrada + un threading.Lock por key).
+_TTL_MAX_ENTRIES = int(os.environ.get("HCMA_TTL_MAX_ENTRIES", "4096"))
+
+
+def _ttl_evict():
+    """Poda las entradas más viejas (y sus locks) cuando el cache excede el tope. Se llama bajo
+    _TTL_LOCK. NO toca un lock que otro hilo tiene tomado (single-flight): si se borrara el lock de
+    una key cuyo scan pesado está en curso, una request concurrente crearía un segundo Lock() y
+    correría en paralelo."""
+    if len(_TTL_CACHE) <= _TTL_MAX_ENTRIES:
+        return
+    candidates = sorted(_TTL_CACHE, key=lambda k: _TTL_CACHE[k][0])
+    for k in candidates:
+        if len(_TTL_CACHE) <= _TTL_MAX_ENTRIES:
+            break
+        lk = _TTL_LOCKS.get(k)
+        if lk is not None and lk.locked():
+            continue  # en uso: no tocar (single-flight)
+        _TTL_CACHE.pop(k, None)
+        _TTL_LOCKS.pop(k, None)
 # Scans full-table (verificación de cadena, timeline, SOC) son O(n) sobre ~91k filas; sha256/regex
 # liberan el GIL, así que si varios TTL vencen juntos corren en paralelo y saturan varios cores
 # (pico de CPU + cuelgue del dashboard). Un lock global los serializa (decorador _serial).
@@ -370,7 +430,7 @@ def _ttl(key, ttl, fn):
     (scan/re-hash de 75k filas) el vencimiento simultáneo de los endpoints paralelos del poll
     disparaba N scans del mismo key a la vez. Ahora el segundo hilo que llega bloquea en el lock
     por key y, al entrar, re-chequea el cache (double-checked locking) y devuelve el valor fresco."""
-    now = time.time()
+    now = time.monotonic()
     with _TTL_LOCK:
         ent = _TTL_CACHE.get(key)
         if ent is not None and now - ent[0] < ttl:
@@ -386,7 +446,8 @@ def _ttl(key, ttl, fn):
                 return ent[1]
         val = fn()
         with _TTL_LOCK:
-            _TTL_CACHE[key] = (time.time(), val)
+            _TTL_CACHE[key] = (time.monotonic(), val)
+            _ttl_evict()
         return val
 
 
@@ -1903,6 +1964,10 @@ def _fabricar_rate_ok(username):
 
 
 class Handler(BaseHTTPRequestHandler):
+    # (issue #219) corta Slowloris al leer cabeceras/cuerpo (30s). No corta la generación LLM
+    # (ocurre en memoria vía llm_gateway con su propio timeout); solo el socket de la petición.
+    timeout = 30.0
+
     def log_message(self, fmt, *args):
         pass  # silence the standard access log
 
@@ -2134,7 +2199,7 @@ class Handler(BaseHTTPRequestHandler):
         if not code:
             return self._send(200, {"ok": False, "need_setup": True, "secret": secret,
                                     "otpauth_url": auth.totp_uri(secret, username)})
-        if not auth.verify_totp(secret, code):
+        if not auth.verify_totp_once(username, secret, code):
             off = auth.totp_offset(secret, code)
             ev = "totp_invalido" + (f":offset={off:+d}" if off is not None else ":sin_match")
             auth.record_attempt(username, ip, success=False, event=ev)

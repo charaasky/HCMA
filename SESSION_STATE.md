@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `0c25ece`
-- **en-vuelo:** _(nada)_ — #218 **mergeado** (#233, merge commit `0c25ece`, no squash).
+- **branch:** `feature/219-dashboard-auth-dos`
+- **HEAD:** `b140fc4`
+- **en-vuelo:** #219 — Dashboard/Auth/DoS (`auth.py` set_password/reset_totp, `verify_totp_once` en setup, rate limiter deque, `_ttl` monotonic+evicción, `Handler.timeout`, `_fetch_url_text` IP pineada, `writeback.db` 0600). Pendiente PR a `main`.
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · **#219 resuelto** (en rama `feature/219-dashboard-auth-dos`): `auth.py` (set_password → must_change_password=1, reset_totp → destroy_sessions_for), `verify_totp_once` en setup inicial, rate limiter deque reinsertada, `_ttl` monotonic + evicción, `Handler.timeout=30`, `_fetch_url_text` IP pública pineada, `writeback.db` 0600. Manifest re-firmado (645 archivos, `f8577224…`). Suite 353 passed / 262 subtests.
 
 - `2026-12-18` · agente · **#218 MERGEADO** (#233, merge commit `0c25ece`, no squash): Core/Auditoría (nonces `prev` retrocompat, `_audit_anchor` truncamiento → `ancla_truncada`/`ancla_desvinculada`, checkpoint fail-closed `CKP_JSON`+`CKP_PUB`, `busy_timeout`+`quote` en read_only, `sign_head` atómico, `artifact.py` con `S_ISREG`/`O_NOFOLLOW`/huérfano/revocados). CI 8/8 verde. Manifest firmado (`4e9fb24`) alcanzable en `main`, 645 archivos, `f8577224…`. Rama borrada. **Próximo: #219** (Dashboard/Auth/DoS).
 
