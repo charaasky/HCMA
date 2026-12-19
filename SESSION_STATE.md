@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/223-tool-supervisor-orphans`
-- **HEAD:** `6ce2720`
-- **en-vuelo:** **#223** (`tool_supervisor.sweep_orphans` SIGKILL por substring + `tool_guest` retry + estado sin lock) — resuelto en la rama, **PR pendiente de abrir** (freno pre-merge).
+- **branch:** `main`
+- **HEAD:** `cbf1ad9`
+- **en-vuelo:** _(nada)_ — #223 **mergeado** (#238, merge commit `cbf1ad9`, no squash). **Próximo: #224** (`sign_checkpoint` clave 0600 + `write_anchor` atómico + `mcp_egress._credencial` key_file).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#223 MERGEADO** (#238, merge commit `cbf1ad9`, no squash): `sweep_orphans` match exacto (`--api-sock`), lock sin bloquear I/O, `_bind_port_uds` 0600 + `_accept` SO_PEERCRED, `tool_guest.main()` retry de connect acotado + `handle_one_task` one-shot, `_append_log` serializado con `_LOG_LOCK`. Tests `test_orphan_match_exacto` + `test_sweep_orphans_parses_cid_and_no_false_kill`. CI 8/8 verde. Manifest firmado (`4ee5b9d`) alcanzable en `main`, 648 archivos, `f8577224…`. Rama borrada. **Próximo: #224** (sign_checkpoint + mcp_egress key_file).
 
 - `2026-12-19` · agente · **#223 revisión pre-merge (round 2)** — `_append_log` serializado con `_LOG_LOCK` (dos appends concurrentes al JSONL no intercalan bytes) y test `sweep_orphans` end-to-end (`.pid` real → `int(cid)` → `_api(cid)` → no false kill). Manifest re-firmado (648 archivos, `f8577224…`). **Freno: esperar luz verde + CI antes del merge.**
 
