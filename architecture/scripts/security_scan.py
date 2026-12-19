@@ -79,32 +79,51 @@ def hash_sha256(path):
 
 
 def _clamscan(path):
-    """ClamAV if available. Returns (av_disponible, malware_encontrado, detalle)."""
+    """ClamAV si está disponible. Devuelve {av_disponible, malware_encontrado, detalle, error}.
+
+    `error=True` SOLO cuando ClamAV está instalado pero el escaneo falló (rc>=2 / timeout /
+    excepción): es un fallo fail-closed — el artefacto NO debe pasar como limpio. Si ClamAV no está
+    instalado, `av_disponible=False` y `error=False` (degradación honesta: solo hash de integridad)."""
     if shutil.which("clamscan") is None:
-        return False, False, "ClamAV unavailable (hash integrity only)"
+        return {"av_disponible": False, "malware_encontrado": False,
+                "detalle": "ClamAV unavailable (hash integrity only)", "error": False}
     try:
-        r = subprocess.run(["clamscan", "--no-summary", "-r", path],
+        r = subprocess.run(["clamscan", "--no-summary", "-r", "--", path],
                            capture_output=True, text=True, timeout=180)
-        if r.returncode == 0:
-            return True, False, "clean"
-        if r.returncode == 1:
-            return True, True, "MALWARE detected: " + (r.stdout or r.stderr)[:200]
-        return True, False, f"clamscan error rc={r.returncode}"
+    except subprocess.TimeoutExpired as e:
+        return {"av_disponible": True, "malware_encontrado": False,
+                "detalle": f"clamscan timeout: {e}", "error": True}
     except Exception as e:  # noqa: BLE001
-        return False, False, f"clamscan failed: {e}"
+        return {"av_disponible": True, "malware_encontrado": False,
+                "detalle": f"clamscan failed: {e}", "error": True}
+    if r.returncode == 0:
+        return {"av_disponible": True, "malware_encontrado": False,
+                "detalle": "clean", "error": False}
+    if r.returncode == 1:
+        return {"av_disponible": True, "malware_encontrado": True,
+                "detalle": "MALWARE detected: " + (r.stdout or r.stderr)[:200], "error": False}
+    return {"av_disponible": True, "malware_encontrado": False,
+            "detalle": f"clamscan error rc={r.returncode}", "error": True}
 
 
 def scan(path):
     """Scans an artifact. Returns {ok, hash_sha256, malware_encontrado, av_disponible,
-    detalle_av}. If the path is missing or invalid, {ok: False, detalle}."""
+    detalle_av}. If the path is missing/invalid, {ok: False, detalle}. If ClamAV IS available but
+    the scan errors (rc>=2/timeout), {ok: False, av_disponible: True, malware_encontrado: False,
+    detalle} — fail-closed, sin fingir un evento de malware (issue #222)."""
     if not os.path.exists(path):
         return {"ok": False, "detalle": f"path does not exist: {path}"}
     h = hash_sha256(path)
     if h is None:
         return {"ok": False, "detalle": f"path is neither a file nor a directory: {path}"}
-    av, malware, detail_av = _clamscan(path)
-    return {"ok": True, "hash_sha256": h, "malware_encontrado": malware,
-            "av_disponible": av, "detalle_av": detail_av}
+    res = _clamscan(path)
+    out = {"ok": not res["error"], "hash_sha256": h,
+           "malware_encontrado": res["malware_encontrado"],
+           "av_disponible": res["av_disponible"],
+           "detalle_av": res["detalle"]}
+    if res["error"]:
+        out["detalle"] = res["detalle"]
+    return out
 
 
 if __name__ == "__main__":
