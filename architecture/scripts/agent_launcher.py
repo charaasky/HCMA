@@ -159,11 +159,11 @@ def _bwrap_cmd():
         "--setenv", "PYTHONPATH", AGENT_GUEST_DIR,
     ]
     # (#228) NO montar /etc completo (expuso /etc/hcma/{publica.pin,checkpoint.*,mcp.json,
-    # llm-egress.json,uids.env}). Solo las entradas que el loader necesita, igual que sandbox.py.
+    # llm-egress.json,uids.env}). Solo las entradas que el loader necesita. --ro-bind-try: si una
+    # distro no tiene alguna (p.ej. /etc/alternatives o /etc/fonts), se omite sin fallar.
     for _etc in ("/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
                  "/etc/alternatives", "/etc/localtime", "/etc/fonts"):
-        if os.path.exists(_etc):
-            cmd += ["--ro-bind", _etc, _etc]
+        cmd += ["--ro-bind-try", _etc, _etc]
     cmd += ["--", "/usr/bin/python3", os.path.join(AGENT_GUEST_DIR, ENTRYPOINT)]
     return cmd
 

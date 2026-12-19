@@ -41,6 +41,9 @@ Environment=HCMA_DASH_STATE_DIR=/var/lib/hcma-dashboard
 Environment=HCMA_DASH_TELEMETRY_DB=/var/lib/hcma-dashboard/telemetry.db
 Environment=HCMA_DASH_AUTH_DB=/var/lib/hcma-dashboard/auth.db
 Environment=HCMA_LLM_CONFIG=/var/lib/hcma-dashboard/llm_config.json
+Environment=HCMA_WRITEBACK_DB=/var/lib/hcma-dashboard/writeback.db
+Environment=HCMA_DASH_ERROR_LEDGER=/var/lib/hcma-dashboard/errores.log
+Environment=HCMA_DASH_EGRESS_LOG=/var/lib/hcma-dashboard/egreso.log
 # PRODUCTION: actual monitor store (read-only, via hcma-audit group)
 Environment=HCMA_DASH_MEMORY_DB=/var/lib/hcma-monitor/store/memoria.db
 # Monitor GOVERNANCE socket (separate from the agent socket; human operations only)

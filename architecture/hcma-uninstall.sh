@@ -63,7 +63,7 @@ done
 paso "[5/6] Remove directories, binaries, and auditd rules"
 rm -rf /var/lib/hcma-agent /var/lib/hcma-signer /var/lib/hcma-monitor \
        /var/lib/hcma-proxy /var/lib/hcma-firecracker /var/lib/px-motor \
-       /var/lib/hcma-lean /var/lib/hcma-dense /etc/hcma
+       /var/lib/hcma-lean /var/lib/hcma-dense /var/lib/hcma-dashboard /etc/hcma
 # Firecracker: remove the apt package if installed, or delete the GitHub binary.
 if command -v apt-get >/dev/null 2>&1; then
   apt-get remove -y firecracker 2>/dev/null || true
