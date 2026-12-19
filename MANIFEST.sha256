@@ -1,5 +1,5 @@
 {
- "commit": "ddd448d92d7f9f6216caeb22cb7f20648dbdead2",
+ "commit": "47aaaf787ee88f518f7ff6f8125ab3aee5d51f38",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -351,7 +351,7 @@
   "architecture/scripts/scrapear_drift_wikidata.py": "f0ba4a527097bc7be4e88293f857a31b4ce411725d0c7228ff2f043237a4a757",
   "architecture/scripts/search_ocr.py": "2560819c0c2a6f7c6147a1857249afe038c17c56c7ec0af34ff7b74a5e78e821",
   "architecture/scripts/second_order.py": "156906e5cd84aa8f4dda502b81d6020c502a1bf7f0efd3282a4a645b8c8f496e",
-  "architecture/scripts/security_scan.py": "fd7c161a927c74d22c762bb50b102defd7c918e5457ed028f05aae89ac44e3b7",
+  "architecture/scripts/security_scan.py": "8a091e91bcda64ca113d6f45ab5cf715714d2859681db860cd389572b36f3517",
   "architecture/scripts/seed_demo_skills.py": "3872a234cf8bc354d79885276030d1cbdf681099dfc75f138f515618f68d56e3",
   "architecture/scripts/seed_router_skills.py": "b39b62531f2588e2fce585b4b86afa56e1783613602039222c06746d6694421b",
   "architecture/scripts/seed_soc_demo.py": "50462f2c12265a63161b22eba64e7a169699fd92608b4cd43d9b2afbce305e0d",
@@ -509,6 +509,7 @@
   "architecture/scripts/test_scale.py": "dca5709d1e62dfc1de6722e6ec39d11159b76806cdc10dc31484dbdca0472462",
   "architecture/scripts/test_scope_router.py": "d59802831cdb0ea39fabdf64c12791424203e2ff01ed09d6f64b167a34c10b20",
   "architecture/scripts/test_second_order.py": "f70ac0e0ec08565dba70c842bfd856347df254321294f61cb9c7ae89edb13a22",
+  "architecture/scripts/test_security_scan.py": "eba44607bc94fe949f09b247f56351ef229518ee1aae6acccec168eb48e32d60",
   "architecture/scripts/test_selector.py": "e6dfcf98653d7b70118a9f822c3f9583069ee15d29bcb9e0494fc958e83462ef",
   "architecture/scripts/test_self_ratification.py": "f28aa527b7cbfa9120a456856396a1053dd53fb124d20a8e50cd78b4539ab268",
   "architecture/scripts/test_session_authorization_binding.py": "b9e05394ad06a7780f5777cbb593716244bf488ca79f05cfa0ba2df9500f0cf7",
