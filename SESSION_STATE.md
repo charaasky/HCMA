@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `e70016f`
-- **en-vuelo:** _(nada)_ — #224 **mergeado** (#239, merge commit `e70016f`, no squash). **Próximo: #225** (concurrencia: `llm_egress` deadline, `llm_vsock` hilos, `lean_verifier`, `hcma_services`, `monitor_multiplex` watchers).
+- **branch:** `feature/225-concurrency-llm-vsock-lean`
+- **HEAD:** `32a5c81`
+- **en-vuelo:** **#225** implementado (concurrencia: `llm_egress` deadline no inflable, `llm_vsock` hilos/selectors/timeout, `lean_verifier` lock+ID único, `hcma_services` servicios faltantes, `monitor_multiplex` watchers). Código + manifest re-firmados (`f8eb380` / `32a5c81`); suite 360 passed / 262 subtests (solo drift `test_attest` esperado pre-firma). **PR pendiente de abrir → frenar para revisión humana + CI verde.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
