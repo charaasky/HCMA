@@ -18,14 +18,12 @@ Usage:
   INGESTA_ID=... INGESTA_MAX_CHUNKS=5 python3 ingest_books.py
 """
 import json, os, re, sys, hashlib, time, argparse
-from urllib.request import Request, urlopen
-from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from prototype import (load_key, call_llm, parse_json, get_model_max_tokens,
                        report_cost, HCMAMemory, MODEL, _is_metadata)
-import hcma_ingest  # reuse: _host_private (SSRF), SYS_EXTRACTOR, fetch_pdf
+import hcma_ingest  # reuse: SYS_EXTRACTOR, fetch_pdf, _download (SSRF hardening)
 import fitz_worker  # _text_from_pdf aislado en bwrap (PDFs externos)
 
 STORE_DIR = os.path.join(HERE, "..", "resultados", "conocimiento")
@@ -99,16 +97,9 @@ CATALOGO = [
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def _descargar(url, destination, max_bytes=80 * 1024 * 1024):
-    """Secure download (E1/E6): http/https only, non-private host, size cap."""
-    if urlparse(url).scheme not in ("http", "https"):
-        raise ValueError(f"esquema no permitido: {urlparse(url).scheme}")
-    if hcma_ingest._host_private(url):
-        raise ValueError("host privado/reservado no permitido (SSRF)")
-    req = Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
-    with urlopen(req, timeout=180) as resp:  # nosec B310
-        data = resp.read(max_bytes + 1)
-    if len(data) > max_bytes:
-        raise ValueError("artefacto demasiado grande")
+    """Secure download (E1/E6, #221): http/https only, host público validado a conexión (anti DNS
+    rebinding), sin redirects, size cap."""
+    data = hcma_ingest._download(url, max_bytes, timeout=180)
     with open(destination, "wb") as f:
         f.write(data)
     return destination
