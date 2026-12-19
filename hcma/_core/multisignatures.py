@@ -93,12 +93,18 @@ def hash_proposal_change_quorum(n, proposed_by, quorum_actual, proposal_timestam
 
 
 def hash_proposal_action_governed(action_type, objective, reason, quorum, proposed_by,
-                                     proposal_timestamp):
+                                     proposal_timestamp, payload=None):
     """Binding hash of a GOVERNED ACTION (security-degrading: rehabilitate incident,
-    remove agent, install/wire tool). Reuses the vote domain separation."""
+    remove agent, install/wire tool). Reuses the vote domain separation.
+
+    `payload` (mitigation / {tool, input_schema, descripcion, riesgo} / reason) is included
+    CANONICALLY so a signed vote binds the EXACT action parameters — not just
+    (tipo, objetivo, motivo, quorum, autor, ts). Sin esto, dos propuestas con el mismo
+    (tipo, objetivo, motivo, quorum, autor, ts) pero distinto `payload` tendrían el mismo hash."""
     return compute_proposal_hash(DOMAIN_VOTE_ACTION, {
         "tipo_accion": action_type, "objetivo": objective, "motivo": reason,
         "quorum": quorum, "propuesta_por": proposed_by, "ts_propuesta": proposal_timestamp,
+        "payload": payload or {},
     })
 
 

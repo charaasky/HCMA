@@ -2367,7 +2367,7 @@ class HCMAMemorySQLite:
         return FM.hash_proposal_action_governed(
             value.get("tipo_accion"), value.get("objetivo", value.get("objective")), value.get("motivo"),
             int(value.get("quorum") or 1), value.get("propuesta_por"),
-            value.get("ts_propuesta"))
+            value.get("ts_propuesta"), value.get("payload"))
 
     def propose_governed_action(self, action_type, objective, author=None, reason=None,
                                   payload=None):
