@@ -1,5 +1,5 @@
 {
- "commit": "83b34d17c5f7004c614845d8c3a3569d01d26bbe",
+ "commit": "513955c24a9e324c246a675a4af30cd8c7b96a41",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -308,7 +308,7 @@
   "architecture/scripts/llm_vsock_shim.py": "82ae489007089ee14e18b1eece2ea8705da1e14aebbb95b1ae272c36af6e73f5",
   "architecture/scripts/mcp_catalog.py": "db166660fea9654c17a63a650b6e9e348189670a89666168488409850a3bd137",
   "architecture/scripts/mcp_egress_client.py": "6b51a13609536d97c5485482ca7bcb449b4ee01328d680ad3e6dd53187269788",
-  "architecture/scripts/mcp_egress_daemon.py": "d8103f0acb3007a49df1ad4305fdf7f7a7108e7d6df8e36c67873bd9be40ab79",
+  "architecture/scripts/mcp_egress_daemon.py": "78aa6f56b60d93e2f4f2ec1f5680a5ed65139485cc70a62220b2bba259de9c3e",
   "architecture/scripts/mcp_egress_proto.py": "b1eddf4ed2d5021718d13c536e9dafa8f06aaa2ec055f4e6ab1f45ac09be731c",
   "architecture/scripts/mcp_ingestor.py": "3831d6d0abfcde2852e328adf19c63fefe236968616c70c2d521c904027e9a46",
   "architecture/scripts/memory_soc.py": "378f5f273fd558ac39606a60c91f4083b0199b91d972c2d2d24875e7c75c2e26",
