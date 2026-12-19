@@ -19,6 +19,7 @@ import datetime
 import hashlib
 import os
 import re
+import stat
 import tempfile
 
 ARTIFACT_PREFIX = "artefacto:"
@@ -227,10 +228,13 @@ def validate_artifact(m, h):
 
     path = _artifact_path(h)
     try:
-        # (issue #218) O_NOFOLLOW (no seguir symlinks) + tope de tamaño antes de leer.
+        # (issue #218) O_NOFOLLOW (no seguir symlinks) + S_ISREG (evitar leer un FIFO) + tope de tamaño.
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         with os.fdopen(os.open(path, flags), "rb") as f:
-            if os.fstat(f.fileno()).st_size > ARTIFACT_MAX_BYTES:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode):
+                return {"ok": False, "detalle": "artefacto no es un archivo regular"}
+            if st.st_size > ARTIFACT_MAX_BYTES:
                 return {"ok": False, "detalle": "artefacto excede el tope de tamaño"}
             data = f.read()
     except OSError:

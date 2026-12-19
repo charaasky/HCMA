@@ -28,6 +28,7 @@ import json
 import os
 import re
 import sqlite3
+from urllib.parse import quote
 import sys
 
 _RE_DUENO = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}\Z")
@@ -89,15 +90,22 @@ def _audit_anchor(conn, anchor_path, seq_total=None):
     truncated = False
     if integra and _inputs:
         last = _inputs[-1]
-        a_seq = last.get("seq")
-        a_head = last.get("head_hash")
-        if isinstance(a_seq, int) and isinstance(a_head, str) and a_head:
-            row = conn.execute("SELECT hash FROM facts_log WHERE seq=?", (a_seq,)).fetchone()
-            if row is None or row["hash"] != a_head:
-                problemas.append({"tipo": "store_truncado",
-                                  "detalle": (f"facts_log no alcanza el último checkpoint del ancla "
-                                              f"(seq={a_seq}, head={a_head[:12]}...)")})
-                truncated = True
+        if isinstance(last, dict):
+            a_seq = last.get("seq")
+            a_head = last.get("head_hash")
+            if isinstance(a_seq, int) and isinstance(a_head, str) and a_head:
+                row = conn.execute("SELECT hash FROM facts_log WHERE seq=?", (a_seq,)).fetchone()
+                if row is None:
+                    # store truncado por debajo del ancla (la cola no alcanza el último checkpoint)
+                    problemas.append({"tipo": "ancla_truncada",
+                                      "ancla_seq": a_seq, "store_seq": seq_total})
+                    truncated = True
+                elif row["hash"] != a_head:
+                    # la historia diverge del checkpoint en ese seq (recomputada/reescrita)
+                    problemas.append({"tipo": "ancla_desvinculada",
+                                      "ancla_seq": a_seq, "ancla_head": a_head,
+                                      "store_head_at_anchor": row["hash"]})
+                    truncated = True
     if integra is False or truncated:
         garantia = "consistencia_interna"
     elif signature.get("presente") and signature.get("valida") and not detached_signature:
@@ -120,8 +128,9 @@ def audit(path, anchor_path=None):
     signed head are verified independently (H1: tamper-evidence against coherent recompute)."""
     if anchor_path is None:
         anchor_path = os.environ.get("HCMA_ANCLA_PATH", "")
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"file:{quote(path, safe='/')}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=5000")
     problemas = []
 
     # ── I3/I4: replay de la cadena de hash (append-only) ──────────────────

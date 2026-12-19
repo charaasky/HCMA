@@ -176,8 +176,8 @@ def test_anchor_truncation():
     c.execute("DELETE FROM facts_log WHERE seq=?", (seq_last,))
     c.commit(); c.close()
     r = hcma_audit.audit(db, anchor_path=anchor_path)
-    assert "store_truncado" in _probs(r), _probs(r)
-    print("  ✔ store truncado por debajo del ancla => store_truncado")
+    assert "ancla_truncada" in _probs(r), _probs(r)
+    print("  ✔ store truncado por debajo del ancla => ancla_truncada")
 
 
 if __name__ == "__main__":
