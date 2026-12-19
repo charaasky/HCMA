@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `120b3e0`
-- **en-vuelo:** _(nada)_ — 2B snapshot **mergeado** (#206, merge commit, no squash).
+- **branch:** `feature/fix-quorum-bypass`
+- **HEAD:** `c98ecdb`
+- **en-vuelo:** #207 — bypass de quórum multi-usuario en rutas POST directas (`_incident_action`/`_tool_action`). Fix dashboard-side (espejar el gate de `_action_propose`). Pendiente PR a `main`.
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -179,6 +179,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · **#207 ABIERTO** + fix (en rama `feature/fix-quorum-bypass`): bypass de quórum multi-usuario — `_incident_action` (rehabilitate/patch/delete) y `_tool_action` (approve_installation/approve_wiring) ejecutaban directo con solo `_can_act()`, saltándose el gate `_n_users_active()>1 → quórum` que sí aplica `/api/actions/propose`. Ahora espejan ese gate: multi-usuario → `reason` obligatorio + `propose_governed_action` (quórum); mono-usuario → directo. `quarantine`/`reject`/`scan_install`/`mark_installed` siguen directas. Regression `tests/test_dashboard_quorum_bypass.py` (10 casos). Manifest re-firmado (645 archivos, `f8577224…`). Suite 354 passed / 262 subtests. **Follow-up (issue aparte):** endurecer el MONITOR (hoy solo `_op_delete_fact` impone quórum vía `n_val>quorum`; falta en `rehabilitate_incident`/`delete_incident`/`approve_tool_installation`/`approve_tool_wiring`) para cerrar el bypass a cualquier caller, no solo el dashboard.
 
 - `2026-12-18` · agente · 2B **MERGEADO** (#206 a `main`, merge commit `120b3e0`, no squash): snapshot firmado de ratificación Lean con los 3 fixes de revisión (fail-closed sin `--pubkeys`, `esquema` validado + re-verificado, `ci.yml` sin `|| echo`). Manifest firmado (`96128da`) alcanzable en `main`; fingerprint `f8577224…`. CI 7/7 verde. Rama `feature/2b-ratification-snapshot` borrada (remota + local). **Falta (loop humano):** generar/firmar el snapshot base de Fase 1 (64) y fijar `HCMA_RATIFY_PUBKEYS`.
 
