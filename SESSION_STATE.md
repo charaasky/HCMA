@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `0a0e20e`
-- **en-vuelo:** _(nada)_ — #225 **mergeado** (#240, merge commit `0a0e20e`, no squash). **Próximo: #226** (Deploy: colisión `hcma-llm` usuario/grupo + `DASH_USER` firecracker + código self-owned monitor/proxy lib).
+- **branch:** `feature/226-deploy-llm-fwd-dashuser-lib-ownership`
+- **HEAD:** `2e4159f`
+- **en-vuelo:** **#226** implementado (colisión `hcma-llm` usuario/grupo → usuario `hcma-llm-fwd`; `DASH_USER=hcma-dash` en `firecracker/deploy.sh`; código monitor/proxy `root:*` 0750/0640 en vez de self-owned). Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR pendiente de abrir → frenar para revisión humana + CI verde.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
