@@ -24,8 +24,8 @@ print_instructions() {
   echo " State cutover to the monitor (new inode + ownership)"
   echo "================================================================================"
   echo ""
-  echo "# 1) Create the monitor store directory (0750, monitor owner, hcma-audit group):"
-  echo "sudo install -d -m 0750 -o ${MONITOR_USER} -g ${AUDIT_GROUP} ${MONITOR_HOME}/store"
+  echo "# 1) Create the monitor store directory (2750 setgid, monitor owner, hcma-audit group):"
+  echo "sudo install -d -m 2750 -o ${MONITOR_USER} -g ${AUDIT_GROUP} ${MONITOR_HOME}/store"
   echo ""
   echo "# 2) Remove OLD destination WAL/SHM files (an unrelated WAL can overwrite the new database)."
   echo "#    NEVER run wal_checkpoint here: it would write old pages into the new database."
@@ -53,7 +53,8 @@ print_instructions() {
 apply_changes() {
   echo "Applying cutover (requires a sudo password)..."
   set -e
-  sudo install -d -m 0750 -o "${MONITOR_USER}" -g "${AUDIT_GROUP}" "${MONITOR_HOME}/store"
+  # setgid 2750: los nuevos -wal/-shm nacen bajo el grupo hcma-audit (visibilidad de auditoría).
+  sudo install -d -m 2750 -o "${MONITOR_USER}" -g "${AUDIT_GROUP}" "${MONITOR_HOME}/store"
   # Remove stale destination WAL/SHM files before copying: SQLite may apply an
   # unrelated valid WAL to the new database. Never run wal_checkpoint here.
   sudo rm -f "${STORE_DST}-wal" "${STORE_DST}-shm"

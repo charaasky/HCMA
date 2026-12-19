@@ -46,6 +46,17 @@ def _sha256_file(path):
         return None
 
 
+def _file_size(path):
+    """Tamaño en bytes de un archivo (metadata, sin leer el contenido); None si no existe.
+
+    Usado para artefactos multi-GB (rootfs.ext4) donde un SHA-256 completo sería costoso:
+    se congela por tamaño, no por hash."""
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return None
+
+
 def _sha256_files_de_dir(dirpath, exts=None):
     """sha256 canónico de TODOS los archivos de un directorio (ordenado por nombre).
 
@@ -138,11 +149,14 @@ def build_system_manifest():
     # (issue #227) congelar también el stack post-gVisor: VMM (Firecracker/Cloud Hypervisor),
     # imágenes del guest, px-motor + política firmada, clave pública del signer y daemons de egreso.
     # `_sha256_file`/`_sha256_files_de_dir` devuelven None si el artefacto no está desplegado.
+    # rootfs.ext4 puede ser multi-GB: se congela por TAMAÑO (metadata), no por SHA-256 (costoso).
+    # vmlinux (kernel, ~decenas de MB) sí se hashea en streaming. Solo se lee la clave PÚBLICA del
+    # signer (nunca la privada).
     manifest_value["despliegue"] = {
         "firecracker_bin_sha256": _sha256_file("/usr/bin/firecracker"),
         "cloud_hypervisor_bin_sha256": _sha256_file("/usr/bin/cloud-hypervisor"),
         "vmlinux_sha256": _sha256_file("/var/lib/hcma-firecracker/vmlinux"),
-        "rootfs_ext4_sha256": _sha256_file("/var/lib/hcma-firecracker/rootfs.ext4"),
+        "rootfs_ext4_bytes": _file_size("/var/lib/hcma-firecracker/rootfs.ext4"),
         "firecracker_config_sha256": _sha256_file("/var/lib/hcma-firecracker/config.json"),
         "px_motor_bin_sha256": _sha256_file("/usr/local/bin/px-motor"),
         "px_motor_policy_sha256": _sha256_file("/var/lib/px-motor/policy.json"),

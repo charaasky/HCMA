@@ -65,6 +65,8 @@ else
     # Atomic download: use a dedicated temporary directory (not just a file) so the .tgz keeps
     # its release filename and sha256sum -c can match it; retry network requests on failure.
     FC_DIR="$(mktemp -d /tmp/fc-download-XXXXXX)"
+    # cleanup ante fallo de curl/tar (set -e): no dejar el dir temporal huérfano.
+    trap 'rm -rf "${FC_DIR}"' EXIT INT TERM
     FC_TGZ="$FC_DIR/firecracker-v${FC_VERSION}-x86_64.tgz"
     FC_BASE="https://github.com/firecracker-microvm/firecracker/releases/download/v${FC_VERSION}"
     curl -fsSL --retry 3 --retry-delay 2 -o "$FC_TGZ" \
@@ -96,6 +98,7 @@ else
     tar -xzf "$FC_TGZ" -C "$FC_EXT" --strip-components=1
     install -m 0755 "$FC_EXT/firecracker-v${FC_VERSION}-x86_64" "${FIRECRACKER_BIN}"
     rm -rf "$FC_DIR"
+    trap - EXIT INT TERM
   if [ ! -x "${FIRECRACKER_BIN}" ]; then
     echo "  ❌ firecracker was not installed at ${FIRECRACKER_BIN}; check and install it manually." >&2
     exit 1

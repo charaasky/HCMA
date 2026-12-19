@@ -16,6 +16,9 @@
 # with the matching path, permissions and key for targeted removal.
 
 # 1. Network: runsc covers both Sentry and gofer; Firecracker performs guest I/O.
+# `-i` = ignore errors on load: reglas de rutas OPCIONALES aún no creadas (ancla.pub,
+# checkpoint.pub, llm-keys/, mcp-keys/) no deben abortar la carga del resto.
+-i
 -a always,exit -F arch=b64 -F exe=/usr/bin/runsc -S connect -S socket -S sendto -S recvfrom -k hcma_red
 -a always,exit -F arch=b64 -F exe=/usr/bin/firecracker -S connect -S socket -S sendto -S recvfrom -k hcma_red
 
@@ -32,8 +35,10 @@
 -w /etc/hcma/denylist.key -p rwxa -k hcma_secretos
 -w /etc/hcma/llm-keys -p rwxa -k hcma_secretos
 -w /etc/hcma/mcp-keys -p rwxa -k hcma_secretos
--w /etc/hcma/ancla.pub -p rwxa -k hcma_secretos
--w /etc/hcma/checkpoint.pub -p rwxa -k hcma_secretos
+# claves públicas: se leen en cada arranque/auditoría; vigilar lecturas inundaría audit.log.
+# Solo escritura/atributos (wa): detecta reemplazo o manipulación, no lecturas legítimas.
+-w /etc/hcma/ancla.pub -p wa -k hcma_secretos
+-w /etc/hcma/checkpoint.pub -p wa -k hcma_secretos
 
 # 3. Privilege escalation: setuid/setgid/capset from sandbox binaries.
 -a always,exit -F arch=b64 -F exe=/usr/bin/runsc -S setuid -S setgid -S capset -k hcma_priv
