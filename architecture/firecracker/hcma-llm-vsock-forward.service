@@ -31,8 +31,9 @@ Environment=HCMA_VSOCK_UDS=/run/hcma/vsock.sock
 Environment=HCMA_LLM_VSOCK_PORT=5001
 
 # NO-root, sin capabilities. Conecta al UDS del vsock (hcma-vsock) y escucha en loopback.
-User=hcma-llm
-Group=hcma-llm
+# (#226) usuario hcma-llm-fwd (evita colisión con el grupo hcma-llm del daemon de egreso LLM).
+User=hcma-llm-fwd
+Group=hcma-llm-fwd
 SupplementaryGroups=hcma-vsock
 CapabilityBoundingSet=
 AmbientCapabilities=

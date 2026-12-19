@@ -58,10 +58,13 @@ task_pool.py
 "
 
 t "==> Deploying monitor modules to ${LIB_DIR} ..." "==> Desplegando módulos del monitor a ${LIB_DIR} ..."
-install -d -m 0700 -o hcma-monitor -g hcma-monitor "${LIB_DIR}"
+# (#226) código root:hcma-monitor (0750/0640), NO hcma-monitor:hcma-monitor: un compromiso en
+# memoria del daemon no debe poder modificar sus propios .py desplegados y sobrevivir a reinicios.
+# El monitor (grupo hcma-monitor) sigue pudiendo LEER (g+r/g+rx), pero no ESCRIBIR su código.
+install -d -m 0750 -o root -g hcma-monitor "${LIB_DIR}"
 for m in ${MODULOS}; do
   if [ -f "${SRC}/${m}" ]; then
-    install -m 0600 -o hcma-monitor -g hcma-monitor "${SRC}/${m}" "${LIB_DIR}/${m}"
+    install -m 0640 -o root -g hcma-monitor "${SRC}/${m}" "${LIB_DIR}/${m}"
     t "  copied ${m}" "  copiado ${m}"
   else
     t "  WARNING: ${SRC}/${m} does not exist" "  AVISO: no existe ${SRC}/${m}"
@@ -89,10 +92,10 @@ if [ -d "${HCMA_PKG}" ]; then
   cp -r "${HCMA_PKG}" "${LIB_DIR}/hcma"
   find "${LIB_DIR}/hcma" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
   # cp -r as root creates root-owned files; the monitor (UID hcma-monitor) must be able to read
-  # hcma/_core (the shims do `from hcma._core import ...`). chown BEFORE chmod so `u+rX` applies
-  # to hcma-monitor, matching the per-module `install -o hcma-monitor` above.
-  chown -R hcma-monitor:hcma-monitor "${LIB_DIR}/hcma"
-  chmod -R u+rX,go-rwx "${LIB_DIR}/hcma"
+  # hcma/_core (the shims do `from hcma._core import ...`). (#226) owner root, group hcma-monitor:
+  # legible (g+rX) pero NO escribible por el daemon. u+rwX,g+rX,o-rwx => dirs 0750 / files 0640.
+  chown -R root:hcma-monitor "${LIB_DIR}/hcma"
+  chmod -R u+rwX,g+rX,o-rwx "${LIB_DIR}/hcma"
   t "  copied hcma/ package" "  copiado paquete hcma/"
 else
   t "  WARNING: ${HCMA_PKG} does not exist" "  AVISO: no existe ${HCMA_PKG}"

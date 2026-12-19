@@ -29,10 +29,12 @@ fi
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${REPO}/architecture/scripts/i18n.sh"
 hcmai_parse_lang "$@"
-DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
+# (#226) el dashboard corre bajo el usuario de sistema hcma-dash; el default debe reflejar ese UID
+# dedicado (no el operador humano que invoca sudo), o el grupo hcma-audit se asignaría al humano.
+DASH_USER="${HCMA_DASH_USER:-hcma-dash}"
 if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
   echo "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." >&2
-  echo "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." >&2
+  echo "       Set HCMA_DASH_USER=<unprivileged-user> (default: hcma-dash)." >&2
   exit 1
 fi
 FIRECRACKER_DIR="/var/lib/hcma-firecracker"
@@ -216,14 +218,16 @@ fi
 usermod -a -G kvm,hcma-vsock hcma-firecracker
 echo "  hcma-firecracker groups: kvm + hcma-vsock (no capabilities, no home)"
 # Forwarder del LLM local: usuario no-root propio (conecta al UDS del vsock vía hcma-vsock).
-if getent passwd hcma-llm >/dev/null 2>&1; then
-  echo "  ok: hcma-llm user already exists (uid $(id -u hcma-llm))"
+# (#226) renombrado a hcma-llm-fwd: el grupo de sistema hcma-llm ya lo usa llm-egress/deploy.sh
+# para el socket del daemon de egreso; useradd con el mismo nombre fallaría o heredaría ese grupo.
+if getent passwd hcma-llm-fwd >/dev/null 2>&1; then
+  echo "  ok: hcma-llm-fwd user already exists (uid $(id -u hcma-llm-fwd))"
 else
-  useradd --system --no-create-home --shell /usr/sbin/nologin hcma-llm
-  echo "  created: hcma-llm user (uid $(id -u hcma-llm))"
+  useradd --system --no-create-home --shell /usr/sbin/nologin hcma-llm-fwd
+  echo "  created: hcma-llm-fwd user (uid $(id -u hcma-llm-fwd))"
 fi
-usermod -a -G hcma-vsock hcma-llm
-echo "  hcma-llm groups: hcma-vsock (conecta al UDS del vsock; no capabilities)"
+usermod -a -G hcma-vsock hcma-llm-fwd
+echo "  hcma-llm-fwd groups: hcma-vsock (conecta al UDS del vsock; no capabilities)"
 
 # ---- 5. auditd rules ----
 paso "[5/6] auditd rules (out-of-band signal)"

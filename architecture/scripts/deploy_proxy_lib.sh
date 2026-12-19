@@ -26,10 +26,13 @@ ip_global_v4.py
 "
 
 t "==> Deploying proxy modules to ${LIB_DIR} ..." "==> Desplegando módulos del proxy a ${LIB_DIR} ..."
-install -d -m 0700 -o hcma-proxy -g hcma-proxy "${LIB_DIR}"
+# (#226) código root:hcma-proxy (0750/0640), NO hcma-proxy:hcma-proxy: un compromiso en memoria
+# del daemon no debe poder modificar sus propios .py desplegados. El proxy (grupo hcma-proxy) sigue
+# pudiendo LEER (g+r/g+rx) pero no ESCRIBIR su código.
+install -d -m 0750 -o root -g hcma-proxy "${LIB_DIR}"
 for m in ${MODULOS}; do
   if [ -f "${SRC}/${m}" ]; then
-    install -m 0600 -o hcma-proxy -g hcma-proxy "${SRC}/${m}" "${LIB_DIR}/${m}"
+    install -m 0640 -o root -g hcma-proxy "${SRC}/${m}" "${LIB_DIR}/${m}"
     t "  copied ${m}" "  copiado ${m}"
   else
     t "  WARNING: ${SRC}/${m} does not exist" "  AVISO: no existe ${SRC}/${m}"
