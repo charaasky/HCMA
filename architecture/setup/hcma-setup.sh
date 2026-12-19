@@ -228,7 +228,8 @@ install -d -m 0750 -o hcma-proxy -g hcma-audit /var/lib/hcma-proxy/ledger
 # and nonces.log, the monitor cannot start. The CUTOVER ceremony (signed checkpoint +
 # actual store cutover) remains manual; this only leaves a minimal
 # bootable state and is idempotent (does not overwrite existing state).
-install -d -m 0750 -o hcma-monitor -g hcma-audit /var/lib/hcma-monitor/store
+# (#228) setgid 2750: los nuevos -wal/-shm nacen bajo el grupo hcma-audit (visibilidad de auditoría).
+install -d -m 2750 -o hcma-monitor -g hcma-audit /var/lib/hcma-monitor/store
 # (#183) escritura ATÓMICA del epoch (mktemp en el mismo filesystem + chown/chmod + mv), en vez
 # de `install /dev/stdin` (no atómico: podía dejar un archivo truncado ante interrupción).
 if [ ! -f /var/lib/hcma-monitor/epoca ]; then
@@ -277,9 +278,15 @@ while ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE ":${DASH_PORT}$"; do
   DASH_PORT=$((DASH_PORT + 1))
 done
 install -d -m 0755 /etc/hcma
-cat > /etc/hcma/dash.env <<EOF
-HCMA_DASH_PORT=${DASH_PORT}
-EOF
+# (#228) NO sobrescribir dash.env completo (borraba HCMA_DASH_HOST y HCMA_LLM_EGRESS_MODE en
+# re-deploys idempotentes). Solo fijar/actualizar HCMA_DASH_PORT, preservando el resto.
+DASH_ENV="/etc/hcma/dash.env"
+if [ -f "${DASH_ENV}" ] && grep -q '^HCMA_DASH_PORT=' "${DASH_ENV}"; then
+  sed -i "s/^HCMA_DASH_PORT=.*/HCMA_DASH_PORT=${DASH_PORT}/" "${DASH_ENV}"
+else
+  printf 'HCMA_DASH_PORT=%s\n' "${DASH_PORT}" >> "${DASH_ENV}"
+fi
+chmod 0644 "${DASH_ENV}"
 echo "  dashboard will use port ${DASH_PORT}"
 install -m 0644 "${SCRIPTS}/hcma-monitor.service"  /etc/systemd/system/hcma-monitor.service
 install -m 0644 "${SCRIPTS}/hcma-proxy.service"    /etc/systemd/system/hcma-proxy.service
@@ -300,10 +307,10 @@ if [ ! -f "${SIGNER_VKEY}" ]; then
   fi
 fi
 chown hcma-signer:hcma-signer "${SIGNER_HOME}" 2>/dev/null || true
-# The dashboard writes its state (telemetry.db, auth.db, certs, llm_config.json) in its
-# directory; assign it to the dashboard user so it can write (the repository may
-# be cloned as root, e.g. in the VM test).
-chown -R "$DASH_USER":"$DASH_USER" "${REPO}/architecture/dashboard"
+# (#228) el estado mutable del dashboard (telemetry.db, auth.db, certs, llm_config.json) vive en
+# /var/lib/hcma-dashboard/ (propiedad del dashboard). El CÓDIGO en el repo queda con su dueño
+# original (root/operador, NO el dashboard): el proceso web no puede modificar su propio código.
+install -d -m 0750 -o "$DASH_USER" -g "$DASH_USER" /var/lib/hcma-dashboard
 systemctl daemon-reload
 systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service hcma-signer.service
 echo "  units enabled (monitor, proxy, dashboard, signer)"

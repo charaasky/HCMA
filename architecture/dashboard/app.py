@@ -46,6 +46,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# (#228) el estado MUTABLE del dashboard (certs, telemetry, auth.db, llm_config.json) vive fuera del
+# repo en /var/lib/hcma-dashboard/ (propiedad del dashboard); el CÓDIGO acá queda root:root 0644.
+# En dev/tests sin HCMA_DASH_STATE_DIR se cae a HERE (comportamiento previo).
+STATE_DIR = os.environ.get("HCMA_DASH_STATE_DIR", HERE)
 SCRIPTS = os.path.join(HERE, "..", "scripts")
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
@@ -343,8 +347,8 @@ def _ssl_context():
     instead of silently degrading to plain HTTP (which would expose the control plane)."""
     if os.environ.get("HCMA_DASH_NO_TLS") == "1":
         return None
-    cert = os.path.join(HERE, "hcma-dashboard.crt")
-    key = os.path.join(HERE, "hcma-dashboard.key")
+    cert = os.path.join(STATE_DIR, "hcma-dashboard.crt")
+    key = os.path.join(STATE_DIR, "hcma-dashboard.key")
     try:
         if not (os.path.exists(cert) and os.path.exists(key)):
             subprocess.run(

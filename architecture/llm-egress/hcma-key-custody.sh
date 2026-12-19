@@ -12,7 +12,7 @@
 set -eu
 [ "$(id -u)" -eq 0 ] || exec sudo sh "$0" "$@"
 HOST="${1:-}"
-case "$HOST" in ""|*/*|*..*|*[!a-z0-9.-]*) echo "usage: hcma-key-custody.sh <host> (lowercase host, e.g. openrouter.ai)" >&2; exit 2;; esac
+case "$HOST" in ""|"."|".."|*/*|*..*|*[!a-z0-9.-]*) echo "usage: hcma-key-custody.sh <host> (lowercase host, e.g. openrouter.ai)" >&2; exit 2;; esac
 F="/etc/hcma/llm-keys/$HOST"
 if [ "${2:-}" = "--delete" ] || [ "${2:-}" = "--borrar" ]; then rm -f "$F"; echo "stored key for $HOST deleted"; exit 0; fi
 printf 'API key for %s (not displayed): ' "$HOST" >&2
@@ -21,7 +21,13 @@ IFS= read -r KEY
 stty echo 2>/dev/null || true
 echo >&2
 [ -n "$KEY" ] || { echo "empty key" >&2; exit 1; }
+# (#228) escritura ATÓMICA: mktemp en el MISMO filesystem (mv = rename, sin ventana de clave
+# vacía/parcial ni EACCES antes del chown) + chown/chmod ANTES del mv.
+mkdir -p /etc/hcma/llm-keys
 umask 077
-printf '%s\n' "$KEY" > "$F"
-chown hcma-llm-egress "$F"; chmod 0400 "$F"
+TMP="$(mktemp /etc/hcma/llm-keys/.tmp.XXXXXX)"
+printf '%s\n' "$KEY" > "$TMP"
+chown hcma-llm-egress "$TMP"
+chmod 0400 "$TMP"
+mv -f "$TMP" "$F"
 echo "ok: $F (0400, hcma-llm-egress). The daemon uses it immediately (read on each request)."
