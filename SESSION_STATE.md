@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/222-clamscan-fail-closed`
-- **HEAD:** `440dda1`
-- **en-vuelo:** **#222** (`security_scan._clamscan` fail-open en `rc>=2`/timeout) — resuelto en la rama, **PR pendiente de abrir** (freno pre-merge).
+- **branch:** `main`
+- **HEAD:** `3c46e60`
+- **en-vuelo:** _(nada)_ — #222 **mergeado** (#237, merge commit `3c46e60`, no squash). **Próximo: #223** (`tool_supervisor.sweep_orphans` SIGKILL por substring + `tool_guest` retry + estado sin lock).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#222 MERGEADO** (#237, merge commit `3c46e60`, no squash): `security_scan` fail-closed (rc>=2/timeout → `ok:False` + `detalle`, sin falso evento malware; degradación honesta intacta; argv con `--`). Revisión pre-merge: el fallthrough ya cubre `rc<0` (señal) y `scan()` incluye `detalle` no vacío en `ok:False`. CI 8/8 verde. Manifest firmado (`47aaaf7`) alcanzable en `main`, 648 archivos, `f8577224…`. Rama borrada. **Próximo: #223** (tool_supervisor/tool_guest).
 
 - `2026-12-19` · agente · **#222 resuelto** (en rama `feature/222-clamscan-fail-closed`, PR pendiente): `_clamscan()` devuelve `{av_disponible, malware_encontrado, detalle, error}`; `error=True` solo si ClamAV está instalado y el escaneo falla (rc>=2/timeout/excepción); `scan()` devuelve `ok:False` + `detalle` (con `av_disponible=True`, `malware_encontrado=False`) → `tool_lifecycle` bloquea en `if not res["ok"]` sin escribir un falso evento `herramienta.escaneo.malware`. Degradación honesta intacta (clamscan ausente → `ok:True, av:False, malware:False`). argv con `--`. NUEVO `test_security_scan.py` (5 caminos deterministas). Manifest re-firmado (648 archivos, `f8577224…`). Suite 360 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
 
