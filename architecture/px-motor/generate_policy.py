@@ -3,7 +3,7 @@
 
 Environment variables match deploy.sh:
   PXMOTOR_CGROUP          subject systemd cgroup (default: system.slice/hcma-firecracker.service)
-  PXMOTOR_UID             subject UID (default: actual hcma-firecracker UID)
+  PXMOTOR_UID             subject UID (default: actual hcma-firecracker UID; fail-closed if absent)
   PXMOTOR_EXE             subject binary (default: firecracker)
   PXMOTOR_ALLOW           allowed auxiliary binaries, comma-separated (default: python3)
   PXMOTOR_MODE            alert | kill (default: kill, stop the subject on ESCAPE_*)
@@ -31,12 +31,10 @@ def _serial_actual(state_path: str) -> int:
 
 
 def _uid_firecracker() -> int:
-    """Resolve the actual hcma-firecracker UID (do not assume 995); use 995 if the user is absent."""
-    try:
-        import pwd
-        return pwd.getpwnam("hcma-firecracker").pw_uid
-    except Exception:
-        return 995
+    """Resolve the actual hcma-firecracker UID. Raises KeyError if the user is absent (fail-closed:
+    the subject UID must be pinned explicitly when hcma-firecracker does not exist — never assume 995)."""
+    import pwd
+    return pwd.getpwnam("hcma-firecracker").pw_uid
 
 
 def _fingerprint(binary: str) -> str:
@@ -51,7 +49,19 @@ def _fingerprint(binary: str) -> str:
 
 def main() -> int:
     cgroup = os.environ.get("PXMOTOR_CGROUP", "system.slice/hcma-firecracker.service")
-    uid = int(os.environ.get("PXMOTOR_UID") or _uid_firecracker())
+    uid_env = os.environ.get("PXMOTOR_UID")
+    if uid_env:
+        uid = int(uid_env)
+    else:
+        try:
+            uid = _uid_firecracker()
+        except KeyError:
+            print(
+                "PXMOTOR_UID unset and user 'hcma-firecracker' not found; "
+                "set PXMOTOR_UID explicitly (fail-closed).",
+                file=sys.stderr,
+            )
+            return 2
     exe = os.environ.get("PXMOTOR_EXE", "firecracker")
     allow = [a.strip() for a in os.environ.get("PXMOTOR_ALLOW", "python3").split(",") if a.strip()]
     mode = os.environ.get("PXMOTOR_MODE", "kill")

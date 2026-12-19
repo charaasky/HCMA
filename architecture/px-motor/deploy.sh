@@ -24,6 +24,10 @@ fi
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${REPO}/architecture/scripts/i18n.sh"
 hcmai_parse_lang "$@"
+# (auditoría) los binarios Go se compilan en un directorio TEMPORAL propio (mktemp + trap), nunca
+# en rutas fijas de /tmp: evita el symlink/TOCTOU durante el install. Se limpia al salir (éxito o error).
+BUILD_TMP="$(mktemp -d)"
+trap 'rm -rf "${BUILD_TMP}"' EXIT INT TERM
 MOTOR_REPO="${MOTOR_REPO:-https://github.com/charaasky/motor-go.git}"
 # (hallazgo 22) commit fijado de motor-go: el binario es el ANCLA DE CONFIANZA del detector. Si
 # no se fija, se compila HEAD sin verificar (riesgo de cadena de suministro).
@@ -136,10 +140,10 @@ fi
   clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/probe.bpf.c -o bpf/probe.bpf.o && \
   clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/net.bpf.c   -o bpf/net.bpf.o   && \
   clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/lsm.bpf.c   -o bpf/lsm.bpf.o   && \
-  CGO_ENABLED=0 go build -o /tmp/px-motor . && \
-  CGO_ENABLED=0 go build -o /tmp/policygen ./policygen)
-install -m 0755 /tmp/px-motor     "${INSTALL_BIN}"
-install -m 0755 /tmp/policygen    "${POLICYGEN_BIN}"
+  CGO_ENABLED=0 go build -o "${BUILD_TMP}/px-motor" . && \
+  CGO_ENABLED=0 go build -o "${BUILD_TMP}/policygen" ./policygen)
+install -m 0755 "${BUILD_TMP}/px-motor"     "${INSTALL_BIN}"
+install -m 0755 "${BUILD_TMP}/policygen"    "${POLICYGEN_BIN}"
 echo "  ok: ${INSTALL_BIN} and ${POLICYGEN_BIN} installed"
 
 # ---- 2. policy key ----
@@ -157,11 +161,14 @@ else
     echo "  ❌ failed to generate or parse the policy key" >&2
     exit 1
   fi
-  # The public key is the compiled-in trust anchor; update the source and rebuild.
+  # The public key is the compiled-in trust anchor. (auditoría) NO hacer `sed -i` sobre el checkout
+  # pineado de motor-go (ensucia el repo local y rompe re-deploys): se aplica la clave pública
+  # compilada sobre una COPIA temporal del árbol, y se compila desde esa copia.
+  cp -a "${PXMOTOR_SRC}/." "${BUILD_TMP}/motor-src/"
   sed -i "s/^const policyPubKey = \"[0-9a-f]\{64\}\"/const policyPubKey = \"${PUB}\"/" \
-    "${PXMOTOR_SRC}/policy.go"
-  (cd "${PXMOTOR_SRC}" && CGO_ENABLED=0 go build -o /tmp/px-motor .)
-  install -m 0755 /tmp/px-motor "${INSTALL_BIN}"
+    "${BUILD_TMP}/motor-src/policy.go"
+  (cd "${BUILD_TMP}/motor-src" && CGO_ENABLED=0 go build -o "${BUILD_TMP}/px-motor" .)
+  install -m 0755 "${BUILD_TMP}/px-motor" "${INSTALL_BIN}"
   echo "  ok: new key pair generated (public key ${PUB}); binary rebuilt"
 fi
 chmod 600 "${POLICY_KEY}"
@@ -169,8 +176,17 @@ chmod 600 "${POLICY_KEY}"
 # ---- 3. signed policy ----
 step "[3/5] Signed runtime policy (monotonic serial and anti-rollback)"
 # Resolve the subject UID from the system: if hcma-firecracker has another UID, policy pinning
-# must use it to avoid false ESCAPE_UID alerts.
-PXMOTOR_UID="$(id -u hcma-firecracker 2>/dev/null || echo 995)" \
+# must use it to avoid false ESCAPE_UID alerts. (auditoría) fail-closed: nunca asumir 995.
+if [ -n "${PXMOTOR_UID:-}" ]; then
+  _pxmotor_uid="${PXMOTOR_UID}"
+elif id -u hcma-firecracker >/dev/null 2>&1; then
+  _pxmotor_uid="$(id -u hcma-firecracker)"
+else
+  te "  ❌ hcma-firecracker user not found and PXMOTOR_UID unset; cannot pin the subject UID (fail-closed)." \
+     "  ❌ no existe el usuario hcma-firecracker y PXMOTOR_UID no está definido; no se puede pinear el UID del sujeto (fail-closed)."
+  exit 1
+fi
+PXMOTOR_UID="${_pxmotor_uid}" \
 PXMOTOR_EXE="$PXMOTOR_EXE" \
 PXMOTOR_CGROUP="$PXMOTOR_CGROUP" \
   python3 "${REPO}/architecture/px-motor/generate_policy.py" > "${STATE_DIR}/policy.unsigned.json"

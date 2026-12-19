@@ -21,7 +21,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 SCRIPTS="$REPO/architecture/scripts"
 LIB="/usr/local/lib/hcma-llm-egress"
-DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
+# (#186/#220) el dashboard corre bajo el usuario de sistema hcma-dash; el default debe reflejar
+# ese UID dedicado (no el operador humano que invoca sudo), o SO_PEERCRED dejaría al dashboard
+# real fuera de HCMA_LLM_CLIENT_UIDS.
+DASH_USER="${HCMA_DASH_USER:-hcma-dash}"
 step() { echo ""; echo "=== $1 ==="; }
 
 if [ -z "$DASH_USER" ] || ! id "$DASH_USER" >/dev/null 2>&1; then
