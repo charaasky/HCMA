@@ -12,7 +12,7 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/223-tool-supervisor-orphans`
-- **HEAD:** `e61f6fd`
+- **HEAD:** `6ce2720`
 - **en-vuelo:** **#223** (`tool_supervisor.sweep_orphans` SIGKILL por substring + `tool_guest` retry + estado sin lock) — resuelto en la rama, **PR pendiente de abrir** (freno pre-merge).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#223 revisión pre-merge (round 2)** — `_append_log` serializado con `_LOG_LOCK` (dos appends concurrentes al JSONL no intercalan bytes) y test `sweep_orphans` end-to-end (`.pid` real → `int(cid)` → `_api(cid)` → no false kill). Manifest re-firmado (648 archivos, `f8577224…`). **Freno: esperar luz verde + CI antes del merge.**
 
 - `2026-12-19` · agente · **#223 resuelto** (en rama `feature/223-tool-supervisor-orphans`, PR pendiente): `sweep_orphans`/`_pid_is_firecracker(pid, api_sock)` exige argv[0]==firecracker + `--api-sock` EXACTO (nunca substring); `threading.Lock` para `_next_cid`/`_active`/`_image_hash_cache`/`_ledger` fuera del I/O bloqueante; `_bind_port_uds` chmod 0600 + `_accept` `SO_PEERCRED==os.getuid()`; `tool_guest.main()` retry de connect acotado separado de `handle_one_task` (una vez, `try/finally sock.close()`, retorna siempre). Test `test_orphan_match_exacto`. Manifest re-firmado (648 archivos, `f8577224…`). Suite 360 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
 
