@@ -287,6 +287,28 @@ def test_orphan_match_exacto():
           ToolSupervisor._cmdline_is_firecracker(sinapi, api) is False)
 
 
+def test_sweep_orphans_parses_cid_and_no_false_kill():
+    """(issue #223) sweep_orphans convierte cid a int y NO mata un PID cuyo cmdline no es firecracker.
+
+    Ejercita el camino REAL de sweep_orphans (glob de .pid -> int(cid) -> _api(cid) ->
+    _pid_is_firecracker(pid, api_sock)), no solo el helper puro."""
+    tmp = tempfile.mkdtemp()
+    api_base = os.path.join(tmp, "tool")  # el .pid es "<api_base>-<cid>.pid" (sibling)
+    pidfile = api_base + "-4.pid"
+    with open(pidfile, "w", encoding="utf-8") as f:
+        f.write(str(os.getpid()))  # este proceso (python) NO es firecracker
+    sockfile = api_base + "-4.sock"
+    open(sockfile, "w").close()
+
+    sv = ToolSupervisor(firecracker="/x", kernel="/x/vmlinux", image="/x",
+                        vsock_base=os.path.join(tmp, "vsock", "tool"),
+                        api_base=api_base, log_path=None)
+    cleaned = sv.sweep_orphans()
+    check("pidfile limpiado (cid -> int, sin TypeError)", not os.path.exists(pidfile))
+    check("socket limpiado", not os.path.exists(sockfile))
+    check("PID del test NO en cleaned (no es firecracker)", os.getpid() not in cleaned, cleaned)
+
+
 if __name__ == "__main__":
     test_happy_path()
     test_exec_timeout()
@@ -296,5 +318,6 @@ if __name__ == "__main__":
     test_image_match_proceeds()
     test_vcs_strict_blocks_before_vm()
     test_orphan_match_exacto()
+    test_sweep_orphans_parses_cid_and_no_false_kill()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

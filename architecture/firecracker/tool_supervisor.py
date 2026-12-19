@@ -60,14 +60,21 @@ VCPU = 1
 MEM_MIB = 2048
 
 
+_LOG_LOCK = threading.Lock()
+
+
 def _append_log(path, entry):
-    """Append-only + fsync: el ledger sobrevive a un crash del supervisor (no a un crash del host)."""
+    """Append-only + fsync: el ledger sobrevive a un crash del supervisor (no a un crash del host).
+
+    (issue #223) las escrituras se serializan con `_LOG_LOCK`: con `run_task` potencialmente
+    concurrente, dos appends al mismo JSONL no pueden intercalar bytes (línea rota)."""
     if not path:
         return
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(entry, sort_keys=True) + "\n")
-        f.flush()
-        os.fsync(f.fileno())
+    with _LOG_LOCK:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, sort_keys=True) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
 
 
 def _sha256_file(path):
