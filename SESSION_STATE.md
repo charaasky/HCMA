@@ -32,6 +32,11 @@ _(vacío)_
   fallara a mitad del lote quedarían escrituras previas; acotado (tier `observed` 0/0 + dedup M0), pospuesto.
   · _(orden P2)_ **auditoría adversarial MCP E2E** primero (corre en el mismo host, sin dependencias
   externas); **validación VCS en segunda máquina** a la espera de otra CPU (Intel L3 inclusiva / MBA).
+  · _(siguiente fase, dinámica → **#231**)_ agotado el análisis estático (7 pasadas): (1) instalación
+    integrada en VM limpia (`hcma-vm-test.sh`) **sin opt-outs** — reproduce en vivo la colisión
+    `hcma-llm` (#226), el desfase `DASH_USER` (#220/#226) y el `setgid 2750` (#228) que #187 enmascaró;
+    (2) fuzzing acotado sobre parsers de frontera (`canonical_intent.py`, `monitor_ipc.py`,
+    `hcma_proxy._egresar_manual`, `calculator.py`) — valida los bordes de parseo de #229/#230.
   · _(auditoría 7 pasadas → issues consolidados)_ **#209** (quórum monitor + binding de `payload`),
     **#218** (Core/Auditoría: nonces `prev`, `_audit_anchor` truncamiento, checkpoint fail-open,
     `busy_timeout`+URI, `sign_head` atómico, `artifact.py`), **#219** (Dashboard/Auth/DoS: `auth.py`,
@@ -202,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · **#231 ABIERTO** (validación dinámica, siguiente fase): instalación integrada en VM limpia sin opt-outs + fuzzing acotado de parsers de frontera — los dos pasos que rinden tras agotar el análisis estático de las 7 pasadas. Sin ramas ni código: `main` intacto, solo `SESSION_STATE.md`.
 
 - `2026-12-18` · agente · **pasada 7 → issues #228–#230** (Deploy/setup: chown `DASH_USER` dashboard + `/etc` completo en `agent_launcher` + setgid 2750 + `dash.env` + key-custody; Recall/parsers: `hcma_recall.resolve()` vs H3 + `hcma_proxy` `_dechunk`/`_snapshot` + RecursionError egreso; Daemons/tests: `accept()` bloqueante + `_show_cached` stampede + test_agent_key_guard). Verificados: `hcma_recall.resolve()` `if puros` vs H3, `chown -R DASH_USER architecture/dashboard`, `--ro-bind /etc /etc` en `agent_launcher`. Sin ramas ni código: `main` intacto, solo `SESSION_STATE.md`.
 
