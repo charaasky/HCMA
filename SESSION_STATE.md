@@ -32,7 +32,7 @@ _(vacío)_
   fallara a mitad del lote quedarían escrituras previas; acotado (tier `observed` 0/0 + dedup M0), pospuesto.
   · _(orden P2)_ **auditoría adversarial MCP E2E** primero (corre en el mismo host, sin dependencias
   externas); **validación VCS en segunda máquina** a la espera de otra CPU (Intel L3 inclusiva / MBA).
-  · _(auditoría 6 pasadas → issues consolidados)_ **#209** (quórum monitor + binding de `payload`),
+  · _(auditoría 7 pasadas → issues consolidados)_ **#209** (quórum monitor + binding de `payload`),
     **#218** (Core/Auditoría: nonces `prev`, `_audit_anchor` truncamiento, checkpoint fail-open,
     `busy_timeout`+URI, `sign_head` atómico, `artifact.py`), **#219** (Dashboard/Auth/DoS: `auth.py`,
     `writeback.db`, deque rate limiter, `_TTL` monotonic, Slowloris, SSRF `_fetch_url_text`), **#220**
@@ -45,7 +45,11 @@ _(vacío)_
     hcma_services, `_test_omml.docx`, monitor_multiplex), **#226** (Deploy: colisión `hcma-llm`
     usuario/grupo + `DASH_USER` firecracker + código self-owned monitor/proxy lib), **#227**
     (Deploy/audit: auditd.rules + system_manifest.py + state_cutover.sh nonces.log + firecracker pin +
-    provenance.py HMAC). Orden sugerido: #209 → #218 → #219 → #220 → #221 → #222 → #223 → #224 → #225 → #226 → #227.
+    provenance.py HMAC), **#228** (Deploy/setup: chown `DASH_USER` dashboard + `/etc` completo en
+    `agent_launcher` + setgid 2750 + `dash.env` + key-custody), **#229** (Recall/parsers:
+    `hcma_recall.resolve()` vs H3 + `hcma_proxy` `_dechunk`/`_snapshot` + RecursionError egreso),
+    **#230** (Daemons/tests: `accept()` bloqueante + `_show_cached` stampede + test_agent_key_guard).
+    Orden sugerido: #209 → #218 → #219 → #220 → #221 → #222 → #223 → #224 → #225 → #226 → #227 → #228 → #229 → #230.
   · _(P2, sin issue propio — nota consolidada)_ `memory_soc` (Unicode Bidi/Tags + ReDoS + invisibles);
     `dense_retrieval_service` logging/head-of-line + `retrieve_semantic` O(N) + `llm_config` sobrelectura;
     temp dirs kicad/ngspice; CI `requirements.lock`+`--require-hashes` + bandit coverage + `pyproject` 0.2.0;
@@ -198,6 +202,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · **pasada 7 → issues #228–#230** (Deploy/setup: chown `DASH_USER` dashboard + `/etc` completo en `agent_launcher` + setgid 2750 + `dash.env` + key-custody; Recall/parsers: `hcma_recall.resolve()` vs H3 + `hcma_proxy` `_dechunk`/`_snapshot` + RecursionError egreso; Daemons/tests: `accept()` bloqueante + `_show_cached` stampede + test_agent_key_guard). Verificados: `hcma_recall.resolve()` `if puros` vs H3, `chown -R DASH_USER architecture/dashboard`, `--ro-bind /etc /etc` en `agent_launcher`. Sin ramas ni código: `main` intacto, solo `SESSION_STATE.md`.
 
 - `2026-12-18` · agente · **pasada 6 → issues #226–#227** (Deploy: colisión `hcma-llm` usuario/grupo + `DASH_USER` firecracker + código self-owned monitor/proxy lib; Deploy/audit: auditd.rules + system_manifest.py + state_cutover.sh + firecracker pin + provenance.py HMAC). Colisión `hcma-llm` **verificada contra código** (`llm-egress/deploy.sh` `groupadd hcma-llm` vs `firecracker/deploy.sh` `useradd hcma-llm`). Sin ramas ni código: `main` intacto, solo `SESSION_STATE.md`.
 
