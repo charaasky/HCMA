@@ -44,8 +44,10 @@ def test_bwrap_cmd_construction():
     cmd = A._bwrap_cmd()
     check("bwrap es el binario", cmd[0] == A.BWRAP, cmd[0])
     check("unshare-all (user+pid+net+ipc+uts+mount)", "--unshare-all" in cmd)
-    check("uid 101", cmd[cmd.index("--uid") + 1] == "101")
-    check("gid 981", cmd[cmd.index("--gid") + 1] == "981")
+    uid, gid = A._agent_ids()
+    check("uid del agente (no root)", cmd[cmd.index("--uid") + 1] == str(uid) and uid != 0,
+          cmd[cmd.index("--uid") + 1])
+    check("gid del agente", cmd[cmd.index("--gid") + 1] == str(gid), cmd[cmd.index("--gid") + 1])
     check("cap-drop ALL", "--cap-drop" in cmd and cmd[cmd.index("--cap-drop") + 1] == "ALL")
     check("red aislada (unshare-net via unshare-all)", "--unshare-all" in cmd)
 

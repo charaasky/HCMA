@@ -406,8 +406,15 @@ DASH_PORT="${HCMA_DASH_PORT:-8787}"
 
 # Initial admin credential (shown only once; the first login forces a change).
 # Runs as $DASH_USER (the dashboard user chosen at install) to preserve ownership of auth.db.
+# (#228) el estado mutable vive en /var/lib/hcma-dashboard/ (creado por hcma-setup.sh): pasar las
+# mismas env que hcma-dashboard.service, o setup_admin.py escribiría auth.db en el repo (sin
+# permiso de $DASH_USER) y el `2>/dev/null || true` ocultaría el fallo dejando credenciales vacías.
 DASH_DIR="${REPO}/architecture/dashboard"
-ADMIN_LINE="$(sudo -u "$DASH_USER" python3 "${DASH_DIR}/setup_admin.py" 2>/dev/null || true)"
+DASH_STATE_DIR="/var/lib/hcma-dashboard"
+ADMIN_LINE="$(sudo -u "$DASH_USER" env \
+  HCMA_DASH_STATE_DIR="${DASH_STATE_DIR}" \
+  HCMA_DASH_AUTH_DB="${DASH_STATE_DIR}/auth.db" \
+  python3 "${DASH_DIR}/setup_admin.py" 2>/dev/null || true)"
 ADMIN_USER="$(printf '%s' "$ADMIN_LINE" | awk '{print $1}')"
 ADMIN_PW="$(printf '%s' "$ADMIN_LINE" | awk '{print $2}')"
 

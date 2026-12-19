@@ -49,6 +49,30 @@ BACKEND = os.environ.get("HCMA_AGENT_BACKEND", "runsc")  # "runsc" (gVisor) | "b
 ENTRYPOINT = os.environ.get("HCMA_AGENT_ENTRYPOINT", "agent_client.py")
 
 
+def _agent_ids():
+    """Resuelve uid/gid del agente (hcma-agent) para el sandbox bwrap; env override para tests.
+
+    (#228) NO hardcodear 101/981: si el deploy asigna otro UID/GID al agente, el sandbox debe usar
+    ese. Fallback 101/981 mantiene el default histórico del deploy (hcma-setup.sh crea hcma-agent 101)."""
+    try:
+        uid = int(os.environ["HCMA_AGENT_UID"])
+    except (KeyError, ValueError):
+        try:
+            import pwd
+            uid = pwd.getpwnam("hcma-agent").pw_uid
+        except (KeyError, ImportError):
+            uid = 101
+    try:
+        gid = int(os.environ["HCMA_AGENT_GID"])
+    except (KeyError, ValueError):
+        try:
+            import grp
+            gid = grp.getgrnam("hcma-agent").gr_gid
+        except (KeyError, ImportError):
+            gid = 981
+    return uid, gid
+
+
 def connect_monitor():
     """Connects to the monitor socket. Returns the connected socket (host fd)."""
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -90,23 +114,27 @@ def _set_rlimits():
     resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
     resource.setrlimit(resource.RLIMIT_FSIZE, (256 << 20, 256 << 20))
     resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
-    resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
+    # (#228) NO RLIMIT_NPROC: es per-UID y (64,64) rompía bwrap con EAGAIN en hosts con otros
+    # procesos bajo el mismo UID (el sandbox comparte UID con hcma-agent). El aislamiento de
+    # procesos lo da el namespace PID de bwrap (--unshare-all), no este rlimit.
 
 
 def _bwrap_cmd():
     """Builds the bwrap (Modo B) command: process-sandbox equivalent of the gVisor bundle.
 
-    - `--unshare-all` (user+pid+net+ipc+uts+mount) + uid/gid 101/981 + `--cap-drop ALL`
+    - `--unshare-all` (user+pid+net+ipc+uts+mount) + uid/gid del agente + `--cap-drop ALL`
       (no network, no capabilities).
-    - system dirs read-only (/usr /bin /sbin /lib /lib64 /etc) for python + libs (+ ngspice).
+    - system dirs read-only (/usr /bin /sbin /lib /lib64 + entradas mínimas de /etc) para python
+      + libs (+ ngspice).
     - ONLY the IPC client + the agent entrypoint are bind-mounted (never the store nor the
       monitor modules).
     - /proc /dev /tmp (tmpfs), chdir /tmp.
     """
-    return [
+    uid, gid = _agent_ids()
+    cmd = [
         BWRAP,
         "--unshare-all",
-        "--uid", "101", "--gid", "981",
+        "--uid", str(uid), "--gid", str(gid),
         "--cap-drop", "ALL",
         "--die-with-parent", "--new-session",
         "--ro-bind", "/usr", "/usr",
@@ -114,7 +142,6 @@ def _bwrap_cmd():
         "--ro-bind", "/sbin", "/sbin",
         "--ro-bind", "/lib", "/lib",
         "--ro-bind", "/lib64", "/lib64",
-        "--ro-bind", "/etc", "/etc",
         "--proc", "/proc",
         "--dev", "/dev",
         "--tmpfs", "/tmp",          # mount /tmp FIRST, then create the guest dirs inside it
@@ -130,9 +157,15 @@ def _bwrap_cmd():
         "--setenv", "HOME", "/tmp",
         "--setenv", "TMPDIR", "/tmp",
         "--setenv", "PYTHONPATH", AGENT_GUEST_DIR,
-        "--",
-        "/usr/bin/python3", os.path.join(AGENT_GUEST_DIR, ENTRYPOINT),
     ]
+    # (#228) NO montar /etc completo (expuso /etc/hcma/{publica.pin,checkpoint.*,mcp.json,
+    # llm-egress.json,uids.env}). Solo las entradas que el loader necesita. --ro-bind-try: si una
+    # distro no tiene alguna (p.ej. /etc/alternatives o /etc/fonts), se omite sin fallar.
+    for _etc in ("/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
+                 "/etc/alternatives", "/etc/localtime", "/etc/fonts"):
+        cmd += ["--ro-bind-try", _etc, _etc]
+    cmd += ["--", "/usr/bin/python3", os.path.join(AGENT_GUEST_DIR, ENTRYPOINT)]
+    return cmd
 
 
 def lanzar_bwrap(sock):
