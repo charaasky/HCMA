@@ -297,7 +297,10 @@ def _fetch_url_text(url):
         return "", "URL inválida (solo http/https)"
     try:
         req = urllib.request.Request(u, headers={"User-Agent": "HCMA-dashboard/1.0"})
-        opener = urllib.request.build_opener(_NoRedirect(), _PinnedPublicHTTPSHandler(),
+        # (issue #219) ProxyHandler({}) desactiva HTTP_PROXY/HTTPS_PROXY del entorno: si quedara un
+        # túnel proxy activo, _PinnedHTTPSConnection saltearía el pinning DNS (rama _tunnel_host).
+        opener = urllib.request.build_opener(_NoRedirect(), urllib.request.ProxyHandler({}),
+                                             _PinnedPublicHTTPSHandler(),
                                              _PinnedPublicHTTPHandler())
         with opener.open(req, timeout=30) as r:
             raw = r.read(MAX_URL_BYTES + 1)
@@ -388,11 +391,19 @@ _TTL_MAX_ENTRIES = int(os.environ.get("HCMA_TTL_MAX_ENTRIES", "4096"))
 
 
 def _ttl_evict():
-    """Poda las entradas más viejas (y sus locks) cuando el cache excede el tope. Se llama bajo _TTL_LOCK."""
+    """Poda las entradas más viejas (y sus locks) cuando el cache excede el tope. Se llama bajo
+    _TTL_LOCK. NO toca un lock que otro hilo tiene tomado (single-flight): si se borrara el lock de
+    una key cuyo scan pesado está en curso, una request concurrente crearía un segundo Lock() y
+    correría en paralelo."""
     if len(_TTL_CACHE) <= _TTL_MAX_ENTRIES:
         return
-    oldest = sorted(_TTL_CACHE, key=lambda k: _TTL_CACHE[k][0])[:len(_TTL_CACHE) - _TTL_MAX_ENTRIES]
-    for k in oldest:
+    candidates = sorted(_TTL_CACHE, key=lambda k: _TTL_CACHE[k][0])
+    for k in candidates:
+        if len(_TTL_CACHE) <= _TTL_MAX_ENTRIES:
+            break
+        lk = _TTL_LOCKS.get(k)
+        if lk is not None and lk.locked():
+            continue  # en uso: no tocar (single-flight)
         _TTL_CACHE.pop(k, None)
         _TTL_LOCKS.pop(k, None)
 # Scans full-table (verificación de cadena, timeline, SOC) son O(n) sobre ~91k filas; sha256/regex
