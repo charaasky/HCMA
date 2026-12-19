@@ -59,20 +59,14 @@ paso "[1/6] Install Firecracker"
 if [ -x "${FIRECRACKER_BIN}" ]; then
   echo "  ok: firecracker already installed at ${FIRECRACKER_BIN}"
 else
-  if command -v apt-get >/dev/null 2>&1; then
-    apt-get update || true
-    if apt-cache show firecracker >/dev/null 2>&1; then
-      echo "  installing firecracker via apt..."
-      apt-get install -y firecracker
-      FC_OK=1
-    fi
-  fi
-  if [ "${FC_OK:-0}" != "1" ]; then
-    echo "  firecracker is not in the repositories; downloading the GitHub binary..."
-    FC_VERSION="${FIRECRACKER_VERSION:-1.18.0}"
+  # (#227) instalar SIEMPRE desde el release de GitHub con SHA-256 FIJADO: el path apt instalaba
+  # firecracker SIN pin (el binario de la distro no es el release auditado). Sin pin no se instala.
+  FC_VERSION="${FIRECRACKER_VERSION:-1.18.0}"
     # Atomic download: use a dedicated temporary directory (not just a file) so the .tgz keeps
     # its release filename and sha256sum -c can match it; retry network requests on failure.
     FC_DIR="$(mktemp -d /tmp/fc-download-XXXXXX)"
+    # cleanup ante fallo de curl/tar (set -e): no dejar el dir temporal huérfano.
+    trap 'rm -rf "${FC_DIR}"' EXIT INT TERM
     FC_TGZ="$FC_DIR/firecracker-v${FC_VERSION}-x86_64.tgz"
     FC_BASE="https://github.com/firecracker-microvm/firecracker/releases/download/v${FC_VERSION}"
     curl -fsSL --retry 3 --retry-delay 2 -o "$FC_TGZ" \
@@ -104,7 +98,7 @@ else
     tar -xzf "$FC_TGZ" -C "$FC_EXT" --strip-components=1
     install -m 0755 "$FC_EXT/firecracker-v${FC_VERSION}-x86_64" "${FIRECRACKER_BIN}"
     rm -rf "$FC_DIR"
-  fi
+    trap - EXIT INT TERM
   if [ ! -x "${FIRECRACKER_BIN}" ]; then
     echo "  ❌ firecracker was not installed at ${FIRECRACKER_BIN}; check and install it manually." >&2
     exit 1
@@ -261,8 +255,9 @@ instalar_servicio "${REPO}/architecture/firecracker/hcma-llm-vsock-forward.servi
 instalar_servicio "${REPO}/architecture/scripts/hcma-audit-watcher.service" \
   /etc/systemd/system/hcma-audit-watcher.service
 # Reinstall the monitor to pick up SupplementaryGroups=hcma-vsock (needed for vsock socket
-# ownership). The actual restart occurs during CUTOVER.
-install -m 0644 "${REPO}/architecture/scripts/hcma-monitor.service" \
+# ownership). The actual restart occurs during CUTOVER. (#227) usar instalar_servicio para
+# expandir __HCMA_REPO__/__HCMA_DASH_USER__ (un install directo no sustituía esas marcas).
+instalar_servicio "${REPO}/architecture/scripts/hcma-monitor.service" \
   /etc/systemd/system/hcma-monitor.service
 systemctl daemon-reload
 # audit-watcher = DETECTION (out-of-band auditd → monitor signal). Enable it
