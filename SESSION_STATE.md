@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `78ed04a`
-- **en-vuelo:** _(nada)_ — #209 **mergeado** (#232, merge commit `78ed04a`, no squash).
+- **branch:** `feature/218-core-audit-integrity`
+- **HEAD:** `5d9bb4e`
+- **en-vuelo:** #218 — Core/Auditoría (nonces `prev`, `_audit_anchor` truncamiento, checkpoint fail-closed, `busy_timeout`+URI, `sign_head` atómico, `artifact.py`). Pendiente PR a `main`.
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · **#218 resuelto** (en rama `feature/218-core-audit-integrity`): nonces `prev` (retrocompat, E2E ≥3), `_audit_anchor` truncamiento contra `ancla.log` + JSON corrupto reportado, checkpoint fail-closed (`CKP_JSON`+`CKP_PUB`), `busy_timeout`+`quote` en read_only, `sign_head` atómico, `artifact.py` (is_revoked pre-write + huérfano + O_NOFOLLOW + tope + list filtra revocados). Manifest re-firmado (645 archivos, `f8577224…`). Suite 353 passed / 262 subtests.
 
 - `2026-12-18` · agente · **#209 MERGEADO** (#232, merge commit `78ed04a`, no squash): binding de `payload` en `hash_proposal_action_governed` + gate `n_val > quorum` en monitor (rehabilitate/delete/approve_installation/approve_wiring). CI 8/8 verde. Manifest firmado (`4a3db79`) alcanzable en `main`, 645 archivos, `f8577224…`. Rama borrada. **Próximo: #218** (Core/Auditoría).
 
