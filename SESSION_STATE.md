@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/227-deploy-audit-manifest-provenance`
-- **HEAD:** `d77a092`
-- **en-vuelo:** **#227** (partes 1–4) implementado + revisión pre-merge (round 2): `.pub` en `-p wa` + `-i` en `auditd.rules`, `rootfs.ext4` por tamaño (no SHA-256), `store/` 2750, `trap` de `FC_DIR`. **Parte 5 (provenance HMAC → asimétrico) escindida a #242.** Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma + 1 fallo local pre-existente `test_upgrade_architecture` por Python 3.14, ajeno). **PR #243 abierto, esperando CI 8/8 verde + revisión humana del diff.**
+- **branch:** `main`
+- **HEAD:** `6dcb196`
+- **en-vuelo:** _(nada)_ — #227 **mergeado** (#243, merge commit `6dcb196`, no squash); parte 5 (provenance HMAC) → **#242**. **Próximo: #228** (Deploy/setup: chown `DASH_USER` dashboard, `/etc` completo en `agent_launcher`, setgid 2750, `dash.env`, key-custody).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
