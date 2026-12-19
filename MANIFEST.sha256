@@ -1,5 +1,5 @@
 {
- "commit": "d377d2a17af5e58b3ddfa3aa6c56d60fe2ec3a51",
+ "commit": "a2a75bb9419dc9a03ce81b36df0acb60b4d6ef53",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -28,8 +28,8 @@
   "architecture/benchmark/test_faults.py": "f3cce16ffe32ac14d48e9fd112899c063cdb90d4b688fe4172d57a80809b0f32",
   "architecture/benchmark/test_rag_versioned.py": "ae717240ff1f7a5b8a99562ae29ef8aeaf35cb4dc9e4f46be561469bfd417f2e",
   "architecture/benchmark/test_redteam.py": "2d51eb31c1e1bfbccb155fbf47b28d2bce557520ed6bdfd3fa9f9c4b3fa4b68e",
-  "architecture/dashboard/app.py": "99717fb118ca0a27add8369fc035f5bddc65c50d44446bbf2a1dab86fc3b0a91",
-  "architecture/dashboard/auth.py": "4ff60165f8d46be238bbee2019105804a7439a9ccfec08764aa2d246756427f3",
+  "architecture/dashboard/app.py": "ed4fcc1c2a373ae3e2682a93008add4ee8f04ebec85309f6bfb3b3dc7ec8bb35",
+  "architecture/dashboard/auth.py": "8eea3b0c80e7b6015c971d38e6ea4e15e83a263323967e7dec4ef30fd27592a1",
   "architecture/dashboard/calibrate_router.py": "ce227277ade91af4b3e787ef85509fb8d88aca01b1d6298a5a34420553dfe0ce",
   "architecture/dashboard/hcma-dashboard.service": "8650ffa32afe0d8c31000b473e6f0da0fd4beff53e99960f78a318b1e455dc48",
   "architecture/dashboard/hcma_respcache.py": "58dc5a996ec055a48dc8e628a873fe494ce2e08d4ad6762d4a31544cbad28a57",
@@ -621,6 +621,7 @@
   "tests/h45_semantic.py": "71e9c9d179a4fffe74bd5909199d0faaa8983578f4a1f51efc9b4e8c01b6135d",
   "tests/h45_third_signal.py": "0f1ac105990061fd41802b4d01a7bb93d6c1d56de4488ca2b47b8518a1c6f740",
   "tests/pawsx_denylist.py": "7372cce5d92fdfa61d393d23b9ee02e02201465a54237bd26197fea7093ea08f",
+  "tests/test_dashboard_219.py": "00b7f4aaa291dbfa0ac220f370116ad624c6ae4a07e2c173175a760f044522b8",
   "tests/test_dashboard_assets.py": "a4e1bd0563f962002ba5b439faafdad050bbd8d216b7aad88423279b5fc040b3",
   "tests/test_dashboard_english_api.py": "b0da34370423adeacddb0495e0860548589753c16e4d334e8d79777e5fe0acff",
   "tests/test_dashboard_quorum_bypass.py": "2bb29b7a5bc54f47824d367d06469859e250585e22b00be304748464afd6b102",
