@@ -69,7 +69,11 @@ def read_nonces(path):
         expected = _hash_nonce_line(prev, rec.get("nonce", ""), rec.get("tool_id", ""),
                                      rec.get("hash_accion", ""), rec.get("ts", ""),
                                      rec.get("epoca", 0))
-        if rec.get("hash") != expected or rec.get("prev", "") != prev:
+        # (issue #218) `prev` ya entra al SHA-256 de `hash` (igual que NonceRegistry.open_registry),
+        # y NonceRegistry.consumir() NO escribe el campo `prev` en la línea. Exigirlo como clave
+        # obligatoria rompía la validación a partir del 2.º nonce. Solo se valida si la línea lo trae
+        # (compat con logs previos), confiando en el hash encadenado como fuente de integridad.
+        if rec.get("hash") != expected or ("prev" in rec and rec["prev"] != prev):
             integra = False
         records.append({"tool_id": rec.get("tool_id", ""),
                           "hash_accion": rec.get("hash_accion", ""),
