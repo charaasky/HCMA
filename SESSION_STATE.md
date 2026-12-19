@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `6dcb196`
-- **en-vuelo:** _(nada)_ — #227 **mergeado** (#243, merge commit `6dcb196`, no squash); parte 5 (provenance HMAC) → **#242**. **Próximo: #228** (Deploy/setup: chown `DASH_USER` dashboard, `/etc` completo en `agent_launcher`, setgid 2750, `dash.env`, key-custody).
+- **branch:** `feature/228-deploy-setup-containment`
+- **HEAD:** `35ba3ea`
+- **en-vuelo:** **#228** implementado (estado del dashboard → `/var/lib/hcma-dashboard/`; `agent_launcher` sin `/etc` completo + sin `RLIMIT_NPROC` + uid/gid dinámico; `store/` 2750; `dash.env` no sobrescrito; `key-custody` atómico + rechaza `.`). Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR pendiente de abrir → frenar para revisión humana + CI verde.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
