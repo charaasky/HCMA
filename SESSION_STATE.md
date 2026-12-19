@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `cbf1ad9`
-- **en-vuelo:** _(nada)_ — #223 **mergeado** (#238, merge commit `cbf1ad9`, no squash). **Próximo: #224** (`sign_checkpoint` clave 0600 + `write_anchor` atómico + `mcp_egress._credencial` key_file).
+- **branch:** `feature/224-sign-checkpoint-mcp-keyfile`
+- **HEAD:** `93b8b89`
+- **en-vuelo:** **#224** (`sign_checkpoint` clave 0600 + `write_anchor` atómico + `mcp_egress._credencial` key_file) — resuelto en la rama, **PR pendiente de abrir** (freno pre-merge).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#224 resuelto** (en rama `feature/224-sign-checkpoint-mcp-keyfile`, PR pendiente): `sign_checkpoint._generate_key` con `os.open(O_CREAT|O_EXCL, 0600)` (sin ventana 0644 ni TOCTOU) + guard sin subdirectorio + print corregido; `write_anchor` atómico (`_atomic_write` temp+fsync+chmod+`os.replace`+limpieza); `mcp_egress_daemon._credencial` confina `key_file` a `keys_dir` (realpath+commonpath, bloquea `../` y symlinks) y `keys_dir` se thread-ea por `_post_jsonrpc`/`_tools_call_once`/`atender`. Tests `test_sign_checkpoint` (generate_key/write_anchor) + `test_mcp_egress` (key_file confinado) + `fake_post` acepta `keys_dir`. Manifest re-firmado (648 archivos, `f8577224…`). Suite 360 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
 
 - `2026-12-19` · agente · **#223 MERGEADO** (#238, merge commit `cbf1ad9`, no squash): `sweep_orphans` match exacto (`--api-sock`), lock sin bloquear I/O, `_bind_port_uds` 0600 + `_accept` SO_PEERCRED, `tool_guest.main()` retry de connect acotado + `handle_one_task` one-shot, `_append_log` serializado con `_LOG_LOCK`. Tests `test_orphan_match_exacto` + `test_sweep_orphans_parses_cid_and_no_false_kill`. CI 8/8 verde. Manifest firmado (`4ee5b9d`) alcanzable en `main`, 648 archivos, `f8577224…`. Rama borrada. **Próximo: #224** (sign_checkpoint + mcp_egress key_file).
 
