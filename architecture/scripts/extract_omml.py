@@ -359,17 +359,31 @@ def _paragraph_context(elem, parent):
     return " ".join(" ".join(parts).split())
 
 
+MAX_DOCUMENT_XML_BYTES = 50 * 1024 * 1024  # 50 MiB cap de descompresión para word/document.xml
+
+
 def extract_math_docx(path):
-    """Extracts all OMML formulas from a .docx and returns them as LaTeX."""
-    z = zipfile.ZipFile(path)
-    doc = next((n for n in z.namelist()
-                if n.lower().endswith("word/document.xml")), None)
-    if doc is None:
-        # tolerates unusual casing/paths
-        doc = next((n for n in z.namelist() if n.lower().endswith("document.xml")), None)
-    if doc is None:
-        return {"error": "no se encontró word/document.xml en el .docx"}
-    root = ET.fromstring(z.read(doc))
+    """Extracts all OMML formulas from a .docx and returns them as LaTeX.
+
+    (auditoría #221) zip-bomb/OOM: se abre con `with` (sin fuga de descriptor) y se acota la
+    lectura de `word/document.xml` por partida doble — el `file_size` del header (falsificable) y
+    la LECTURA real con `z.open(doc).read(MAX+1)` — antes de pasarlo a defusedxml."""
+    with zipfile.ZipFile(path) as z:
+        doc = next((n for n in z.namelist()
+                    if n.lower().endswith("word/document.xml")), None)
+        if doc is None:
+            # tolerates unusual casing/paths
+            doc = next((n for n in z.namelist() if n.lower().endswith("document.xml")), None)
+        if doc is None:
+            return {"error": "no se encontró word/document.xml en el .docx"}
+        info = z.getinfo(doc)
+        if info.file_size > MAX_DOCUMENT_XML_BYTES:
+            return {"error": "word/document.xml demasiado grande (file_size)"}
+        with z.open(doc) as f:
+            xml_bytes = f.read(MAX_DOCUMENT_XML_BYTES + 1)
+    if len(xml_bytes) > MAX_DOCUMENT_XML_BYTES:
+        return {"error": "word/document.xml excede el tope de descompresión"}
+    root = ET.fromstring(xml_bytes)
     parent = {c: p for p in root.iter() for c in p}
 
     out = []

@@ -6,7 +6,7 @@
 1. Construye un .docx mínimo con OMML a mano y verifica la conversión a LaTeX.
 2. Si hay pandoc, verificación end-to-end: LaTeX -> .docx -> OMML -> LaTeX.
 """
-import os, subprocess, sys, zipfile
+import os, shutil, subprocess, sys, tempfile, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from extract_omml import extract_math_docx
@@ -67,33 +67,42 @@ DOCUMENT = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </w:document>"""
 
 
-def _build_min_docx():
-    path = os.path.join(HERE, "_test_omml.docx")
+def _build_docx_in_tmp(document):
+    """Construye un .docx en un directorio temporal (sin ensuciar el working tree). Devuelve (path, tmp)."""
+    tmp = tempfile.mkdtemp(prefix="omml_test_")
+    path = os.path.join(tmp, "doc.docx")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("word/document.xml", DOCUMENT)
-    return path
+        z.writestr("word/document.xml", document)
+    return path, tmp
+
+
+def _build_min_docx():
+    return _build_docx_in_tmp(DOCUMENT)
 
 
 def test_minimal():
-    path = _build_min_docx()
-    r = extract_math_docx(path)
-    assert "error" not in r, r
-    lats = [e["latex"] for e in r["ecuaciones"]]
-    print("LaTeX extraídos:", lats)
-    expected_items = [
-        r"\frac{a}{b}",
-        r"\sqrt{x}",
-        r"\sqrt[3]{y}",
-        r"\sum_{i=1}^{n} x",
-        r"{x}_{i}^{2}",
-        r"\left(a+b\right)",
-        r"\left(c+d\right)",
-        r"\int_{0}^{1} f(x)",
-        r"{lim}_{x{\rightarrow}0}",
-    ]
-    assert lats == expected_items, f"esperado {expected_items}, obtuve {lats}"
-    assert r["total_ecuaciones"] == len(expected_items)
-    print("✅ test_minimal OK")
+    path, tmp = _build_min_docx()
+    try:
+        r = extract_math_docx(path)
+        assert "error" not in r, r
+        lats = [e["latex"] for e in r["ecuaciones"]]
+        print("LaTeX extraídos:", lats)
+        expected_items = [
+            r"\frac{a}{b}",
+            r"\sqrt{x}",
+            r"\sqrt[3]{y}",
+            r"\sum_{i=1}^{n} x",
+            r"{x}_{i}^{2}",
+            r"\left(a+b\right)",
+            r"\left(c+d\right)",
+            r"\int_{0}^{1} f(x)",
+            r"{lim}_{x{\rightarrow}0}",
+        ]
+        assert lats == expected_items, f"esperado {expected_items}, obtuve {lats}"
+        assert r["total_ecuaciones"] == len(expected_items)
+        print("✅ test_minimal OK")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def test_pandoc_roundtrip():
@@ -172,9 +181,33 @@ def test_xxe_external_entity_rejected():
     _assert_rejects_xml("_test_xxe_external.docx", ext)
 
 
+def test_zip_bomb_rejected():
+    """Zip-bomb/OOM (#221): un document.xml inflado por encima del tope se rechaza sin expandirlo.
+
+    El contenido es altamente compresible ('A'*N), así que el `file_size` comprimido queda chico (el
+    header puede falsificarse), pero el contenido INFLADO excede el tope: la lectura real con
+    `z.open(doc).read(MAX+1)` lo corta antes de llegar a defusedxml."""
+    import extract_omml as EO
+    saved = EO.MAX_DOCUMENT_XML_BYTES
+    try:
+        EO.MAX_DOCUMENT_XML_BYTES = 2048
+        big = DOCUMENT.replace("Contexto de prueba", "A" * 100000)
+        path, tmp = _build_docx_in_tmp(big)
+        try:
+            r = extract_math_docx(path)
+            assert "error" in r, r
+            assert any(k in r["error"] for k in ("grande", "tope", "excede")), r
+            print("✅ test_zip_bomb_rejected OK")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    finally:
+        EO.MAX_DOCUMENT_XML_BYTES = saved
+
+
 if __name__ == "__main__":
     test_minimal()
     test_xxe_entity_bomb_rejected()
     test_xxe_external_entity_rejected()
+    test_zip_bomb_rejected()
     test_pandoc_roundtrip()
     print("\nTODOS LOS TESTS OMML PASARON")

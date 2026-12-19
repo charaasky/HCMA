@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `2620baf`
-- **en-vuelo:** _(nada)_ — #220 **mergeado** (#235, merge commit `2620baf`, no squash). **Próximo: #221** (Ingesta: SSRF redirects/rebinding + zip-bomb `extract_omml` + cleanup `_test_omml.docx`).
+- **branch:** `feature/221-ingest-ssrf-omml`
+- **HEAD:** `d982c91`
+- **en-vuelo:** **#221** (Ingesta: SSRF redirects/rebinding + zip-bomb `extract_omml` + cleanup `_test_omml.docx`) — resuelto en la rama, **PR pendiente de abrir** (freno pre-merge).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,10 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#221 revisión pre-merge (round 2)** — cobertura determinista del TOCTOU y redirects en `test_ingest_ssrf.py` (resolución mixta pública+privada → `_public_v4_addrs=[]`; `_NoRedirect.redirect_request` → `None` = 3xx termina en `HTTPError`, no se traga). Manifest re-firmado (647 archivos, `f8577224…`). **Freno: esperar luz verde + CI antes del merge.**
+
+- `2026-12-19` · agente · **#221 resuelto** (en rama `feature/221-ingest-ssrf-omml`, PR pendiente): `hcma_ingest._public_v4_addrs()` + `_Pinned{HTTP,HTTPS}Connection`/`Handler` + `_ingest_opener()` (`_NoRedirect` + `ProxyHandler({})` + conexión pineada a IPv4 pública, anti DNS rebinding) + `_download()`; `fetch_pdf()` captura `ValueError` en `Content-Length`; `ingest_books._descargar()` reutiliza `_download()` (sin `urlopen` desnudo); `extract_omml.extract_math_docx()` abre con `with` + valida `file_size` Y lee con tope real (`z.open(doc).read(MAX+1)`) antes de `defusedxml`; `test_omml._build_min_docx()` usa `tempfile` (adiós `_test_omml.docx`, `git rm`) + `test_zip_bomb_rejected`; NUEVO `test_ingest_ssrf.py`. Manifest re-firmado (647 archivos, `f8577224…`). Suite 359 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
 
 - `2026-12-19` · agente · **#220 MERGEADO** (#235, merge commit `2620baf`, no squash): Deploy/Privilegios/CI (px-motor fail-closed + build temporal + re-deploy idempotente, `DASH_USER=hcma-dash`, `HCMA_DASH_UID` en `uids.env`, separación `hcma-gov` + `SO_PEERCRED` en `gobernanza.sock`, `architecture/deploy` en pytest). CI 8/8 verde. Manifest firmado (`1ea9c59`) alcanzable en `main`, 646 archivos, `f8577224…`. Rama borrada. **Próximo: #221** (Ingesta: SSRF redirects/rebinding + zip-bomb `extract_omml` + cleanup `_test_omml.docx`).
 
