@@ -2878,6 +2878,25 @@ class Handler(BaseHTTPRequestHandler):
             iid = body.get("id")
             if not isinstance(iid, str) or not iid:
                 return self._send(400, {"ok": False, "error": "id is required"})
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            # (issue #207) security-degrading actions (de-quarantine / delete / patch-and-remove)
+            # require multi-signature quorum when there is more than one user who can act — the SAME
+            # gate as /api/actions/propose. Without this a `user` could bypass the quorum by calling
+            # this direct route. `quarantine` (a NEW restriction) stays direct.
+            if action in ("rehabilitate", "patch", "delete") and _n_users_active() > 1:
+                reason = body.get("reason", "")
+                if not isinstance(reason, str) or not reason.strip():
+                    return self._send(400, {"ok": False, "error": "reason is required for quorum"})
+                action_type = {"rehabilitate": "rehabilitate_incident",
+                               "patch": "patch_rehabilitate_incident",
+                               "delete": "delete_incident"}[action]
+                payload = {}
+                if action == "patch":
+                    payload = {"mitigation": body.get("mitigation", "mitigado por humano")}
+                elif action == "delete":
+                    payload = {"reason": reason}
+                r = _propose_action_governed_via_monitor(action_type, iid, author, reason, payload)
+                return self._send(200 if r.get("ok") else 400, r)
             if action == "rehabilitate":
                 r = _rehabilitar_directo_via_monitor(iid)
             elif action == "patch":
@@ -3008,6 +3027,18 @@ class Handler(BaseHTTPRequestHandler):
             action = body.get("action")
             if not isinstance(tool_id, str) or not tool_id:
                 return self._send(400, {"ok": False, "error": "tool_id requerido"})
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            # (issue #207) approve_installation / approve_wiring open NEW attack surface: require
+            # multi-signature quorum in multi-user mode (same gate as /api/actions/propose). The
+            # rest (reject/scan/mark) are not security-degrading and stay direct.
+            if action in ("approve_installation", "approve_wiring") and _n_users_active() > 1:
+                reason = body.get("reason", "")
+                if not isinstance(reason, str) or not reason.strip():
+                    return self._send(400, {"ok": False, "error": "reason is required for quorum"})
+                action_type = ("approve_tool_installation" if action == "approve_installation"
+                               else "approve_tool_wiring")
+                r = _propose_action_governed_via_monitor(action_type, tool_id, author, reason, {})
+                return self._send(200 if r.get("ok") else 400, r)
             mapping = {
                 "approve_installation": ("approve_tool_installation", {}),
                 "scan_install": ("scan_install_tool",
