@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `8b975ee`
-- **en-vuelo:** _(nada)_ — #207/#208 **mergeado** (bypass de quórum en rutas POST directas, merge commit, no squash).
+- **branch:** `feature/209-quorum-payload-monitor`
+- **HEAD:** `77c29ef`
+- **en-vuelo:** #209 — binding de `payload` en `hash_proposal_action_governed` + gate de quórum (`n_val > quorum`) en el monitor para incidentes/herramientas. Pendiente PR a `main`.
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-18` · agente · **#209 resuelto** (en rama `feature/209-quorum-payload-monitor`): `hash_proposal_action_governed()` ahora incluye `payload` canónico (un voto firmado ata `mitigation`/`{tool,input_schema,...}`); `monitor_facade._governed_direct_blocked()` replica el gate `n_val > quorum` de `_op_delete_fact` en `rehabilitate_incident`/`delete_incident`/`approve_tool_installation`/`approve_tool_wiring`. Regression en `test_governed_action.py` (payload binding + gate). Manifest re-firmado (645 archivos, `f8577224…`). Suite 353 passed / 262 subtests.
 
 - `2026-12-18` · agente · **#231 ABIERTO** (validación dinámica, siguiente fase): instalación integrada en VM limpia sin opt-outs + fuzzing acotado de parsers de frontera — los dos pasos que rinden tras agotar el análisis estático de las 7 pasadas. Sin ramas ni código: `main` intacto, solo `SESSION_STATE.md`.
 
