@@ -142,18 +142,24 @@ fi
   clang -O2 -g -target bpf -D__TARGET_ARCH_x86 -c bpf/lsm.bpf.c   -o bpf/lsm.bpf.o   && \
   CGO_ENABLED=0 go build -o "${BUILD_TMP}/px-motor" . && \
   CGO_ENABLED=0 go build -o "${BUILD_TMP}/policygen" ./policygen)
-install -m 0755 "${BUILD_TMP}/px-motor"     "${INSTALL_BIN}"
+# policygen se instala SIEMPRE (herramienta de firma, no lleva ancla). px-motor se instala recién en
+# [2/5] con la pública de la clave de política correcta (no acá, donde se compila con la pública upstream).
 install -m 0755 "${BUILD_TMP}/policygen"    "${POLICYGEN_BIN}"
-echo "  ok: ${INSTALL_BIN} and ${POLICYGEN_BIN} installed"
+echo "  ok: ${POLICYGEN_BIN} installed"
 
 # ---- 2. policy key ----
 step "[2/5] Policy key (separate from vendor.key)"
 install -d -m 0700 "${STATE_DIR}"
+# (idempotencia, #220) px-motor SOLO se (re)instala cuando se genera una clave NUEVA: el binario lleva
+# la pública compilada como ancla de confianza. Si la clave ya existe, NO se pisa el binario con la
+# pública upstream (rompería -policy-check en [5/5]); se conserva el binario ya instalado.
 if [ -f "${POLICY_KEY}" ]; then
   echo "  ok: policy key already exists at ${POLICY_KEY}"
+  echo "     (px-motor NO re-instalado: se conserva el binario con la pública de esta clave)"
 elif [ -f "${LEGACY_KEY}" ]; then
   install -m 0600 "${LEGACY_KEY}" "${POLICY_KEY}"
   echo "  ok: key copied from ${LEGACY_KEY} → ${POLICY_KEY}"
+  echo "     (px-motor NO re-instalado: se conserva el binario con la pública de esta clave)"
 else
   echo "  no policy key found: generating a new key pair and rebuilding the binary with its public key."
   PUB="$("${POLICYGEN_BIN}" -keygen -priv "${POLICY_KEY}" 2>/dev/null | sed -n 's/.*policyPubKey): \([0-9a-f]\{64\}\).*/\1/p')"

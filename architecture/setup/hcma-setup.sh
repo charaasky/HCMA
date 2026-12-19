@@ -217,6 +217,10 @@ else
   echo "  created: hcma-gov group"
 fi
 usermod -a -G hcma-gov "$DASH_USER" 2>/dev/null || echo "  WARNING: could not add $DASH_USER to hcma-gov"
+# (trampa clásica de Linux) el monitor es quien hace `os.chown(sock, -1, gid_hcma-gov)`; para que
+# ese chown de GRUPO no falle con PermissionError (y degrade el socket a 0600), el monitor debe ser
+# MIEMBRO de hcma-gov. Se agrega acá (además de SupplementaryGroups en la unidad) como cinturón+tiros.
+usermod -a -G hcma-gov hcma-monitor 2>/dev/null || echo "  WARNING: could not add hcma-monitor to hcma-gov"
 # Proxy execution ledger: writes ONLY by hcma-proxy (997); readable by the audit group.
 # The proxy creates the file with mode 0644 (umask), so the group can already read it.
 install -d -m 0750 -o hcma-proxy -g hcma-audit /var/lib/hcma-proxy/ledger

@@ -54,28 +54,28 @@ p = _run({"PXMOTOR_UID": "995"})
 check(p["subject"]["exe"] == "firecracker", "default exe = firecracker")
 check(p["subject"]["cgroup"] == "system.slice/hcma-firecracker.service", "default cgroup = hcma-firecracker")
 
-# Fail-closed negativo: sin PXMOTOR_UID y sin el usuario hcma-firecracker, generate_policy DEBE
-# fallar cerrado (nunca pinear un UID inventado como 995). En CI `hcma-firecracker` no existe, así
-# que se ejerce la rama real; en un host con HCMA instalado se omite (no se puede simular la
-# ausencia del usuario).
-import pwd
-try:
-    pwd.getpwnam("hcma-firecracker")
-    _firecracker_present = True
-except KeyError:
-    _firecracker_present = False
+# Fail-closed negativo DETERMINISTA: sin PXMOTOR_UID y con la resolución de usuario rota,
+# generate_policy.main() DEBE fallar cerrado (nunca pinear un UID inventado como 995). Se importa
+# el módulo y se parchea `_uid_firecracker` para que lance KeyError, de modo que el caso se ejerza
+# SIEMPRE (independiente de si `hcma-firecracker` existe en el host que corre el test).
+import importlib.util as _iu
+_spec = _iu.spec_from_file_location("_gen_policy", GEN)
+_gen = _iu.module_from_spec(_spec)
+_spec.loader.exec_module(_gen)
 
-if not _firecracker_present:
-    env = dict(os.environ)
-    env.update({
-        "PXMOTOR_PIN_FINGERPRINT": "0",
-        "PXMOTOR_STATE": os.path.join(tempfile.mkdtemp(), "policy.serial"),
-    })
-    r = subprocess.run([sys.executable, GEN], capture_output=True, text=True, env=env)
-    check(r.returncode != 0 and "PXMOTOR_UID" in (r.stderr or ""),
-          "fail-closed sin PXMOTOR_UID ni hcma-firecracker")
-else:
-    print("  (omitido) hcma-firecracker presente; no se puede ejercer la rama fail-closed")
+
+def _sin_firecracker():
+    raise KeyError("hcma-firecracker")
+
+
+_gen._uid_firecracker = _sin_firecracker
+_saved_uid = os.environ.pop("PXMOTOR_UID", None)
+try:
+    rc = _gen.main()
+finally:
+    if _saved_uid is not None:
+        os.environ["PXMOTOR_UID"] = _saved_uid
+check(rc != 0, "fail-closed determinista: main() sin PXMOTOR_UID y sin hcma-firecracker")
 
 print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)
