@@ -1244,7 +1244,7 @@ class HCMAMemorySQLite:
 
     @_accept_legacy_user_keyword
     def ratify_spec(self, theorem, state, note="", language="es", hash_lean="",
-                    author="humano", session_id=None):
+                    author="humano", session_id=None, firma="", pub_hex="", esquema=""):
         """Human ratification of a Lean theorem's NL<->formal intent (skill explicar_lean).
 
         Writes a CANONICAL fact `spec_ratificacion:<teorema>` = {estado, nota, idioma, hash_lean}
@@ -1256,7 +1256,10 @@ class HCMAMemorySQLite:
 
         `estado` in {'ratificado','ambiguo','rechazado'}. `hash_lean` binds the decision to the
         exact audited spec (sha256 of spec/lean/HCMA.lean). The value is the human-readable
-        payload; meta carries the typed fields (estado/idioma/hash_lean) for querying.
+        payload; meta carries the typed fields (estado/idioma/hash_lean) for querying, plus the
+        signature envelope (`firma`/`pub_hex`/`esquema` + `ratificado_por`) so the committed
+        snapshot (ratification_coverage --export/--check-snapshot) can RE-VERIFY the signature
+        (2B). `firma`/`pub_hex`/`esquema` are empty for legacy ratifications (pre-snapshot).
         """
         if not isinstance(theorem, str) or not re.fullmatch(r"[A-Za-z0-9_']+", theorem):
             raise ValueError("ratify_spec: teorema must match [A-Za-z0-9_']+")
@@ -1272,7 +1275,8 @@ class HCMAMemorySQLite:
         value = {"estado": state, "nota": note, "idioma": language, "hash_lean": hash_lean}
         key = "spec_ratificacion:" + theorem
         meta = {"tipo": "spec_ratificacion", "estado": state, "idioma": language,
-                "hash_lean": hash_lean, "ratificado_por": author}
+                "hash_lean": hash_lean, "ratificado_por": author,
+                "firma": firma, "pub_hex": pub_hex, "esquema": esquema}
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:

@@ -11,9 +11,10 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `6e15fec`
-- **en-vuelo:** _(nada)_
+- **branch:** `feature/2b-ratification-snapshot`
+- **HEAD:** `96128da`
+- **en-vuelo:** 2B — snapshot firmado de ratificación Lean (`--export`/`--check-snapshot`). Revisión pre-merge aplicada (fail-closed en `--check-snapshot` + verificación de `esquema`). Pendiente PR a `main`.
+  Falta (loop humano): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el gate a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
@@ -176,7 +177,11 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Circularidad del comentario `--` (captura humana a ciegas) — decisión UX/flujo.
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
-## Historial de ediciones
+-## Historial de ediciones
+
+- `2026-12-18` · agente · 2B revisión pre-merge (en rama `feature/2b-ratification-snapshot`): **3 fixes de revisión** — (1) `--check-snapshot` sin `--pubkeys` ahora **fail-closed** (`return 2`; el modo informativo queda solo explícito vía `--allow-unsigned`, nunca degradación silenciosa); (2) `esquema` ahora se **valida** (`esquema not in SS.SCHEMES` → `badsig`) y la firma se re-verifica con `scheme=esquema` (`verify_ratification`/`pubkey_valid` ganan `scheme=None` retrocompatible); (3) `ci.yml` sin `|| echo` — si el snapshot existe pero falta `HCMA_RATIFY_PUBKEYS` → `exit 1` (fail-closed). Manifest re-firmado (644 archivos, fingerprint `f8577224…`). Suite 343 passed / 262 subtests (único fallo esperado `test_attest` por drift, resuelto al re-firmar). **Falta (loop humano):** generar/firmar el snapshot base de Fase 1 (64) y fijar `HCMA_RATIFY_PUBKEYS`.
+
+- `2026-12-18` · agente · 2B (en rama `feature/2b-ratification-snapshot`): **implementado** el snapshot firmado — `ratify_spec` persiste el sobre de firma en meta (`firma`/`pub_hex`/`esquema`); `_op_ratify_theorem` los pasa; `ratification_coverage` gana `--export` (payload completo) y `--check-snapshot` (presencia + vigencia + re-verifica `verify_ratification` contra pubkeys autorizadas; sin pubkeys → informativo); `HCMA.ratifications.json` a `PINNED`; `ci.yml` paso no bloqueante; `docs/explicar_lean.md` 54→64 y 74→dinámico. Test nuevo (`export` + `check-snapshot` autorizada/no autorizada/informativo/edición). Manifest re-firmado (644 archivos). Suite 343 passed. **Falta (loop humano):** generar/firmar el snapshot base de Fase 1 (64) y fijar `HCMA_RATIFY_PUBKEYS`.
 
 - `2026-12-18` · agente · limpieza de issues: **#192 CERRADO** (alcance de custodia de claves cumplido — `hcma-signer` mergeado; el *signing oracle* residual va a **#205** nuevo); **#178 CERRADO** (script-src sin `unsafe-inline` + handlers inline → delegación + SRI de CDN; residual `style-src 'unsafe-inline'` sin issue propio); **#205 ABIERTO** (signing oracle del dashboard: quórum out-of-band).
 

@@ -744,13 +744,16 @@ class MonitorFacade:
             return {"ok": False,
                     "detalle": f"ratificar_teorema: autor no es un validador registrado: {author}"}
         import multisignatures as FM
+        import signature_scheme as SS
         if not FM.verify_ratification(theorem, hash_lean, state, idioma, nota,
                                       author.strip(), signature, pub_hex):
             return {"ok": False, "detalle": "ratificar_teorema: firma inválida"}
         try:
             version = self.memory.ratify_spec(theorem, state, nota=nota, idioma=idioma,
                                               hash_lean=hash_lean, author=author.strip(),
-                                              session_id=session_id or "humano")
+                                              session_id=session_id or "humano",
+                                              firma=signature, pub_hex=pub_hex,
+                                              esquema=SS.get()["name"])
         except Exception as e:
             return {"ok": False, "detalle": f"ratification rejected: {e}"}
         return {"ok": True, "version": version, "key": "spec_ratificacion:" + theorem,
