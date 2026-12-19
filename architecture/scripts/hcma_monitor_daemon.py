@@ -216,12 +216,14 @@ def _create_socket_own():
 def _create_socket_governance():
     """Creates the GOVERNANCE Unix socket (human actions: review/patch/rehabilitate).
 
-    Unlike the agent socket (0600), this one can be accessible by the hcma-audit group (0660) so
-    the DASHBOARD can forward human actions. If the group does not exist or the monitor cannot
-    chown (no CAP_CHOWN), it degrades to 0600 (fail-closed: only the monitor connects).
+    Unlike the agent socket (0600), this one is group-owned by hcma-gov (0660) so the DASHBOARD can
+    forward human actions. The group is the WRITE path (gobernanza), SEPARATE from hcma-audit
+    (read-only ledgers): a read-only auditor must not be able to govern (#220). If the group does
+    not exist or the monitor cannot chown (no CAP_CHOWN), it degrades to 0600 (fail-closed: only
+    the monitor connects).
 
-    The op allowlist (GOVERNANCE_OPS) is applied by monitor_multiplex: even if a process connects,
-    it can only run human ops, never agent ops."""
+    The op allowlist (GOVERNANCE_OPS) and SO_PEERCRED (against gov_uids) are applied by
+    monitor_multiplex: even if a process connects, it can only run human ops as an authorized UID."""
     if os.path.exists(GOVERNANZA_SOCK):
         try:
             os.unlink(GOVERNANZA_SOCK)
@@ -237,15 +239,16 @@ def _create_socket_governance():
     s.bind(GOVERNANZA_SOCK)
     try:
         import grp
-        gid = grp.getgrnam("hcma-audit").gr_gid
+        gid = grp.getgrnam("hcma-gov").gr_gid
         os.chown(GOVERNANZA_SOCK, -1, gid)
         os.chmod(GOVERNANZA_SOCK, 0o660)
     except (KeyError, OSError, PermissionError):
         # group missing or without chown privileges => fail-closed (only the monitor connects)
         os.chmod(GOVERNANZA_SOCK, 0o600)
     # /run/hcma: hcma-vsock debe poder ESCRIBIR (Firecracker binda acá el socket BASE del vsock,
-    # host-initiated), y hcma-audit debe poder TRAVERSAR (dashboard -> gobernanza). 0771 + grupo
-    # hcma-vsock cumple ambos. El socket del agente (/run/hcma/monitor.sock) sigue 0600.
+    # host-initiated), y el dashboard (hcma-gov) debe poder TRAVERSAR (dashboard -> gobernanza).
+    # 0771 + grupo hcma-vsock cumple ambos (el bit "o+x" deja atravesar a cualquier UID). El socket
+    # del agente (/run/hcma/monitor.sock) sigue 0600.
     try:
         gid_vsock = grp.getgrnam("hcma-vsock").gr_gid
         os.chown(dir_sock, -1, gid_vsock)
@@ -297,6 +300,27 @@ def _create_socket_agent():
     if VSOCK_UDS:
         sockets.append((_create_socket_vsock(), VSOCK_UDS))
     return sockets
+
+
+def _resolve_gov_uids():
+    """UIDs autorizados para gobernanza (SO_PEERCRED) — fail-closed.
+
+    Producción: HCMA_GOV_UIDS (lista CSV explícita) + HCMA_DASH_UID (persistido en uids.env por
+    hcma-setup.sh) + el propio UID del monitor. Si no se resuelve NINGÚN UID de dashboard/gov,
+    devuelve solo el UID del monitor: el dashboard (SO_PEERCRED != monitor) queda fuera de la
+    gobernanza, nunca se abre el socket a un UID desconocido."""
+    uids = {os.getuid()}
+    for env_name in ("HCMA_GOV_UIDS", "HCMA_DASH_UID"):
+        raw = os.environ.get(env_name, "")
+        for token in raw.split(","):
+            token = token.strip()
+            if not token:
+                continue
+            try:
+                uids.add(int(token))
+            except ValueError:
+                continue
+    return uids
 
 
 def main():
@@ -359,8 +383,11 @@ def main():
     import monitor_multiplex as MP
     # (#21) identificar el socket vsock por su ruta para que el monitor le dé identidad de canal.
     vsock_sock = next((s for s, path in sockets if path == VSOCK_UDS), None)
+    # (#220) gobernanza: SO_PEERCRED contra la lista explícita de UIDs autorizados (fail-closed).
+    gov_uids = _resolve_gov_uids()
     try:
-        MP.serve(facade, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock)
+        MP.serve(facade, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock,
+                 gov_uids=gov_uids)
     finally:
         # on exit, close and unlink the sockets (do not leave orphaned listeners)
         for sock, path in sockets + [(g, GOVERNANZA_SOCK)]:

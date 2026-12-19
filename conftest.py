@@ -36,6 +36,7 @@ SCRIPT_DIRS = (
     "spec/thread",
     "architecture/firecracker",
     "architecture/px-motor",
+    "architecture/deploy",
 )
 
 _ROOT = pathlib.Path(__file__).resolve().parent

@@ -42,6 +42,20 @@ from monitor_channels import (  # noqa: E402  (re-export para retrocompat de tes
 )
 
 
+def _peer_uid(conn):
+    """UID del proceso que conectó (SO_PEERCRED), o None si no se puede determinar.
+
+    Usado en el socket de gobernanza como segunda barrera (además del grupo 0660 hcma-gov): un
+    proceso en el grupo correcto pero con UID no autorizado no puede gobernar (#220)."""
+    try:
+        SO_PEERCRED = 17  # linux/socket.h
+        cred = conn.getsockopt(socket.SOL_SOCKET, SO_PEERCRED, struct.calcsize("3i"))
+        _pid, uid, _gid = struct.unpack("3i", cred)
+        return uid
+    except Exception:
+        return None
+
+
 class Peer:
     """An agent connection: socket, receive buffer, and session identity.
 
@@ -141,7 +155,7 @@ class MultiAgentLoop:
     _legacy_instancia = _instancia
 
     def __init__(self, facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
-                 max_gob=8, vsock_sock=None, frame_deadline=10.0):
+                 max_gob=8, vsock_sock=None, frame_deadline=10.0, gov_uids=None):
         self.facade = facade
         # Normalizar: un socket solo o una LISTA de sockets de agente. En modo vsock el monitor
         # escucha en DOS sockets de agente: el regular (watchers host: kernel_observer/audit)
@@ -151,6 +165,9 @@ class MultiAgentLoop:
         else:
             self.lsocks = [listen_sock]
         self.gov_sock = gov_sock
+        # (#220) UIDs autorizados para gobernanza vía SO_PEERCRED. None = sin validación (modo
+        # in-process de tests / retrocompat); un set vacío = fail-closed (ningún par autorizado).
+        self.gov_uids = gov_uids
         # (#21) socket vsock (canal del guest Firecracker): identidad ESTABLE por canal, no por
         # saludo. El guest es no confiable y conecta SIEMPRE por acá; el bloqueo debe sobrevivir a
         # la reconexión aunque el guest no envíe saludo.
@@ -195,6 +212,19 @@ class MultiAgentLoop:
 
     def _accept(self, listen_sock, governance=False):
         conn, _ = listen_sock.accept()
+        # (#220) gobernanza: SO_PEERCRED contra la lista explícita de UIDs autorizados (fail-closed).
+        # Un lector de auditoría (grupo hcma-audit) que llegue a conectar NO puede gobernar.
+        gov_uids = getattr(self, "gov_uids", None)
+        if governance and gov_uids is not None:
+            uid = _peer_uid(conn)
+            if uid is None or uid not in gov_uids:
+                try:
+                    IPC.send_frame(conn, {"ok": False, "denegado": True,
+                                          "detalle": "governance peer UID not authorized (SO_PEERCRED)"})
+                except Exception:
+                    pass
+                conn.close()
+                return
         # (#2) límites SEPARADOS: un agente que satura su tope no debe dejar sin servicio al socket
         # de gobernanza (por donde el humano rehabilita incident_lifecycle / revoca hechos).
         limite = self.max_gob if governance else self.max_conns
@@ -576,16 +606,17 @@ LoopMultiagente = MultiAgentLoop
 
 
 def serve(facade, listen_sock, gov_sock=None, max_conns=64, idle_timeout=120.0,
-           vsock_sock=None):
+           vsock_sock=None, gov_uids=None):
     """Punto de entrada: corre el event loop multiagente (agente + gobernanza) hasta el cierre.
 
     `gov_sock` es el socket de GOBERNANZA (opcional): solo acepta las ops humanas de
-    incident_lifecycle (allowlist GOBERNANZA_OPS). `vsock_sock` es el socket del virtio-vsock (opcional):
-    los peers que entran por ahí reciben la identidad estable de canal "vsock" (#21). Corre en el
-    MISMO hilo/selector: nunca hay un segundo escritor SQLite."""
+    incident_lifecycle (allowlist GOBERNANZA_OPS), autenticadas por SO_PEERCRED contra `gov_uids`
+    (None = sin validación, para tests in-process). `vsock_sock` es el socket del virtio-vsock
+    (opcional): los peers que entran por ahí reciben la identidad estable de canal "vsock" (#21).
+    Corre en el MISMO hilo/selector: nunca hay un segundo escritor SQLite."""
     loop = MultiAgentLoop(facade, listen_sock, gov_sock=gov_sock,
                            max_conns=max_conns, idle_timeout=idle_timeout,
-                           vsock_sock=vsock_sock)
+                           vsock_sock=vsock_sock, gov_uids=gov_uids)
     loop.run()
 
 

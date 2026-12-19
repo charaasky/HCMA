@@ -453,6 +453,61 @@ def test_governance_socket_allowlist():
           denied.get("ok") is False and denied.get("denegado") is True, str(denied))
 
 
+def test_governance_socket_peercred():
+    """gobernanza.sock aplica SO_PEERCRED contra gov_uids (fail-closed, #220)."""
+    import tempfile
+    import monitor_facade as MF
+
+    m = HCMAMemorySQLite(":memory:")
+    facade = MF.MonitorFacade(m)
+
+    def _listen():
+        tmp = tempfile.mkdtemp(prefix="gov_peercred_")
+        path = os.path.join(tmp, "gov.sock")
+        lsock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        lsock.bind(path)
+        lsock.listen(8)
+        return lsock, path
+
+    # autorizado: gov_uids = {os.getuid()} (el par conectado es este mismo proceso)
+    lsock, path = _listen()
+    loop = MP.MultiAgentLoop(facade, [], gov_sock=lsock, gov_uids={os.getuid()})
+    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    c.connect(path)
+    loop._accept(lsock, governance=True)
+    check("governance peer autorizado (SO_PEERCRED) aceptado",
+          loop.n_gob == 1 and len(loop.peers) == 1)
+    for conn in list(loop.peers):
+        try:
+            conn.close()
+        except OSError:
+            pass
+    c.close()
+    lsock.close()
+
+    # no autorizado: gov_uids = {12345} != os.getuid()
+    lsock, path = _listen()
+    loop = MP.MultiAgentLoop(facade, [], gov_sock=lsock, gov_uids={12345})
+    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    c.connect(path)
+    loop._accept(lsock, governance=True)
+    check("governance peer NO autorizado rechazado (fail-closed)",
+          loop.n_gob == 0 and len(loop.peers) == 0)
+    c.close()
+    lsock.close()
+
+    # set vacío = fail-closed (ningún par autorizado)
+    lsock, path = _listen()
+    loop = MP.MultiAgentLoop(facade, [], gov_sock=lsock, gov_uids=set())
+    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    c.connect(path)
+    loop._accept(lsock, governance=True)
+    check("gov_uids vacío rechaza toda gobernanza (fail-closed)",
+          loop.n_gob == 0 and len(loop.peers) == 0)
+    c.close()
+    lsock.close()
+
+
 def test_agent_socket_allowlist():
     """(revision de seguridad) El socket de AGENTE tiene allowlist POSITIVA: un agente (regular o
     vsock) NO puede invocar ops humanas ni privadas del monitor. Es el gate simetrico al de
@@ -764,6 +819,7 @@ if __name__ == "__main__":
     test_register_incident_escape()
     test_saludo_agent_blocked()
     test_governance_socket_allowlist()
+    test_governance_socket_peercred()
     test_n_concurrent_connections()
     test_multi_listener_dos_sockets()
     test_agent_socket_allowlist()

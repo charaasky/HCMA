@@ -23,6 +23,7 @@ testpaths = [
     "spec/thread",
     "architecture/firecracker",
     "architecture/px-motor",
+    "architecture/deploy",
     "tests",
 ]
 norecursedirs = [

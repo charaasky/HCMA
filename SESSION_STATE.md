@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `cbf3248`
-- **en-vuelo:** _(nada)_ — #219 **mergeado** (#234, merge commit `cbf3248`, no squash).
+- **branch:** `feature/220-deploy-privileges-ci`
+- **HEAD:** `5366ef1`
+- **en-vuelo:** **#220** (Deploy/Privilegios/CI) — resuelto en la rama, **PR #235 abierto, en revisión pre-merge** (freno).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,12 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#220 revisión pre-merge (round 3)** — borde de re-deploy limpio: `[1/5]` vuelve a instalar `px-motor` **solo si `[ ! -x INSTALL_BIN ]`** (host limpio con `POLICY_KEY`/`LEGACY_KEY` preexistente cuyo público == upstream ya no queda sin binario → `-policy-check` no falla); re-deploy con clave rotada conserva el binario. Manifest re-firmado (646 archivos, `f8577224…`). Suite 358 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
+
+- `2026-12-19` · agente · **#220 revisión pre-merge (round 2)** — 3 fixes del review: (1) `hcma-monitor` también a `hcma-gov` vía `usermod` (el `os.chown` de grupo en `gobernanza.sock` exige membresía; `SupplementaryGroups` ya lo daba en runtime, queda explícito); (2) `px-motor/deploy.sh` idempotente al re-deploy: `px-motor` ya no se instala en `[1/5]` con la pública upstream (solo se re-instala en `[2/5]` al rotar clave; con clave existente se conserva el binario correcto, sin romper `-policy-check`); (3) `test_generate_policy.py` negativo determinista (parchea `_uid_firecracker` in-process, ya no depende de la ausencia del usuario). Manifest re-firmado (646 archivos, `f8577224…`). Suite 358 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
+
+- `2026-12-19` · agente · **#220 resuelto** (en rama `feature/220-deploy-privileges-ci`, PR pendiente): `px-motor` (generate_policy fail-closed sin `PXMOTOR_UID` ni `hcma-firecracker`; deploy.sh compila en `mktemp`+`trap`, sin `/tmp` fijo ni `sed -i` sobre el checkout pineado de motor-go), `DASH_USER=hcma-dash` en `{llm,mcp}-egress/deploy.sh`, `HCMA_DASH_UID` en `uids.env`, separación `hcma-gov` (gobernanza.sock 0660 + `SO_PEERCRED` contra `gov_uids` = `HCMA_GOV_UIDS`/`HCMA_DASH_UID` + UID monitor, fail-closed vacío) con `hcma-gov` en `hcma-dashboard.service`/`hcma-monitor.service` + `EnvironmentFile=-/etc/hcma/uids.env`, y `architecture/deploy` activado en `pyproject.toml`/`conftest.py` (`test_hcma_ctl_vmm.py`). Tests: `test_generate_policy` (fail-closed negativo condicional) + `test_governance_socket_peercred`. Manifest re-firmado (646 archivos, `f8577224…`). Suite 358 passed / 262 subtests (único rojo el drift de attest pre-firma). **Freno: esperar luz verde + CI antes del merge.**
 
 - `2026-12-18` · agente · **#219 MERGEADO** (#234, merge commit `cbf3248`, no squash): Dashboard/Auth/DoS (auth set_password/reset_totp + `last_totp_counter=0`, `verify_totp_once` en setup, rate limiter deque, `_ttl` monotonic+evicción single-flight, `Handler.timeout=30`, `_fetch_url_text` IP pineada + ProxyHandler({}), `writeback.db` 0600). CI 8/8 verde. Manifest firmado (`832243c`) alcanzable en `main`, 646 archivos, `f8577224…`. Rama borrada. **Próximo: #220** (Deploy/Privilegios/CI).
 

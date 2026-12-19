@@ -102,14 +102,16 @@ AGENT_UID="$(id -u hcma-agent)"
 SIGNER_UID="$(id -u hcma-signer)"
 MONITOR_UID="$(id -u hcma-monitor)"
 PROXY_UID="$(id -u hcma-proxy)"
+DASH_UID="$(id -u "$DASH_USER")"
 install -d -m 0755 /etc/hcma
 cat > /etc/hcma/uids.env <<EOF
 HCMA_AGENT_UID=${AGENT_UID}
 HCMA_SIGNER_UID=${SIGNER_UID}
 HCMA_MONITOR_UID=${MONITOR_UID}
 HCMA_PROXY_UID=${PROXY_UID}
+HCMA_DASH_UID=${DASH_UID}
 EOF
-echo "  uids: agent=${AGENT_UID} signer=${SIGNER_UID} monitor=${MONITOR_UID} proxy=${PROXY_UID}"
+echo "  uids: agent=${AGENT_UID} signer=${SIGNER_UID} monitor=${MONITOR_UID} proxy=${PROXY_UID} dash=${DASH_UID}"
 
 paso "[2/6] Signing keys + trust anchor (pin) — scheme: ${HCMA_SIGNATURE_SCHEME:-mldsa44}" "[2/6] Claves de firma + ancla de confianza (pin) — esquema: ${HCMA_SIGNATURE_SCHEME:-mldsa44}"
 export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-mldsa44}"
@@ -206,6 +208,19 @@ else
   echo "  created: hcma-audit group (gid 1002)"
 fi
 usermod -a -G hcma-audit "$DASH_USER" 2>/dev/null || echo "  WARNING: could not add $DASH_USER to hcma-audit"
+# (issue #220) hcma-gov: grupo de ESCRITURA de gobernanza (gobernanza.sock 0660 + SO_PEERCRED),
+# SEPARADO de hcma-audit (solo lectura). Un lector de auditoría no debe poder gobernar.
+if getent group hcma-gov >/dev/null 2>&1; then
+  echo "  ok: hcma-gov group already exists"
+else
+  groupadd --system hcma-gov
+  echo "  created: hcma-gov group"
+fi
+usermod -a -G hcma-gov "$DASH_USER" 2>/dev/null || echo "  WARNING: could not add $DASH_USER to hcma-gov"
+# (trampa clásica de Linux) el monitor es quien hace `os.chown(sock, -1, gid_hcma-gov)`; para que
+# ese chown de GRUPO no falle con PermissionError (y degrade el socket a 0600), el monitor debe ser
+# MIEMBRO de hcma-gov. Se agrega acá (además de SupplementaryGroups en la unidad) como cinturón+tiros.
+usermod -a -G hcma-gov hcma-monitor 2>/dev/null || echo "  WARNING: could not add hcma-monitor to hcma-gov"
 # Proxy execution ledger: writes ONLY by hcma-proxy (997); readable by the audit group.
 # The proxy creates the file with mode 0644 (umask), so the group can already read it.
 install -d -m 0750 -o hcma-proxy -g hcma-audit /var/lib/hcma-proxy/ledger

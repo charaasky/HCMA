@@ -48,10 +48,34 @@ check(p["subject"]["exe"] == "cloud-hypervisor", "exe = cloud-hypervisor")
 check(p["subject"]["cgroup"] == "system.slice/hcma-cloud-hypervisor.service", "cgroup = hcma-cloud-hypervisor")
 check(p["subject"]["uid"] == 995, "uid = 995")
 
-# Firecracker (defaults)
-p = _run({})
+# Firecracker (defaults). En CI `hcma-firecracker` NO existe, así que se pasa PXMOTOR_UID explícito
+# para no depender de la resolución de UID (que ahora es fail-closed).
+p = _run({"PXMOTOR_UID": "995"})
 check(p["subject"]["exe"] == "firecracker", "default exe = firecracker")
 check(p["subject"]["cgroup"] == "system.slice/hcma-firecracker.service", "default cgroup = hcma-firecracker")
+
+# Fail-closed negativo DETERMINISTA: sin PXMOTOR_UID y con la resolución de usuario rota,
+# generate_policy.main() DEBE fallar cerrado (nunca pinear un UID inventado como 995). Se importa
+# el módulo y se parchea `_uid_firecracker` para que lance KeyError, de modo que el caso se ejerza
+# SIEMPRE (independiente de si `hcma-firecracker` existe en el host que corre el test).
+import importlib.util as _iu
+_spec = _iu.spec_from_file_location("_gen_policy", GEN)
+_gen = _iu.module_from_spec(_spec)
+_spec.loader.exec_module(_gen)
+
+
+def _sin_firecracker():
+    raise KeyError("hcma-firecracker")
+
+
+_gen._uid_firecracker = _sin_firecracker
+_saved_uid = os.environ.pop("PXMOTOR_UID", None)
+try:
+    rc = _gen.main()
+finally:
+    if _saved_uid is not None:
+        os.environ["PXMOTOR_UID"] = _saved_uid
+check(rc != 0, "fail-closed determinista: main() sin PXMOTOR_UID y sin hcma-firecracker")
 
 print(f"\nRESULT: {len(FAIL)} FAIL")
 sys.exit(1 if FAIL else 0)

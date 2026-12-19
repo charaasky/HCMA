@@ -24,8 +24,9 @@ After=hcma-monitor.service hcma-proxy.service hcma-signer.service
 Type=simple
 User=__HCMA_DASH_USER__
 Group=__HCMA_DASH_USER__
-# audit group: read access to the monitor store + connection to the governance socket
-SupplementaryGroups=hcma-audit
+# audit group: read access to the monitor store. hcma-gov: write path de gobernanza (0660 +
+# SO_PEERCRED) — SEPARADO de hcma-audit (#220): un lector de auditoría no debe poder gobernar.
+SupplementaryGroups=hcma-audit hcma-gov
 WorkingDirectory=__HCMA_REPO__/architecture/dashboard
 
 ExecStart=/usr/bin/python3 __HCMA_REPO__/architecture/dashboard/app.py
