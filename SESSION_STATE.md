@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/220-deploy-privileges-ci`
-- **HEAD:** `5366ef1`
-- **en-vuelo:** **#220** (Deploy/Privilegios/CI) — resuelto en la rama, **PR #235 abierto, en revisión pre-merge** (freno).
+- **branch:** `main`
+- **HEAD:** `2620baf`
+- **en-vuelo:** _(nada)_ — #220 **mergeado** (#235, merge commit `2620baf`, no squash). **Próximo: #221** (Ingesta: SSRF redirects/rebinding + zip-bomb `extract_omml` + cleanup `_test_omml.docx`).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#220 MERGEADO** (#235, merge commit `2620baf`, no squash): Deploy/Privilegios/CI (px-motor fail-closed + build temporal + re-deploy idempotente, `DASH_USER=hcma-dash`, `HCMA_DASH_UID` en `uids.env`, separación `hcma-gov` + `SO_PEERCRED` en `gobernanza.sock`, `architecture/deploy` en pytest). CI 8/8 verde. Manifest firmado (`1ea9c59`) alcanzable en `main`, 646 archivos, `f8577224…`. Rama borrada. **Próximo: #221** (Ingesta: SSRF redirects/rebinding + zip-bomb `extract_omml` + cleanup `_test_omml.docx`).
 
 - `2026-12-19` · agente · **#220 revisión pre-merge (round 3)** — borde de re-deploy limpio: `[1/5]` vuelve a instalar `px-motor` **solo si `[ ! -x INSTALL_BIN ]`** (host limpio con `POLICY_KEY`/`LEGACY_KEY` preexistente cuyo público == upstream ya no queda sin binario → `-policy-check` no falla); re-deploy con clave rotada conserva el binario. Manifest re-firmado (646 archivos, `f8577224…`). Suite 358 passed / 262 subtests. **Freno: esperar luz verde + CI antes del merge.**
 
