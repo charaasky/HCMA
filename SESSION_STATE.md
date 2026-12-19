@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/224-sign-checkpoint-mcp-keyfile`
-- **HEAD:** `d3f0734`
-- **en-vuelo:** **#224** (`sign_checkpoint` clave 0600 + `write_anchor` atómico + `mcp_egress._credencial` key_file) — resuelto en la rama, **PR pendiente de abrir** (freno pre-merge).
+- **branch:** `main`
+- **HEAD:** `e70016f`
+- **en-vuelo:** _(nada)_ — #224 **mergeado** (#239, merge commit `e70016f`, no squash). **Próximo: #225** (concurrencia: `llm_egress` deadline, `llm_vsock` hilos, `lean_verifier`, `hcma_services`, `monitor_multiplex` watchers).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -207,6 +207,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#224 MERGEADO** (#239, merge commit `e70016f`, no squash): `sign_checkpoint._generate_key` 0600/atómico + `write_anchor` atómico + `mcp_egress._credencial` confina `key_file` a `keys_dir` (con `isinstance`/`ValueError` y thread-eo de `keys_dir` por `_post_jsonrpc`/`_tools_call_once`/`atender`). CI 8/8 verde. Manifest firmado (`513955c`) alcanzable en `main`, 648 archivos, `f8577224…`. Rama borrada. **Próximo: #225** (concurrencia).
 
 - `2026-12-19` · agente · **#224 revisión pre-merge (round 2)** — `_credencial` valida `isinstance(kf, str)` y captura `ValueError` de `commonpath` (fail-closed). Confirmado: `chmod` antes de `os.replace` en `_atomic_write` y `with os.fdopen(fd)` en `_generate_key`. Manifest re-firmado (648 archivos, `f8577224…`). **Freno: esperar luz verde + CI antes del merge.**
 
