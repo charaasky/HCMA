@@ -11,9 +11,10 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/179-redteam-restore-mcp-e2e`
-- **HEAD:** `9c1a7ba`
-- **en-vuelo:** **#179 (pre-merge)** — en `feature/179-redteam-restore-mcp-e2e` (PR, `Refs #179`): recorte ejecutable sin KVM de los 5 frentes red-team. Nuevos tests: `test_restore_rollback_redteam.py` (frente 2: snapshot SQLite real + época/nonces/ancla — rechazo por época estricta, violación `reconcile()` con época vieja, truncado de `nonces.log` fail-closed, época ausente fail-closed); `test_auth_context_tamper.py` (frente 5: mutar tool_id/necesidad/exp/nonce/epoch/artifacto/session_id post-firma); `test_contamination_chain.py` (frente 1: propuesta_write `mcp:*` rechazado + auto-promoción agente denegado). `test_mcp_adversarial_e2e.py`: 2 follow-ups de #204 (DNS rebinding secuencial TOCTOU + cleanup `finally`/docstring `tools/call`). Manifest re-firmado (`9c1a7ba`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.** Nota: `#264` (vcs.py) abierto aparte; travesía UID de host → `#231` Parte 2.
+- **branch:** `main`
+- **HEAD:** `184837c`
+- **en-vuelo:** **CORTE post-merge #179** — `#179` recorte ejecutable sin KVM MERGEADO (PR #265, merge commit `184837c`, sin squash): `test_restore_rollback_redteam.py` (frente 2), `test_auth_context_tamper.py` (frente 5), `test_contamination_chain.py` (frente 1) + 2 follow-ups de `test_mcp_adversarial_e2e.py` (DNS rebinding secuencial TOCTOU + cleanup/docstring). Manifest `f8577224…` (653 archivos) en sync, CI 8/8 verde (357 passed). `#179` queda abierto solo por los ítems de hardware/KVM (side-channels + travesía UID) → `#231` Parte 2.
+  **Follow-ups anotados (no bloqueantes, del diff):** (1) `session_id` NO entra en el payload firmado (`_action_payload` firma need_key/tool/artifacto/exp/nonce/epoch); el binding de sesión descansa en la integridad del store (`verify()`/`facts_log` + escritor único), no en la firma — supuesto explícito del modelo de amenazas (o evaluar re-chequear `session_id` contra la necesidad en `current_authorization`). (2) `test_restore_rollback_redteam.py` NO ejercitó explícitamente: divergencia contra `ancla.log` (`ancla_truncada`), autorización expirada dentro del snapshot restaurado, ni `nonces.log` bloqueando replay a IGUAL época (el log append-only fuera del store).
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -260,6 +261,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#179 MERGEADO** (PR #265, merge commit `184837c`, sin squash): `test_restore_rollback_redteam.py` + `test_auth_context_tamper.py` + `test_contamination_chain.py` + 2 follow-ups `test_mcp_adversarial_e2e.py` (DNS rebinding secuencial TOCTOU + cleanup). CI 8/8 verde (357 passed). Manifest `f8577224…` (653 archivos). `#179` queda abierto solo por hardware/KVM (`#231` Parte 2). Follow-ups anotados: `session_id` no firmado (integridad del store, no firma) + 3 sub-casos no explícitos en restore (ancla.log/expiración/replay a igual época).
 
 - `2026-12-20` · agente · **#179 (pre-merge)** — en `feature/179-redteam-restore-mcp-e2e` (PR, `Refs #179`): recorte ejecutable sin KVM. Nuevos tests `test_restore_rollback_redteam.py` (snapshot SQLite real + época estricta/nonces/ancla + reconcile + fail-closed), `test_auth_context_tamper.py` (mutación de contexto post-firma) y `test_contamination_chain.py` (cadena de contaminación vía `MonitorFacade`); `test_mcp_adversarial_e2e.py` con los 2 follow-ups de #204 (DNS rebinding secuencial TOCTOU + cleanup `finally`/docstring). Manifest re-firmado (`9c1a7ba`, `f8577224…`, 653 archivos). Side-channels de egreso/aislamiento y travesía UID de host → `#231` Parte 2. `#264` (vcs.py) abierto aparte. **Freno: CI 8/8 verde + revisión del diff.**
 
