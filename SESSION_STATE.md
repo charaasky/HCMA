@@ -92,6 +92,48 @@ _(vacío)_
   resultados a conservar como evidencia **independiente**: capacidad de explotación (✅), eficacia de una
   mitigación, y regresión tras actualizar kernel/microcódigo/configuración.
 
+## Próximo frente: #231 Parte 2 — checklist de VM (host con /dev/kvm)
+
+**Estado:** Parte 1 (fuzzing de frontera) MERGEADO (#252). Parte 2 es la corrida integrada en VM
+limpia CON KVM/nested virtualization, que cierra #231 y la auditoría. Requiere un host con
+`/dev/kvm` (no disponible en el runner actual).
+
+### 1. Prerrequisitos y pines del host (cero opt-outs)
+- Confirmar `/dev/kvm`, *nested virtualization* activa (`kvm_intel`/`kvm_amd`), ~40 GB de disco
+  libre y ~8 GB de RAM libre.
+- Correr **sin** `HCMA_SKIP_FIRECRACKER`, `HCMA_SKIP_PX_MOTOR` ni `HCMA_SKIP_EGRESS`, proveyendo
+  los pines reales (`FIRECRACKER_SHA256` y `MOTOR_COMMIT`).
+- Verificar la dependencia `cryptography>=45` dentro de la VM si se prueba con el esquema por
+  defecto `HCMA_SIGNATURE_SCHEME=mldsa44` (en #187, Ubuntu 24.04 traía `41.0.7` por `apt` y obligó
+  a bajar a `ed25519`); confirmar si el instalador ya lo resuelve o registrar ese gap explícito.
+
+### 2. Ejecución integrada
+- Lanzar `cd architecture/vm && bash hcma-vm-test.sh` apuntando al `HEAD` actual de `main`
+  (`f57489d` o posterior).
+- Verificar `hcma-health-check.sh` en exit `0` con todos los servicios activos (`hcma-monitor`,
+  `hcma-proxy`, `hcma-dashboard`, `hcma-signer`, `hcma-firecracker`, `hcma-px-motor`,
+  `hcma-audit-watcher`, `hcma-px-watcher`, `hcma-llm-egress`).
+
+### 3. Evidencias puntuales del endurecimiento (#218–#230 + #187)
+- `hcma-vm-e2e.sh` 100 % en verde, incluyendo `ttyS0` (`LogNamespace=hcma-firecracker`), que en
+  #187 quedó pendiente por skipear Firecracker.
+- Permisos y UIDs/grupos:
+  · `/var/lib/hcma-monitor/lib` y `/var/lib/hcma-proxy/lib` como `root:hcma-*` (`0750`/`0640`, sin
+    `__pycache__` propio del daemon);
+  · `/var/lib/hcma-monitor/store` en setgid `2750` (`hcma-monitor:hcma-audit`);
+  · `/var/lib/hcma-dashboard` como state dir sin `chown` sobre el repo;
+  · `/run/hcma/gobernanza.sock` en grupo `hcma-gov` (`0660`, con `hcma-signer` afuera);
+  · usuario `hcma-llm-fwd` sin colisión con el grupo `hcma-llm`.
+- `setup_admin.py` inicializando credenciales en `/var/lib/hcma-dashboard/auth.db`; `auditctl -l`
+  cargando los watches de secretos nuevos sin abortar por rutas opcionales; `px-motor` pasando un
+  segundo `deploy.sh` idempotente sin romper `-policy-check`; reglas `nftables` (`hcma_local_deny`
+  IPv4+IPv6 + egresos) activas; `hcma_audit.py --garantia` devolviendo `ancla_firmada` tras
+  `sign_anchor.py`.
+
+### 4. Cierre y limpieza
+- Volcar las salidas + commit exacto en #231, cerrar #231 y correr
+  `sh architecture/vm/hcma-vm-teardown.sh` para liberar los ~40 GB de `.vm/`.
+
 ## Próximo frente: hallazgos de auditoría externa (#182, #183)
 
 **Estado:** auditoría Gemini (2026-12-16) **verificada** contra el repo (`docs/external_audit_2026-12-16.md`).
