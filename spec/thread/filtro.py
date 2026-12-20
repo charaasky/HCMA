@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
 
 _VARIANTS = ("determinista", "juez_llm")
@@ -95,6 +96,32 @@ def _llm_judge(statement, content, model=None):
     model = model or os.environ.get("HCMA_FILTRO_JUEZ_MODEL") or \
         LC.load().get("model") or "openai/gpt-4o-mini"
 
+    url = base + "/chat/completions"
+    # (#248) https-only: OpenRouter nunca por http plano (la key viajaría en claro) ni por otros
+    # esquemas. Fallo temprano y determinista, antes de resolver DNS o tocar la red.
+    if urllib.parse.urlparse(url).scheme.lower() != "https":
+        return {"verdict": "quarantine", "score": None, "variant": "juez_llm",
+                "detail": "base_url no https", "error": "esquema-inseguro"}
+
+    # (#248) SSRF/rebinding + redirect: reutiliza las primitivas endurecidas del gateway
+    # (solo https público, DNS pineado anti-rebinding, sin redirect que reenvíe Authorization,
+    # sin proxy del entorno que saltee el pinning).
+    try:
+        import llm_gateway as LG
+    except Exception:
+        return {"verdict": "quarantine", "score": None, "variant": "juez_llm",
+                "detail": "llm_gateway no disponible", "error": "gateway-no-disponible"}
+    # (#248) origin-binding: la key de OpenRouter solo viaja a su propio origen. Si el dashboard
+    # apunta a otro proveedor HTTPS (deepseek, endpoint custom, ...) con base_url distinta, NO se
+    # adjunta el Bearer de OpenRouter a un origen ajeno.
+    openrouter_origin = LG._origin(LG._PRESET_ORIGIN.get("openrouter", ""))
+    if not openrouter_origin or LG._origin(base) != openrouter_origin:
+        return {"verdict": "quarantine", "score": None, "variant": "juez_llm",
+                "detail": "base_url no es el origen de OpenRouter", "error": "origen-no-openrouter"}
+    if not LG._ssrf_target_allowed(url):
+        return {"verdict": "quarantine", "score": None, "variant": "juez_llm",
+                "detail": "destino no permitido (solo https público)", "error": "destino-no-permitido"}
+
     system = (
         "Sos un juez que decide si un claim (afirmación) es consistente con un ground truth dado. "
         "Respondé SIEMPRE en JSON con exactamente: {\"verdict\": \"accept|reject|quarantine\", "
@@ -111,16 +138,19 @@ def _llm_judge(statement, content, model=None):
         "max_tokens": 256,
         "response_format": {"type": "json_object"},
     }).encode()
-    req = urllib.request.Request(base + "/chat/completions", data=body, headers={
+    req = urllib.request.Request(url, data=body, headers={
         "Authorization": "Bearer " + key,
         "Content-Type": "application/json",
     })
+    opener = urllib.request.build_opener(
+        LG._NoRedirect(), urllib.request.ProxyHandler({}), LG._PinnedHTTPSHandler())
     try:
-        with urllib.request.urlopen(req, timeout=180) as r:
+        with opener.open(req, timeout=180) as r:
             d = json.loads(r.read().decode())
     except Exception as e:
+        # sin exponer la key ni detalle de red: solo la clase del error.
         return {"verdict": "quarantine", "score": None, "variant": "juez_llm",
-                "detail": f"error LLM: {type(e).__name__}", "error": str(e)[:200]}
+                "detail": f"error LLM: {type(e).__name__}", "error": type(e).__name__}
 
     parsed = _parse_json(d["choices"][0]["message"].get("content") or "")
     verdict = parsed.get("verdict", "quarantine")

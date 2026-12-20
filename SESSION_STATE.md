@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `b7b4eb7`
-- **en-vuelo:** _(vacío)_ — **#230 MERGEADO** (#246, `b7b4eb7`). Backlog: **#242** (provenance HMAC→asimétrica) y **#231** (validación dinámica VM + fuzzing) abiertos. **3 P1 de la pasada 5 ahora con issue**: #247 (`physical_verifier` objective==0→coherente=True), #248 (fuga API key OpenRouter en `filtro._llm_judge`), #249 (`skill_lib`/`skill_builder` I3 + tolerancias ignoradas en `_evaluate_direct`).
+- **branch:** `feature/247-249-p1-verifier-filtro-skills`
+- **HEAD:** `0772943`
+- **en-vuelo:** **#247/#248/#249** implementados en un solo PR (**PR #250** abierto): `physical_verifier` objective==0/None/NaN → coherente False; `filtro._llm_judge` https-only + gateway pineado (`_NoRedirect`+`ProxyHandler({})`+pinned DNS) y `error` sin key; `skill_lib`/`skill_builder` I3 por `(impl_hash, spec_version, entrypoint)` + `_evaluate_direct` delega en `_compare`. Suite 360 passed / 262 subtests; manifest re-firmado (`0772943`, 648 archivos, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión humana del diff antes del merge.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el

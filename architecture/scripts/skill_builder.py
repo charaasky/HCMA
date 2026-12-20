@@ -162,7 +162,7 @@ def _regen_prompt(request, tests_dorados, formulas, attempt, code_previo=None, d
     """Construye el prompt del reintento GUIADO: incluye el código previo y el detalle del fallo.
 
     Antes era un remuestreo ciego (solo request+tests+formulas): el LLM no veía qué falló. Ahora
-    recibe el impl que falló y el `detalle` de _evaluate_direct ("<test>.<clave>: got != want"),
+    recibe el impl que falló y el `detalle` de _evaluate_direct ("<test>: <clave>: got vs want"),
     de modo que el reintento es una reparación guiada, no un remuestreo independiente.
     """
     import json as _json
@@ -486,8 +486,10 @@ def _evaluate_direct(m, did, spec_skill, impl_version):
         return {"todos_ok": False, "detalle": f"does not compile or run: {resp.get('error')!r}"}
     results = resp.get("results", [])
 
-    tolerancias = {o["nombre"]: (o["tolerancia"]["tipo"], o["tolerancia"]["valor"])
-                   for o in spec_skill.get("outputs", [])}
+    # (#249) tolerancias desde la ÚNICA fuente de verdad (skill_lib) en vez de duplicar
+    # `abs(...) <= 1e-6` (ignoraba tipo/valor) ni el dict comprehension que lanza KeyError si un
+    # output omite "tolerancia".
+    tolerancias = SL._tolerance_by_output(spec_skill)
     all = True
     detail = []
     for caso, res in zip(spec_skill.get("tests_dorados", []), results):
@@ -497,16 +499,13 @@ def _evaluate_direct(m, did, spec_skill, impl_version):
             detail.append(f"{cid}: exception {res.get('error')!r}")
             continue
         obtained = res.get("obtained", {})
+        if not isinstance(obtained, dict):
+            obtained = {}
         expected = caso.get("esperado", {})
-        for k, want in expected.items():
-            got = obtained.get(k) if isinstance(obtained, dict) else None
-            try:
-                ok = abs(float(got) - float(want)) <= 1e-6
-            except (TypeError, ValueError):
-                ok = False
-            if not ok:
-                all = False
-                detail.append(f"{cid}.{k}: {got} != {want}")
+        pass_, comp_detail = SL._compare(obtained, expected, tolerancias)
+        if not pass_:
+            all = False
+            detail.append(f"{cid}: {comp_detail}")
     return {"todos_ok": all, "detalle": detail}
 
 
