@@ -1491,10 +1491,23 @@
         "Quot.sound",
         "propext"
       ],
-      "derivado": true,
-      "hash": "aa863d6d46636779572a9450fba5a75bf9acb84a210e2289d3d8a1803ac63cd5",
+      "derivado": false,
+      "hash": "baf263f13651a7622e25dc844a868ce69cf24b3cd12353bc5925cf96fb58d1b4",
       "kind": "theorem",
-      "nl": "Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes\nera parcial). La disjunción agentAllows/governanceOp se verifica por instancias + test\ndiferencial (test_lean_differential.py enumera AGENT_OPS y GOVERNANCE_OPS reales contra #eval).\nNo es una prueba general ∀ op (el String es infinito; no se puede case-analyze).",
+      "nl": "Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes\nera parcial). La disjunción agentAllows/governanceOp se verifica de forma GENERAL:\n`agentAllows` es una disjunción FINITA de 12 literales, así que case-analyzing la hipótesis\n`agentAllows op = true` sustituye `op` por cada literal (rfl) y `governanceOp` reduce a false.\n(#262) cierra la disjunción general — antes se afirmaba (mal) que era indemostrable por infinitud\nde String; en realidad no se case-analyza todo String, sino las 12 ramas finitas de la hipótesis.",
+      "nombre": "policy_agent_gov_disjoint",
+      "tipo": "policy_agent_gov_disjoint (op : String) : agentAllows op = true → governanceOp op = false"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "3b4651e2724b2906483633e4a39245c74a76bfcee0b5806cb011e2d3d61f1fb6",
+      "kind": "theorem",
+      "nl": "",
       "nombre": "policy_agent_cannot_delete",
       "tipo": "policy_agent_cannot_delete : agentAllows \"eliminar_hecho\" = false"
     },
@@ -1901,7 +1914,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "c453f4c4fd11b7738299f1584dc2cef4c92fee5699d2ae93eeb6d08074d16b35",
+  "lean_sha256": "a0a942e5b3c44fd618f794624b6e1a2c2c094a430ea36ee1a3d560235aaa3d4a",
   "nl_origen": "modelo",
   "schema": 3
 }

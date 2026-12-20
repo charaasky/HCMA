@@ -951,9 +951,19 @@ def agentAllows (op : String) : Bool :=
     || op = "tareas_ready" || op = "tomar_tarea"
 
 -- Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes
--- era parcial). La disjunción agentAllows/governanceOp se verifica por instancias + test
--- diferencial (test_lean_differential.py enumera AGENT_OPS y GOVERNANCE_OPS reales contra #eval).
--- No es una prueba general ∀ op (el String es infinito; no se puede case-analyze).
+-- era parcial). La disjunción agentAllows/governanceOp se verifica de forma GENERAL:
+-- `agentAllows` es una disjunción FINITA de 12 literales, así que case-analyzing la hipótesis
+-- `agentAllows op = true` sustituye `op` por cada literal (rfl) y `governanceOp` reduce a false.
+-- (#262) cierra la disjunción general — antes se afirmaba (mal) que era indemostrable por infinitud
+-- de String; en realidad no se case-analyza todo String, sino las 12 ramas finitas de la hipótesis.
+theorem policy_agent_gov_disjoint (op : String) :
+    agentAllows op = true → governanceOp op = false := by
+  unfold agentAllows
+  simp only [Bool.or_eq_true, decide_eq_true_eq, or_assoc]
+  intro h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [governanceOp]
+
 theorem policy_agent_cannot_delete : agentAllows "eliminar_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_register : agentAllows "registrar_pubkey_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by simp [agentAllows]

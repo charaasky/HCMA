@@ -108,6 +108,9 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
   vigente (obligatorio si `ratificado`); rechaza `idioma` inválido; el test ya no hardcodea el hash.
 - E4/E9 — audit de axiomas honesto (`native_decide.ax_1_1` declarado) y sobre-afirmaciones Tether
   corregidas (“instancias concretas”, no “disjuntas por construcción”; espejo mantenido a mano).
+  (#262) cierra del todo la disjunción: `policy_agent_gov_disjoint` demuestra
+  `agentAllows op → ¬ governanceOp op` de forma general (12 ramas finitas), y `native_decide` queda
+  eliminado de todos los teoremas (`T6_*` → `decide`).
 - `ratificar_teorema` modelado como instancia de política (`governanceOp` + `policy_agent_cannot_ratify`).
 - **Corrección #1** — extractor en Lean: enunciado *elaborado* (`#check`) + axiomas (`#print axioms`)
   + hash **por declaración** en `spec/lean/HCMA.declarations.json` (content-addressed + atestado en

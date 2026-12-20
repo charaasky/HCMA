@@ -91,6 +91,7 @@ espejo Python ↔ SQL.
 | I2, I5, I6, `I8_epoch_binding`, `version`, `I1_single_authority_per_key`, `retractSubtree_allStaledReach` | `propext`, `Classical.choice`, `Quot.sound` |
 | `tamper_changes_head`, `tamper_breaks_validity` | **`hashFn_injective`** (única asunción criptográfica) |
 | `policy_agent_*` (instancias, `decide`) | `propext`, `Classical.choice`, `Quot.sound` (axiomas estándar; sin `native_decide`) |
+| `policy_agent_gov_disjoint` (disjunción GENERAL `agentAllows op → ¬ governanceOp op`, `rcases`/`simp`) | `propext`, `Classical.choice`, `Quot.sound` (axiomas estándar; sin `native_decide`) |
 | `T6_small_key_*`, `T6_large_key_*` (instancias, `decide`) | `propext`, `Classical.choice`, `Quot.sound` (axiomas estándar; sin `native_decide`) |
 
 - `propext`/`Classical.choice`/`Quot.sound` son los axiomas **estándar del kernel de Lean 4**,
@@ -105,6 +106,10 @@ espejo Python ↔ SQL.
   los helpers reducibles `asciiLower`/`asciiPrefix` en el caso de `policy_agent_*`. Por eso
   `architecture/scripts/lean_verifier.py` sigue rechazando `native_decide` en pruebas de LLM (no es
   evidencia axiom-free; verifica un literal compilado, no una propiedad general).
+- (#262) La **disjunción de canales** se demuestra de forma **GENERAL** (`policy_agent_gov_disjoint`):
+  `agentAllows op = true → governanceOp op = false` — `agentAllows` es una disjunción finita de 12
+  literales, así que `rcases` sobre la hipótesis sustituye `op` por cada literal y `governanceOp`
+  reduce a `false` (no se case-analyza todo `String`, sino las 12 ramas finitas).
 - Conclusión: **I1, I2, I3-append-only, I5, I6, I8 y la soundness/completeness de `verify` están
   demostrados SIN asunciones criptográficas.** Solo "cambiar un payload cambia el hash" descansa
   (correctamente) en que SHA-256 no colisiona; las instancias de política `policy_agent_*` y las
