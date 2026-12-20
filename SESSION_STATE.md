@@ -18,8 +18,8 @@ _(vacío)_
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
-  · **#205** — signing oracle del dashboard (decisión de arquitectura: aprobación out-of-band vs. asumirlo como límite del modelo de amenazas).
-  · **#117** — benchmark con prompts naturales + baseline RAG (requiere datos externos y cómputo).
+  · **#205** — signing oracle del dashboard. **Decisión: Opción B (frontera dividida)** — `SO_PEERCRED == hcma-dash` aceptado y documentado SOLO para el quórum operativo web (`sign_vote`); raíces de confianza (`autorizacion:*`, `checkpoint.sig`, `ancla.sig`, `MANIFEST.sha256.sig`, `2B`/`spec_ratificacion:*`) exigen clave offline/TTY fuera de `hcma-signer`.
+  · **#117** — benchmark con prompts naturales + baseline RAG. El harness (`bench_117.py`, `issue117_generate.py`, `issue117_synth.py`) y la ablación determinista de erratas (`char`) YA existen; falta: brazos **modelo**/**humanos** (datos externos), `--freeze` del held-out y baseline RAG completo (BM25 + denso + rerank).
 - **pendiente:**
   · _(follow-up #262, supply-chain)_ pinear por SHA-256 el instalador de `elan` en `ci.yml`
   (`curl ... | sh` hoy sin pin: la cache de ~796 MB protege velocidad, no integridad del script de
@@ -30,6 +30,11 @@ _(vacío)_
   (2) decidir sobre `session_id` NO firmado en `_action_payload()` (el binding de sesión descansa en
   integridad del store, no en la firma); (3) la carrera `Popen`↔`_assign_pid` de `vcs.py` quedó
   documentada como residual (no sincronizada; no testeable en CI).
+  · _(residuales operativos, sin issue propio)_ `hcma-llm-egress` key custody + `nftables` de bloqueo de
+  egreso directo para `hcma-dash` (hoy opt-in, no default del instalador); ventana manual de
+  `ancla_sin_firma` entre checkpoints firmados (`sign_anchor.py`/`sign_checkpoint.py`); verificar frases
+  desactualizadas en `README.md` (firmas humanas dentro del dashboard) y `DEPLOYMENT_CHECKLIST.md`
+  (`unsafe-inline` general vs. solo `style-src`).
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
   `tools`; `servers` (host/port/auth/key_file, root-owned) queda inmutable para el plano web (si no, un
@@ -40,7 +45,9 @@ _(vacío)_
   · _(2B ratificación Lean, **loop humano**)_ snapshot `--export`/`--check-snapshot` **MERGEADO** (#206).
   Falta: generar/firmar el snapshot base de Fase 1 (**66** ratificaciones obligatorias, antes 64 por
   `asciiLower`/`asciiPrefix`) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de
-  *informativo* a *gating* (ver sección «2B — política de CI»).
+  *informativo* a *gating* (ver sección «2B — política de CI»). **2B NO depende de #205**: se firma con
+  `sign_ratification.py` + clave offline (fuera de `hcma-signer`/dashboard), así que no queda expuesto
+  al signing oracle del quórum web.
   · `ingest_mcp` fuera del panel (frontera UID). `schematic_svg.svg_to_pdf` in-process (SVG mínimo).
   · _(residual #178, sin issue propio)_ `style-src 'unsafe-inline'` (CSS injection, riesgo menor) pendiente de refactor de hojas de estilo.
   · _(residual `mcp_ingestor`, sin issue propio)_ fase 2 no transaccional: si `sqlite_memory.write()`
@@ -268,6 +275,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+que mas 
 
 - `2026-12-20` · agente · **#264 MERGEADO** (PR #266, merge commit `96d75f0`, sin squash): `vcs.py` fail-closed — `_assign_pid()` retorno verificado, `verify_isolation()` precondiciones (CAT + grupos + máscaras L3 disjuntas por dominio, `_parse_l3_masks` {dominio:máscara} rechaza repetidos/CDP), `mark_verified` con evidencia estructurada (rechaza bool/no-finitos, `reduction` full-precision) + `audit()` expone evidencia solo si `verified=True`; `finally` limpia tmp/restaura MB. CI 8/8 verde (357 passed). Manifest `f8577224…` (653 archivos). **Agotados los issues de código sin KVM/`resctrl`.**
 
