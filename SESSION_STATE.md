@@ -11,10 +11,16 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/103-lean-code-sync`
-- **HEAD:** `d22194f`
-- **en-vuelo:** **#103 (primera pasada Lean↔código)** implementado (**PR** abierto, `Closes #103`): fusión de `AGENT_RESERVED_NAMESPACES_EXTRA` (12 prefijos: prop/uso/inventario/evento/resultado/dominio/eval/plan/evidencia/obligacion/sim/registro_fuentes) en la base `AGENT_RESERVED_NAMESPACES` (34→46), con mirror 1:1 en `spec/lean/HCMA.lean` (`reservedNamespace`) y `expected_reserved`; `AGENT_RESERVED_NAMESPACES_EXTRA` queda vacío (compat). `native_decide` → `decide` en las 10 instancias `policy_agent_*` vía helpers REDUCIBLES en el kernel (`asciiLower`/`asciiPrefix`, porque `String.toLower` y `String.startsWith` son opacos — `decide` no los reduce); T6 sigue con `native_decide` (out of scope). `HCMA.declarations.json` regenerado (169 decl, 66 mandatorias; +2 defs). Tests: `test_lean_differential` (+ mirror reservado bidireccional 46+2), `test_refinement_lean` (46 prefijos), `test_agent_key_guard` (46), `test_ratification_coverage` (66). **Hallazgo: CI NO compila Lean** (runner sin `lean`; `test_lean_differential` sale 0 silencioso por `return 1` ignorado, `test_lean_spec_audit` skipea `build_manifest`); el chequeo efectivo es `lean 4.36.0` local. Manifest re-firmado (`d22194f`, `f8577224…`, 650 archivos). Revisión pre-merge: mirror reservado BIDIRECCIONAL (parseo de literales del `.lean` == set Python) + comentario de conteo `46 prefijos`. Follow-up abierto **#262** (CI sin Lean: compilar en ci.yml + `sys.exit(main())` en test_lean_differential + T6_* con decide + disjunción general). **Freno: esperar CI 8/8 verde + revisión del diff.**
-  Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (66 ratificaciones, ahora con asciiLower/asciiPrefix) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
+- **branch:** `main`
+- **HEAD:** `1149341`
+- **en-vuelo:** **CORTE LIMPIO** — 0 issues abiertos de las 7 pasadas + P2 residuales; manifest en sync (`f8577224…`, 650 archivos). `#103` cerrado (PR #261): `reservedNamespace`↔`AGENT_RESERVED_NAMESPACES` espejado bidireccional (46 prefijos, `diff=[]`) y `policy_agent_*` con `decide` (sin `native_decide`); `HCMA.declarations.json` regenerado (66 mandatorias).
+  Falta (loop humano, fuera del agente): 2B — generar/firmar el snapshot base de Fase 1 (**66** declaraciones obligatorias, antes 64 por `asciiLower`/`asciiPrefix`) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
+- **Próximos frentes (issues abiertos en GitHub):**
+  · **#262** — follow-up Lean: instalar/cachear `lean` en `ci.yml` (OJO: `ci.yml` SÍ entra en `MANIFEST.sha256` → requiere re-firma), propagar `sys.exit(main())` en `test_lean_differential.py` (hoy `return 1` ignorado = falso verde sin `lean`), pasar `T6_*` a `decide` si reduce, y probar la disjunción general `agentAllows`/`governanceOp`. Nota: `_lean_reserved_prefixes()` asume cada rama de `reservedNamespace` como `asciiPrefix k "…"`; al reactivar `lean` en CI, hacer que el test FALLE explícito si cambia esa convención (en vez de ignorar una rama).
+  · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
+  · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
+  · **#205** — signing oracle del dashboard (decisión de arquitectura: aprobación out-of-band vs. asumirlo como límite del modelo de amenazas).
+  · **#117** — benchmark con prompts naturales + baseline RAG (requiere datos externos y cómputo).
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
@@ -253,6 +259,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **CORTE LIMPIO** — `main` en `1149341`, árbol limpio, **0 issues de las 7 pasadas + P2 residuales**. Mergeados sin squash en esta jornada: **#256**→#257 (CI hardening + pyproject + HMCA.git + gVisor), **#255**→#258 (memory_soc anti-ReDoS), **#254**→#259 (dense_retrieval_service + cache char), **#253**→#260 (metadato de esquema en .sig + docs PQC) y **#103**→#261 (espejo Lean↔código 46 prefijos + policy_agent_* con decide). Manifest `f8577224…` (650 archivos). Follow-up **#262** abierto. Próximos: #262 / #179 / #231 Parte 2 / #205 / #117 + 2B (loop humano, 66 ratificaciones).
 
 - `2026-12-20` · agente · **#103 (pre-merge)** — en `feature/103-lean-code-sync` (PR, `Closes #103`): fusión `AGENT_RESERVED_NAMESPACES_EXTRA` → base (34→46) con mirror 1:1 Lean (`reservedNamespace`/`expected_reserved`) + mirror bidireccional en `test_lean_differential`; `policy_agent_*` `native_decide`→`decide` (helpers reducibles `asciiLower`/`asciiPrefix`); `HCMA.declarations.json` regenerado (66 mandatorias). CI NO compila Lean (hallazgo). Manifest re-firmado (`1e75012`, `f8577224…`). **Freno: CI 8/8 verde + revisión del diff.**
 
