@@ -72,6 +72,10 @@ AGENT_RESERVED_NAMESPACES_EXTRA = (
     # ampliar el barrido anti-deriva: provenance (evento:), task_pool (resultado:), generate_domain
     # (dominio:), evaluation_protocol (eval:) y orchestrator (plan:). El agente no debe sembrarlos.
     "evento:", "resultado:", "dominio:", "eval:", "plan:",
+    # (#230 round 2) namespaces construidos vía CONSTANTES/f-strings que el regex inline no veía:
+    # objective (evidencia:), deontics (obligacion:), physical_verifier (sim:) y self_ratification
+    # (registro_fuentes:). mcp:/mcp_receta:/mcp_obs: ya están en AGENT_RESERVED_NAMESPACES (línea 60).
+    "evidencia:", "obligacion:", "sim:", "registro_fuentes:",
 )
 ALL_AGENT_RESERVED_NAMESPACES = AGENT_RESERVED_NAMESPACES + AGENT_RESERVED_NAMESPACES_EXTRA
 

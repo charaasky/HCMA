@@ -58,6 +58,9 @@ RESERVED_ATTEMPTS = [
     "\u03c5\u03c3\u03bf:x",               # 'υσο' TODO griego -> 'uso'
     "\u0442\u043e\u043e\u04cf:x",         # 'тооӏ' TODO cirílico -> 'tool'
     "\u0442\u0430\u0433\u0435\u0430:x",   # 'тагеа' TODO cirílico -> 'tarea'
+    # (#230 round 2) regresión: namespaces construidos vía constantes/f-strings que el regex inline no veía.
+    "evidencia:oid:so", "mcp:evil:server", "mcp_receta:evil:t", "mcp_obs:evil:t:1",
+    "obligacion:o1", "sim:abc",
 ]
 
 # Claves mal formadas (no alcanzan un reservado) -> ValueError.
@@ -170,7 +173,13 @@ def main():
 
 
 def _trusted_namespaces_sin_reservar():
-    pat = re.compile(r'''(?:\.write\w*|set_fact\w*|_write\w*|register\w*)\(\s*f?["']([a-z_]+:)''')
+    # (#230 round 2) el regex inline no veía namespaces construidos vía CONSTANTES o f-strings.
+    # Ahora detecta: (1) write inline, (2) constante VAR_MAYÚSCULA = "ns:", (3) f-string/%%s de clave.
+    patterns = [
+        re.compile(r'''(?:\.write\w*|set_fact\w*|_write\w*|register\w*)\(\s*f?["']([a-z_]+:)'''),
+        re.compile(r'''^[ \t]*(?:[A-Z][A-Z0-9_]*_PREFIX|OBL)[ \t]*=[ \t]*["']([a-z_]+:)["']''', re.MULTILINE),
+        re.compile(r'''\b\w*key\w*\s*=\s*f?["']([a-z_]+:)'''),
+    ]
     # (#230) scripts experimentales/aislados (demos, experimentos, benchmarks, suites, seeds, casos
     # de verificación): no son código de confianza desplegado; sus namespaces no deben exigirse.
     def _experimental(f):
@@ -190,7 +199,9 @@ def _trusted_namespaces_sin_reservar():
     sin_reservar = {}
     for f in files:
         with open(f, encoding="utf-8", errors="ignore") as fh:
-            for m in pat.finditer(fh.read()):
+            text = fh.read()
+        for pat in patterns:
+            for m in pat.finditer(text):
                 ns = m.group(1)
                 if not ns.startswith(AP.ALL_AGENT_RESERVED_NAMESPACES):
                     sin_reservar.setdefault(ns, os.path.relpath(f, REPO))
