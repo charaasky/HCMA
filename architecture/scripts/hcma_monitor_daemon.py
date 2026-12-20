@@ -101,9 +101,10 @@ def _verify_checkpoint_signature(ckp):
             meta = json.loads(raw)
             if not isinstance(meta, dict) or not isinstance(meta.get("sig"), str):
                 return False
-            declared = meta.get("scheme")
-            if declared is not None and declared != SS.active_scheme_name():
-                return False  # anti-downgrade: esquema declarado distinto al activo
+            # anti-downgrade: si el JSON DECLARA `scheme`, debe coincidir con el activo; null/""/distinto
+            # se RECHAZAN (no caen al camino legacy).
+            if "scheme" in meta and meta["scheme"] != SS.active_scheme_name():
+                return False
             sig_hex = meta["sig"]
         pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
         message = FA.action_message("manifiesto", {"checkpoint": ckp})

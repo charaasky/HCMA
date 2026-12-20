@@ -222,18 +222,18 @@ class PublicAnchor:
         seq = d.get("seq")
         head_hash = d.get("head_hash")
         signature = d.get("firma")
-        if not (isinstance(seq, int) and isinstance(head_hash, str)
-                and isinstance(signature, str)):
+        if not (isinstance(seq, int) and not isinstance(seq, bool)
+                and isinstance(head_hash, str) and isinstance(signature, str)):
             return {"esperado": True, "presente": True, "valida": False,
                     "error": "malformed signature file"}
-        # (issue #253) anti-downgrade: el `scheme` declarado (si está) debe coincidir con el activo.
-        # NO se usa para despachar a un algoritmo más débil; solo para detectar el mismatch.
-        declared = d.get("scheme")
-        if declared is not None:
+        # (issue #253) anti-downgrade: si el .sig DECLARA `scheme`, debe coincidir con el activo.
+        # NO se usa para despachar a un algoritmo más débil; solo para detectar el mismatch. Un
+        # `scheme` presente pero null/""/distinto se RECHAZA (no cae al camino legacy).
+        if "scheme" in d:
             from . import asymmetric_signature as FA
-            if declared != FA.active_scheme_name():
+            if d["scheme"] != FA.active_scheme_name():
                 return {"esperado": True, "presente": True, "valida": False,
-                        "error": f"esquema declarado {declared!r} != activo {FA.active_scheme_name()!r} (anti-downgrade)"}
+                        "error": f"esquema declarado {d['scheme']!r} != activo {FA.active_scheme_name()!r} (anti-downgrade)"}
         payload = _signed_payload(seq, head_hash)
         valida = _verify_anchor_signature(pub_hex, payload, signature)
         return {"esperado": True, "presente": True, "valida": valida,

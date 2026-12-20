@@ -80,11 +80,12 @@ def main():
         f.write(FA.json.dumps({"sig": sig, "scheme": FA.active_scheme_name()}, sort_keys=True) + "\n")
     check("formato JSON autodescriptivo verifica", MD._verify_checkpoint_signature(ckp) is True)
 
-    # 7) (issue #253) anti-downgrade: scheme declarado distinto al activo => NO verifica
-    with open(MD.CKP_SIG, "w") as f:
-        f.write(FA.json.dumps({"sig": sig, "scheme": "ed25519"}, sort_keys=True) + "\n")
-    check("scheme distinto al activo => NO verifica (anti-downgrade)",
-          MD._verify_checkpoint_signature(ckp) is False)
+    # 7) (issue #253) anti-downgrade: scheme declarado distinto/null/"" al activo => NO verifica
+    for bad in ("ed25519", None, ""):
+        with open(MD.CKP_SIG, "w") as f:
+            f.write(FA.json.dumps({"sig": sig, "scheme": bad}, sort_keys=True) + "\n")
+        check(f"scheme {bad!r} => NO verifica (anti-downgrade)",
+              MD._verify_checkpoint_signature(ckp) is False)
 
     # 8) (issue #253) retrocompatibilidad: hex crudo legacy (sin metadato) verifica
     _write_anchor(tmp, pub_hex, sig, ckp)

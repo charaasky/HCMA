@@ -203,21 +203,22 @@ def test_legacy_sig_without_scheme_still_valid():
 
 
 def test_scheme_mismatch_rejected():
-    """Anti-downgrade (issue #253): un ancla.sig que declara otro scheme se rechaza (fail-closed)."""
+    """Anti-downgrade (issue #253): un ancla.sig que declara otro scheme (o null/"") se rechaza."""
     d = _tmp()
     m, anchor, pub, sig = _setup(d)
-    with open(sig, "r", encoding="utf-8") as f:
-        d0 = json.load(f)
-    d0["scheme"] = "ed25519"  # distinto del activo (mldsa44)
-    with open(sig, "w", encoding="utf-8") as f:
-        json.dump(d0, f, sort_keys=True)
-    st = m._anchor_status()
-    check("scheme distinto => firma inválida", st["firma_valida"] is False, str(st))
+    for bad in ("ed25519", None, ""):
+        with open(sig, "r", encoding="utf-8") as f:
+            d0 = json.load(f)
+        d0["scheme"] = bad
+        with open(sig, "w", encoding="utf-8") as f:
+            json.dump(d0, f, sort_keys=True)
+        st = m._anchor_status()
+        check(f"scheme {bad!r} => firma inválida", st["firma_valida"] is False, str(st))
     r = m.verify()
     check("verify() rechaza scheme mismatch",
           any(p["tipo"] == "ancla_firma_invalida" for p in r["problemas"]), str(r["problemas"]))
     m.close()
-    print("  ✔ ancla.sig con scheme distinto => ancla_firma_invalida (anti-downgrade)")
+    print("  ✔ ancla.sig con scheme distinto/null/'' => ancla_firma_invalida (anti-downgrade)")
 
 
 if __name__ == "__main__":

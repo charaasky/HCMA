@@ -129,12 +129,11 @@ def get(name=None):
 
 
 def active_scheme_name():
-    """Nombre del esquema activo (HCMA_SIGNATURE_SCHEME o DEFAULT_SCHEME).
-
-    Sirve para serializar el metadato de esquema en archivos `.sig` (ancla/checkpoint) y para que
-    el lector valide anti-downgrade: el `scheme` declarado debe coincidir con el activo (nunca se
-    despacha a un algoritmo distinto/ más débil)."""
-    return os.environ.get("HCMA_SIGNATURE_SCHEME", DEFAULT_SCHEME)
+    """Nombre canónico del esquema activo: misma fuente que `get()` (HCMA_SIGNATURE_SCHEME o
+    DEFAULT_SCHEME). Sirve para serializar el metadato de esquema en archivos `.sig`
+    (ancla/checkpoint) y para que el lector valide anti-downgrade: el `scheme` declarado debe
+    coincidir con el activo (nunca se despacha a un algoritmo distinto/más débil)."""
+    return get()["name"]
 
 
 def signature_size(name=None):
