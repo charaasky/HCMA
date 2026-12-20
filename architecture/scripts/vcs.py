@@ -103,12 +103,36 @@ class CacheSpace:
         self.policy = policy
         self.backend = backend
         self.group_path = group_path
-        # evidencia: garantía -> True SOLO tras verify_isolation() exitoso.
+        # evidencia: garantía -> True SOLO tras verify_isolation() exitoso con evidencia válida.
         self._verified = {g: False for g in GUARANTEES}
+        # evidencia estructurada por garantía (auditable): la corrida experimental que la produjo.
+        self._evidence = {}
 
-    def mark_verified(self, garantia):
-        if garantia in self._verified:
-            self._verified[garantia] = True
+    def mark_verified(self, garantia, evidence=None):
+        """Marca una garantía verificada SOLO con evidencia estructurada válida.
+
+        `evidence` debe ser un dict con `measurement` (que incluya `residual_partitioned >= 0` y
+        `reduction >= threshold`) y `threshold`. Sin evidencia (booleano desnudo) o con evidencia
+        inválida NO eleva a `verified=True` — elimina la elevación accidental y ata `audit()` a la
+        corrida que la produjo. No reemplaza atestación criptográfica frente a código con acceso al
+        mismo proceso, pero hace auditable el origen del `verified`.
+        """
+        if garantia not in self._verified:
+            return False
+        if not isinstance(evidence, dict):
+            return False
+        measurement = evidence.get("measurement")
+        if not isinstance(measurement, dict):
+            return False
+        if measurement.get("residual_partitioned", -1) < 0:
+            return False
+        threshold = evidence.get("threshold")
+        reduction = measurement.get("reduction")
+        if threshold is not None and (reduction is None or reduction < threshold):
+            return False
+        self._verified[garantia] = True
+        self._evidence[garantia] = evidence
+        return True
 
 
 def create(domain, *, name=None, cache_levels=("LLC",), policy="partitioned",
@@ -194,13 +218,17 @@ def audit(space, *, requested=(CAPACITY_ISOLATION,)):
     guarantees = {}
     for g in GUARANTEES:
         avail = _available(g, space, caps)
-        guarantees[g] = {
+        entry = {
             "requested": g in requested,
             "available": avail,
             # `verified` IMPLICA `available`: una garantía no disponible nunca se reporta verificada,
             # aunque alguien llame mark_verified() directamente (fail-closed del reporte).
             "verified": avail and bool(space._verified.get(g)),
         }
+        ev = space._evidence.get(g)
+        if ev:
+            entry["evidence"] = ev
+        guarantees[g] = entry
     return {
         "domain": space.domain,
         "backend": space.backend,
@@ -264,7 +292,13 @@ def _compile(gcc, tmp, name, src):
 
 
 def _assign_pid(group_path, pid):
-    """Asigna un PID al grupo resctrl (o al default si group_path == RESCTRL). Best-effort."""
+    """Asigna un PID al grupo resctrl (o al default si group_path == RESCTRL). Best-effort.
+
+    Devuelve True si se pudo escribir `tasks`. RESIDUAL (#264): hay una carrera entre `Popen` y
+    esta escritura — el hijo arranca antes de que su PID quede en `tasks`, así que el inicio de la
+    carga corre en el grupo del padre. No se sincroniza acá (preexec_fn/barrera) porque en CI no se
+    puede probar contra `resctrl` real; queda documentado como residual del protocolo de medición.
+    """
     try:
         with open(f"{group_path}/tasks", "w", encoding="utf-8") as f:
             f.write(f"{pid}\n")
@@ -273,11 +307,45 @@ def _assign_pid(group_path, pid):
         return False
 
 
+def _parse_l3_masks(text):
+    """Parsea la línea `L3:` de un `schemata` en una lista de máscaras (int) por dominio.
+
+    Acepta dominio único (`L3:0=00ff`) y multi-dominio/socket separado por `;`
+    (`L3:0=00ff;1=0f00`). Lanza ValueError si falta `L3:`, el hex es inválido o una máscara es 0.
+    """
+    masks = []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line.startswith("L3:"):
+            for part in line[3:].split(";"):
+                part = part.strip()
+                if not part:
+                    continue
+                if "=" not in part:
+                    raise ValueError(f"L3 malformado: {part!r}")
+                _, val = part.split("=", 1)
+                val = val.strip()
+                try:
+                    mask = int(val, 16)
+                except ValueError:
+                    raise ValueError(f"L3 máscara no-hex: {val!r}")
+                if mask == 0:
+                    raise ValueError(f"L3 máscara 0: {val!r}")
+                masks.append(mask)
+            break
+    if not masks:
+        raise ValueError("schemata sin línea L3:")
+    return masks
+
+
 def _probe_sample(probe_exe, size_kb, iters, cpu, group_path):
     p = subprocess.Popen([probe_exe, str(size_kb), str(iters), str(cpu)],
                          stdout=subprocess.PIPE, text=True)
     if group_path:
-        _assign_pid(group_path, p.pid)
+        if not _assign_pid(group_path, p.pid):
+            p.terminate()
+            p.wait()
+            raise VCSUnavailable(f"no se pudo asignar el probe al grupo {group_path}")
     out, _ = p.communicate()
     for t in out.split():
         if t.startswith("avg="):
@@ -294,16 +362,22 @@ def _run_condition(probe_exe, hammer_exe, probe_group, hammer_group, reps, size_
     if hammer_exe:
         hammer = subprocess.Popen([hammer_exe, "32", "40", str(hammer_cpu)])
         if hammer_group:
-            _assign_pid(hammer_group, hammer.pid)
+            if not _assign_pid(hammer_group, hammer.pid):
+                hammer.terminate()
+                hammer.wait()
+                raise VCSUnavailable(f"no se pudo asignar el hammer al grupo {hammer_group}")
         time.sleep(0.6)
     vals = []
-    for _ in range(reps):
-        v = _probe_sample(probe_exe, size_kb, iters, probe_cpu, probe_group)
-        if v is not None:
-            vals.append(v)
-    if hammer:
-        hammer.terminate()
-        hammer.wait()
+    try:
+        for _ in range(reps):
+            v = _probe_sample(probe_exe, size_kb, iters, probe_cpu, probe_group)
+            if v is not None:
+                vals.append(v)
+    finally:
+        # nunca dejar un hammer huérfano quemando CPU (aun si una asignación falla a mitad).
+        if hammer:
+            hammer.terminate()
+            hammer.wait()
     return vals
 
 
@@ -337,13 +411,41 @@ def verify_isolation(space_a, space_b, *, garantia=CAPACITY_ISOLATION, reps=15, 
     absolutos de una CPU concreta). Devuelve evidencia auditable y, si pasa, marca `verified` en
     space_a. TIMING_ISOLATION queda sin verificar (CAT no la da).
 
-    Inconcluso (sin gcc / sin root / sin muestras) => verified=False, sin elevar el nivel.
+    Inconcluso (sin gcc / sin root / precondiciones CAT·grupos·máscaras no cumplidas / asignación de
+    grupo fallida / sin muestras) => verified=False, sin elevar el nivel. La evidencia que produjo
+    `verified=True` queda adjunta a `space_a` (ver `CacheSpace.mark_verified`).
     """
     gcc = shutil.which("gcc")
     if gcc is None:
         return {"verified": False, "detail": "inconcluso: gcc ausente", "garantia": garantia}
     if os.geteuid() != 0:
         return {"verified": False, "detail": "inconcluso: requiere root (escribir resctrl/tasks)",
+                "garantia": garantia}
+
+    # Precondiciones (validar ANTES de compilar/ejecutar, fail-closed): el protocolo solo tiene
+    # sentido sobre CAT, con espacios distintos y máscaras L3 disjuntas. Sin estas condiciones el
+    # "reduction" medido no demuestra aislamiento.
+    if space_a.backend != BACKEND_CAT or space_b.backend != BACKEND_CAT:
+        return {"verified": False, "detail": "inconcluso: ambos espacios deben ser CAT",
+                "garantia": garantia}
+    if os.path.realpath(space_a.group_path) == os.path.realpath(space_b.group_path):
+        return {"verified": False, "detail": "inconcluso: group_path idéntico (space_a == space_b)",
+                "garantia": garantia}
+    if (os.path.realpath(space_a.group_path) == os.path.realpath(RESCTRL)
+            or os.path.realpath(space_b.group_path) == os.path.realpath(RESCTRL)):
+        return {"verified": False, "detail": "inconcluso: un espacio es el grupo default (baseline)",
+                "garantia": garantia}
+    try:
+        masks_a = _parse_l3_masks(_read(f"{space_a.group_path}/schemata"))
+        masks_b = _parse_l3_masks(_read(f"{space_b.group_path}/schemata"))
+    except ValueError as e:
+        return {"verified": False, "detail": f"inconcluso: schemata inválido ({e})",
+                "garantia": garantia}
+    if len(masks_a) != len(masks_b):
+        return {"verified": False, "detail": "inconcluso: dominios L3 no coinciden entre espacios",
+                "garantia": garantia}
+    if any(ma & mb != 0 for ma, mb in zip(masks_a, masks_b)):
+        return {"verified": False, "detail": "inconcluso: máscaras L3 solapadas (no disjuntas)",
                 "garantia": garantia}
 
     tmp = tempfile.mkdtemp(prefix="vcs_verify_")
@@ -354,10 +456,14 @@ def verify_isolation(space_a, space_b, *, garantia=CAPACITY_ISOLATION, reps=15, 
         return {"verified": False, "detail": "inconcluso: compile fail", "garantia": garantia}
 
     default_group = RESCTRL  # /sys/fs/resctrl/tasks es el grupo default
-    idle = _run_condition(probe_exe, None, None, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
-    control = _run_condition(probe_exe, None, space_a.group_path, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
-    partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path, space_b.group_path, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
-    baseline = _run_condition(probe_exe, hammer_exe, default_group, default_group, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+    try:
+        idle = _run_condition(probe_exe, None, None, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+        control = _run_condition(probe_exe, None, space_a.group_path, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+        partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path, space_b.group_path, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+        baseline = _run_condition(probe_exe, hammer_exe, default_group, default_group, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+    except VCSUnavailable as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return {"verified": False, "detail": f"inconcluso: {e}", "garantia": garantia}
     shutil.rmtree(tmp, ignore_errors=True)
 
     def _med(xs):
@@ -370,20 +476,28 @@ def verify_isolation(space_a, space_b, *, garantia=CAPACITY_ISOLATION, reps=15, 
     residual_partitioned = m_part - m_control
     reduction = contention_unpartitioned / residual_partitioned if residual_partitioned > 0 else 0.0
     verified = residual_partitioned >= 0 and reduction >= threshold
+    conditions = _validity_conditions()
+    measurement = {
+        "idle": m_idle, "control": m_control, "partitioned": m_part, "baseline": m_base,
+        "contention_unpartitioned": contention_unpartitioned,
+        "residual_partitioned": residual_partitioned,
+        "reduction": round(reduction, 2), "threshold": threshold,
+    }
 
     if verified:
-        space_a.mark_verified(CAPACITY_ISOLATION)
+        space_a.mark_verified(CAPACITY_ISOLATION, evidence={
+            "measurement": measurement,
+            "conditions": conditions,
+            "masks": [format(m, "x") for m in masks_a],
+            "threshold": threshold,
+            "ts": time.time(),
+        })
 
     return {
         "garantia": garantia,
         "verified": verified,
-        "measurement": {
-            "idle": m_idle, "control": m_control, "partitioned": m_part, "baseline": m_base,
-            "contention_unpartitioned": contention_unpartitioned,
-            "residual_partitioned": residual_partitioned,
-            "reduction": round(reduction, 2), "threshold": threshold,
-        },
-        "conditions": _validity_conditions(),
+        "measurement": measurement,
+        "conditions": conditions,
         "guarantees": {
             CAPACITY_ISOLATION: {"verified": verified, "available": True},
             TIMING_ISOLATION: {"verified": False, "available": False},
@@ -417,13 +531,17 @@ def verify_bandwidth(space_a, space_b, *, mba_values=(2048, 1024, 512), reps=12,
 
     results = {}
     for mv in mba_values:
-        with open(f"{space_b.group_path}/schemata", "w", encoding="utf-8") as f:
-            f.write(f"MB:0={mv}\n")   # resctrl: escribir solo MB deja L3 intacto
-        control = _run_condition(probe_exe, None, space_a.group_path, None, reps,
-                                 probe_kb, probe_iters, probe_cpu, hammer_cpu)
-        partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path,
-                                     space_b.group_path, reps, probe_kb, probe_iters,
-                                     probe_cpu, hammer_cpu)
+        try:
+            with open(f"{space_b.group_path}/schemata", "w", encoding="utf-8") as f:
+                f.write(f"MB:0={mv}\n")   # resctrl: escribir solo MB deja L3 intacto
+            control = _run_condition(probe_exe, None, space_a.group_path, None, reps,
+                                     probe_kb, probe_iters, probe_cpu, hammer_cpu)
+            partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path,
+                                         space_b.group_path, reps, probe_kb, probe_iters,
+                                         probe_cpu, hammer_cpu)
+        except VCSUnavailable as e:
+            shutil.rmtree(tmp, ignore_errors=True)
+            return {"error": f"asignación de proceso al grupo falló: {e}"}
         mc = statistics.median(control) if control else None
         mp = statistics.median(partitioned) if partitioned else None
         results[str(mv)] = {

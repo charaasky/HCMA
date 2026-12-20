@@ -76,20 +76,56 @@ def main():
                 VCS.BACKEND_MBA: {"available": False, "detail": "MB no operativo"},
             },
         }
-        fake.mark_verified(VCS.CAPACITY_ISOLATION)
+        _synth_evidence = {"measurement": {"residual_partitioned": 100.0, "reduction": 2.0},
+                           "conditions": {}, "masks": ["00ff"], "threshold": 1.5, "ts": 0}
+        fake.mark_verified(VCS.CAPACITY_ISOLATION, evidence=_synth_evidence)
         rep2 = VCS.audit(fake, requested=(VCS.CAPACITY_ISOLATION,))
         check("CAPACITY verified -> overall PARTIAL (no ISOLATED)",
               rep2["overall_status"] == VCS.PARTIAL, rep2["overall_status"])
         check("CAPACITY verified -> verified=True",
               rep2["guarantees"][VCS.CAPACITY_ISOLATION]["verified"] is True,
               rep2["guarantees"][VCS.CAPACITY_ISOLATION])
+        check("evidencia expuesta en audit()",
+              "evidence" in rep2["guarantees"][VCS.CAPACITY_ISOLATION],
+              rep2["guarantees"][VCS.CAPACITY_ISOLATION])
     finally:
         VCS.capability_discovery = _saved_cd2
+
+    # (#264) mark_verified exige evidencia estructurada: booleano desnudo / evidencia inválida NO eleva.
+    fn = VCS.CacheSpace("fn", "fn", ["LLC"], "partitioned", VCS.BACKEND_CAT, "/nonexistent")
+    check("mark_verified sin evidencia => no eleva (False)",
+          fn.mark_verified(VCS.CAPACITY_ISOLATION) is False)
+    check("mark_verified evidencia no-dict => no eleva (False)",
+          fn.mark_verified(VCS.CAPACITY_ISOLATION, evidence="no") is False)
+    check("mark_verified reduction < threshold => no eleva (False)",
+          fn.mark_verified(VCS.CAPACITY_ISOLATION, evidence={
+              "measurement": {"residual_partitioned": 100.0, "reduction": 1.0},
+              "threshold": 1.5}) is False)
+    check("mark_verified residual_partitioned < 0 => no eleva (False)",
+          fn.mark_verified(VCS.CAPACITY_ISOLATION, evidence={
+              "measurement": {"residual_partitioned": -1.0, "reduction": 2.0},
+              "threshold": 1.5}) is False)
+
+    # (#264) _parse_l3_masks: parseo determinista de schemata (sin root/resctrl).
+    check("_parse_l3_masks dominio único", VCS._parse_l3_masks("L3:0=00ff\n") == [0x00ff])
+    check("_parse_l3_masks multi-dominio ;",
+          VCS._parse_l3_masks("L3:0=00ff;1=0f00\n") == [0x00ff, 0x0f00])
+    check("_parse_l3_masks disjuntas (00ff & 0f00 == 0)", 0x00ff & 0x0f00 == 0)
+    check("_parse_l3_masks solapadas detectables (00ff & 00f0 != 0)", 0x00ff & 0x00f0 != 0)
+    for bad, label in [("MB:0=2048\n", "sin L3"), ("L3:0=zz\n", "hex inválido"), ("L3:0=0000\n", "máscara 0")]:
+        raised = False
+        try:
+            VCS._parse_l3_masks(bad)
+        except ValueError:
+            raised = True
+        check(f"_parse_l3_masks {label} => ValueError", raised)
 
     # adversarial (objetivo #1): marcar una garantía NO disponible (TIMING) como verificada NO debe
     # reportarse verified=True ni ISOLATED — `verified` implica `available` (fail-closed del reporte).
     fake2 = VCS.CacheSpace("fake2", "fake2", ["LLC"], "partitioned", VCS.BACKEND_CAT, "/nonexistent")
-    fake2.mark_verified(VCS.TIMING_ISOLATION)
+    fake2.mark_verified(VCS.TIMING_ISOLATION, evidence={
+        "measurement": {"residual_partitioned": 100.0, "reduction": 2.0},
+        "conditions": {}, "masks": ["00ff"], "threshold": 1.5, "ts": 0})
     rep3 = VCS.audit(fake2, requested=(VCS.TIMING_ISOLATION,))
     check("adversarial: TIMING marcada pero available=False -> verified=False",
           rep3["guarantees"][VCS.TIMING_ISOLATION]["verified"] is False,
