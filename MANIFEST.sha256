@@ -1,5 +1,5 @@
 {
- "commit": "c53257959288a1e12a868d943547633e524df94a",
+ "commit": "42a14e91800b11503ea165f9d6803ae3fc959aa7",
  "files": {
   ".github/workflows/ci.yml": "c6aec48e66c2de0d05640395fa9d6c70681fa7b033a45d6cfa21f14e13d090f1",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -208,7 +208,7 @@
   "architecture/scripts/demo_persistent_memory.py": "74b38c6ccaf2b0c3da2cce732c4aba745f421434464a2fb41b6a611f036b02db",
   "architecture/scripts/demo_search.py": "bc464368004e3726e8ae90ed56137082999ca37b0606bb47aebbdd83a292ebff",
   "architecture/scripts/dense_model_verify.py": "88828902f2d47cdfd9092ebe1d3cf6936cd77b2781c4d7bd923fb4033f2cce81",
-  "architecture/scripts/dense_retrieval_service.py": "3120ec340e5a97e179a3ee07f2723b7379b81797fbb9de375b6b96e7008a953d",
+  "architecture/scripts/dense_retrieval_service.py": "f6555698721fef0eb414aa4b2811eac6071ef654c94dbefdd769525039bde413",
   "architecture/scripts/deontics.py": "d4b936277e7ebb45144c75a49b84390e183eb1db81d51cb7f204984668d26426",
   "architecture/scripts/deploy_monitor_lib.sh": "75f8fef332b65d5f46a5a48aacecdedb8a4bfb06ee9d0dc1a5aacba6acd74488",
   "architecture/scripts/deploy_proxy_lib.sh": "6be91ef9c27fe9071b1a2889a93cd4cad8babba2c5c94f2cfaac71d56fe8a6ff",
@@ -421,7 +421,7 @@
   "architecture/scripts/test_d3.py": "0eb5607c05ae786cfa659f4096ffdf9f69ce37657f6b34b823e6dae090eeb1df",
   "architecture/scripts/test_deletion_route.py": "135611638f87e784189132f9f352bb76426c30a25757fdf5b0110e3a5322de1e",
   "architecture/scripts/test_dense_service.py": "12b313d02aa8dd437e8fb330f259dc567c404ba0bd2e08f535b14957ea7af8cf",
-  "architecture/scripts/test_dense_service_socket.py": "d95e0efca8debae15a7b6d7835c7d00d7b61a6fca8b7b36c300744bb0ab29262",
+  "architecture/scripts/test_dense_service_socket.py": "fe1eae074881315d4aaa04ea696c2eeae90c664f626e6bb9fb34d39bd6a4ff47",
   "architecture/scripts/test_deontic_falsification.py": "efa5b71fdc636e1b14c224c80f39d0e7a11016c84225e0d125d4555545d42bdc",
   "architecture/scripts/test_deontics.py": "769bc7a3a9a22e97a7849a5eed18b578467b683fbac6c2a54af308f81d2cdacf",
   "architecture/scripts/test_detector_evasion.py": "bff2307fb125a2cab0315bd1990911a25bee7f18a0da6cbd601a018d1deb8ff6",
