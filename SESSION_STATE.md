@@ -11,10 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `96d75f0`
-- **en-vuelo:** **CORTE post-merge #264** — `#264` MERGEADO (PR #266, merge commit `96d75f0`, sin squash): `vcs.py` fail-closed — `_assign_pid()` retorno verificado (abortar inconcluso + `terminate`/`wait`), `verify_isolation()` precondiciones (CAT + `group_path` distintos/≠ default + máscaras L3 disjuntas por dominio vía `_parse_l3_masks` {dominio: máscara}, rechaza dominio repetido/CDP), `mark_verified(garantia, evidence)` con evidencia estructurada (rechaza bool/no-finitos, `reduction` en precisión completa) y `audit()` expone evidencia solo si `verified=True`; `finally` limpia `tmp`/restaura `MB:0=2048`. Carrera `Popen`↔`_assign_pid` documentada como residual. Manifest `f8577224…` (653 archivos), CI 8/8 verde.
-  **Cierre de issues de código sin KVM/`resctrl`:** agotado. Quedan abiertos: **#179**/**#231 Parte 2** (hardware/KVM, travesía UID real, segunda máquina VCS per `docs/vcs_spec.md` §11.2), **#205** (signing oracle), **#117** (benchmark externo) y **2B** (loop humano: 66 declaraciones obligatorias de Lean sin firmar).
+- **branch:** `feature/followups-restore-session-elan`
+- **HEAD:** `f226dbe`
+- **en-vuelo:** **follow-ups (pre-merge)** — en `feature/followups-restore-session-elan` (PR, `Refs #179`/`#262`/`#205`): mini-PR de los ítems 1–3. (1) `test_restore_rollback_redteam.py` + 3 asserts (`ancla_truncada` al restaurar .db anterior al ancla, autorización expirada rechazada a igual época, `nonces.log` bloqueando replay a igual época); (2) `current_authorization()` re-verifica `_session_de_need(m, necesidad) == session_id` (cierra mutación in-place de `session_id` en `autorizacion:*`); (3) `ci.yml` pin SHA-256 de `elan-init.sh`. Ítem 4 (carrera `Popen`↔`_assign_pid`) queda residual. Manifest re-firmado (`f226dbe`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -275,6 +274,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **follow-ups (pre-merge)** — en `feature/followups-restore-session-elan` (PR): 3 asserts de `test_restore_rollback_redteam.py` (ancla_truncada/expiración/replay a igual época) + `session_id` re-check en `current_authorization()` + pin SHA-256 de `elan-init.sh` en `ci.yml`. Manifest re-firmado (`f226dbe`, `f8577224…`). **Freno: CI 8/8 verde + revisión del diff.**
 
 que mas 
 
