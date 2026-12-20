@@ -67,6 +67,16 @@ _caches_order = []
 _MAX_CACHES = 8
 _lock = threading.Lock()
 
+# (head-of-line #254): el accept() despacha cada conexión a un hilo acotado. Sin esto, una conexión
+# lenta (peer que no drena) bloquea a todas las demás en el bucle inline. BoundedSemaphore =>
+# saturación fail-closed (se responde "saturado" y se cierra), sin cola ilimitada de hilos.
+_MAX_WORKERS = int(os.environ.get("HCMA_DENSE_MAX_WORKERS", "8") or "8")
+_sem = threading.BoundedSemaphore(max(1, _MAX_WORKERS))
+
+# Reintentos máximos del build del índice dense si el store cambia durante el encode (revocación):
+# acota el bucle de `_get_index` para no dejar un worker girando ante escrituras continuas.
+_MAX_BUILD_RETRIES = 3
+
 
 def _resolve_peer_uid():
     """UID del proceso que puede consultar (el gateway/dashboard). Fail-closed: sin UID resuelto,
@@ -98,9 +108,31 @@ def _peer_uid(conn):
         return None
 
 
+def _clamp_top_k(top_k):
+    """Acota top_k a [1, 100] (#254). Entradas no numéricas/None caen al default 5. Un bool se
+    rechaza explícitamente: en Python `int(True) == 1`, y un booleano no es un top_k válido."""
+    if isinstance(top_k, bool):
+        return 5
+    try:
+        top_k = int(top_k)
+    except (TypeError, ValueError):
+        return 5
+    return max(1, min(100, top_k))
+
+
+def _log_error(e):
+    """Log de error interno SIN fugas (#254): solo tipo + motivo resumido, nunca el query ni
+    valores de hechos. El motivo se trunca para no volcar payloads largos al journal."""
+    reason = str(e)
+    if len(reason) > 200:
+        reason = reason[:200] + "…"
+    print("[dense_retrieval] ERROR interno (%s): %s" % (type(e).__name__, reason),
+          file=sys.stderr)
+
+
 def _get_model():
-    """(A) devuelve el modelo compartido; se carga perezosamente si `main()` no lo precargó. El
-    servidor es de un hilo (accept→handle inline), así que no hay carrera real."""
+    """(A) devuelve el modelo compartido; `main()` lo precarga al arrancar (fail-closed), así que
+    en el bucle de atención multi-hilo ya está listo. La carga perezosa es solo fallback (tests)."""
     global _model
     if _model is None:
         from sentence_transformers import SentenceTransformer
@@ -243,29 +275,56 @@ def _touch(user):
 
 def _get_index(user):
     """(docs, embs) vigentes para `usuario`, o (None, None) si no hay hechos visibles. Orden:
-    memoria (mismo seq) → disco (B) → encode (build). Se llama bajo `_lock`."""
-    seq = _store_version()
-    c = _caches.get(user)
-    if c is not None and c.get("store_version") == seq:
-        return c["docs"], c["embs"]
-    loaded = _load_index(user, seq)
-    if loaded is not None:
-        docs, embs = loaded
-        _caches[user] = {"docs": docs, "embs": embs, "usuario": user, "store_version": seq}
-        _touch(user)
-        return docs, embs
-    built = _build(user)
-    if built is None:
-        # Store sin hechos vigentes para este usuario: cachear vacío para no servir contenido
-        # retirado (p.ej. todo revocado desde la última build).
-        _caches[user] = {"docs": None, "embs": None, "usuario": user, "store_version": seq}
-        _touch(user)
-        return None, None
-    _caches[user] = {"docs": built["docs"], "embs": built["embs"],
-                        "usuario": user, "store_version": seq}
-    _touch(user)
-    _save_index(user, seq, built["embs"], built["docs"])
-    return built["docs"], built["embs"]
+    memoria (mismo seq) → disco (B) → encode (build). El build (`model.encode`, costoso) corre
+    FUERA de `_lock` para no bloquear consultas de otros usuarios (#254); solo el dict de caches
+    y el LRU se tocan bajo `_lock`.
+
+    Carrera de revocación: si el store cambia (delete/restore) mientras encodeamos, el índice
+    quedaría desfasado. Se re-lee MAX(seq) al terminar el build (`seq_after`); si difiere, NO se
+    guarda (ni caché ni disco) y se reintenta con el seq vigente, ACOTADO a `_MAX_BUILD_RETRIES`
+    (si el store sigue cambiando, se degrada a (None, None) antes que girar). El doble chequeo usa
+    `>= seq` para que un build viejo nunca pise una versión ya cacheada más nueva. El chequeo de
+    `seq_after != seq` corre ANTES de la rama `built is None`, así tampoco se cachea un índice vacío
+    bajo un seq desfasado."""
+    for _ in range(1 + _MAX_BUILD_RETRIES):
+        seq = _store_version()
+        with _lock:
+            c = _caches.get(user)
+            if c is not None and c.get("store_version", -1) >= seq:
+                return c["docs"], c["embs"]
+            loaded = _load_index(user, seq)
+            if loaded is not None:
+                docs, embs = loaded
+                _caches[user] = {"docs": docs, "embs": embs, "usuario": user, "store_version": seq}
+                _touch(user)
+                return docs, embs
+        # build (encode) FUERA del lock: otra request de otro usuario no se bloquea acá.
+        built = _build(user)
+        seq_after = _store_version()
+        with _lock:
+            # doble chequeo: si otra request cacheó una versión >= seq (p.ej. hubo un delete() y ya
+            # se reconstruyó el seq nuevo), usamos esa y NO pisamos con un build más viejo.
+            c = _caches.get(user)
+            if c is not None and c.get("store_version", -1) >= seq:
+                return c["docs"], c["embs"]
+            if seq_after != seq:
+                # El store cambió durante el build: no guardar un índice desfasado; reintentar
+                # (acotado por el for).
+                continue
+            if built is None:
+                # Store sin hechos vigentes para este usuario: cachear vacío para no servir
+                # contenido retirado (p.ej. todo revocado desde la última build).
+                _caches[user] = {"docs": None, "embs": None, "usuario": user, "store_version": seq}
+                _touch(user)
+                return None, None
+            _caches[user] = {"docs": built["docs"], "embs": built["embs"],
+                             "usuario": user, "store_version": seq}
+            _touch(user)
+        _save_index(user, seq, built["embs"], built["docs"])
+        return built["docs"], built["embs"]
+    # Agotados los reintentos: el store siguió cambiando durante cada build; degradar a vacío
+    # (el gateway cae a sparse) antes que dejar un worker girando.
+    return None, None
 
 
 import functools as _user_compat_functools
@@ -285,10 +344,12 @@ def _accept_legacy_user_keyword(function):
 
 @_accept_legacy_user_keyword
 def retrieve(query, top_k, user):
-    """Devuelve top-k hechos por similitud. El índice se captura DENTRO del lock para que una
-    request no lea el índice de OTRO usuario que otro hilo acaba de construir (carrera alice/bob)."""
-    with _lock:
-        docs, embs = _get_index(user)
+    """Devuelve top-k hechos por similitud. `_get_index` gestiona su propio locking (un request no
+    lee el índice de OTRO usuario: cada usuario tiene su propia entrada de cache, capturada bajo
+    `_lock` dentro de `_get_index`). `top_k` se acota a [1,100] (#254); el encode del query corre
+    FUERA del lock."""
+    top_k = _clamp_top_k(top_k)
+    docs, embs = _get_index(user)
     if docs is None:
         return []
     import numpy as np
@@ -329,6 +390,57 @@ def _create_socket_own():
     return s
 
 
+def _reject_saturated(conn):
+    """Responde 'saturado' y cierra (head-of-line #254). Un peer lento no debe bloquear el
+    accept: settimeout(2.0) acota el send_frame; conn.close() en finally. NO toca `_sem` (el
+    acquire(blocking=False) ya devolvió False)."""
+    try:
+        conn.settimeout(2.0)
+        IPC.send_frame(conn, {"ok": False, "saturado": True,
+                              "detalle": "dense service saturado, reintentá"})
+    except (OSError, IPC.FrameError):
+        pass
+    finally:
+        try:
+            conn.close()
+        except OSError:
+            pass
+
+
+def _handle_conn(conn):
+    """Atiende UNA conexión en un hilo acotado. Corre tras `_sem.acquire(blocking=False)` exitoso y
+    libera el slot en `finally` SIEMPRE. Cierra `conn` siempre (sin filtrar FDs)."""
+    try:
+        conn.settimeout(30.0)
+        uid = _peer_uid(conn)
+        if uid != PEER_UID:
+            # Solo el gateway (dashboard) puede consultar; cualquier otro UID es rechazado.
+            try:
+                IPC.send_frame(conn, {"ok": False, "bloqueado": True,
+                                      "detalle": "par no autorizado (uid=%s)" % uid})
+            except (OSError, IPC.FrameError):
+                pass
+            return
+        frame = IPC.receive_frame(conn)
+        if not isinstance(frame, dict):
+            raise IPC.FrameError("frame no es dict")
+        facts = retrieve(frame.get("query", ""), frame.get("top_k", 5), frame.get("usuario"))
+        IPC.send_frame(conn, {"ok": True, "facts": facts})
+    except Exception as e:
+        # Error interno (store caído, etc.) => facts vacíos; el gateway degrada a sparse.
+        _log_error(e)
+        try:
+            IPC.send_frame(conn, {"ok": True, "facts": []})
+        except (OSError, IPC.FrameError):
+            pass
+    finally:
+        try:
+            conn.close()
+        except OSError:
+            pass
+        _sem.release()
+
+
 def main():
     if PEER_UID is None:
         print("DENSE-SERVICE MUERE: HCMA_DENSE_PEER_USER/UID no resuelto (fail-closed, nadie consulta)",
@@ -363,36 +475,21 @@ def main():
         while True:
             try:
                 conn, _ = s.accept()
-                conn.settimeout(30.0)
-                uid = _peer_uid(conn)
-                if uid != PEER_UID:
-                    # Solo el gateway (dashboard) puede consultar; cualquier otro UID es rechazado.
-                    try:
-                        IPC.send_frame(conn, {"ok": False, "bloqueado": True,
-                                              "detalle": f"par no autorizado (uid={uid})"})
-                    except (OSError, IPC.FrameError):
-                        pass
-                    conn.close()
-                    continue
-                try:
-                    frame = IPC.receive_frame(conn)
-                    if not isinstance(frame, dict):
-                        raise IPC.FrameError("frame no es dict")
-                    facts = retrieve(frame.get("query", ""), int(frame.get("top_k", 5)),
-                                     frame.get("usuario"))
-                    IPC.send_frame(conn, {"ok": True, "facts": facts})
-                except Exception:
-                    # Error interno (store caído, etc.) => facts vacíos; el gateway degrada a sparse.
-                    try:
-                        IPC.send_frame(conn, {"ok": True, "facts": []})
-                    except (OSError, IPC.FrameError):
-                        pass
-                finally:
-                    conn.close()
-            except socket.timeout:
-                continue
             except OSError:
                 continue
+            if not _sem.acquire(blocking=False):
+                # Saturado (head-of-line #254): responder error y cerrar, sin encolar hilos.
+                _reject_saturated(conn)
+                continue
+            try:
+                threading.Thread(target=_handle_conn, args=(conn,), daemon=True).start()
+            except Exception:
+                # Si no se pudo arrancar el hilo, liberar el slot y cerrar (no filtrar FDs).
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                _sem.release()
     finally:
         try:
             s.close()
