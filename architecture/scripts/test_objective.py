@@ -107,5 +107,14 @@ print("\n[5-d] register_evidence con firma INVÁLIDA => None (no registra)")
 r = OBJ.register_evidence(m4, obj, "firma_mala", "modelo", "abc")
 check("5d. firma inválida => register_evidence devuelve None", r is None, r)
 
+print("\n[6] separación de dominios: firma de un dominio NO verifica bajo otro")
+sig_objetivo = OBJ.sign_objective(obj, private_key_bytes=_PRIV)
+check("6a. firma 'objetivo' NO verifica como 'manifiesto'",
+      not FA.verify("manifiesto", obj, sig_objetivo))
+check("6b. firma 'objetivo' NO verifica como 'procedencia'",
+      not FA.verify("procedencia", {"did": "x", "pedido": "p", "spec": {}}, sig_objetivo))
+check("6c. firma 'objetivo' NO verifica como 'topologia'",
+      not FA.verify("topologia", {"grafo": {}, "supuestos": []}, sig_objetivo))
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

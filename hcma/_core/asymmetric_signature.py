@@ -261,6 +261,9 @@ def install_test_key():
     (`HCMA_HUMANO_ED25519_PUB`) and the matching trust PIN (`HCMA_PUBLICA_PIN`, test mode only) so
     the runtime can VERIFY. Returns the PRIVATE key PEM bytes for the human-side sign functions
     (tests/demos ONLY — the runtime never calls this)."""
+    from . import ablation as AB
+    if not AB.test_mode():
+        raise RuntimeError("install_test_key: solo disponible en modo test (UID runner)")
     priv_pem, pub_hex = generate_key_pair()
     os.environ["HCMA_HUMANO_ED25519_PUB"] = pub_hex
     # test mode only: alinea el pin con la pública efímera (en producción _current_pin() ignora
@@ -318,7 +321,7 @@ def verify(domain, payload, signature_hex):
         pub = load_public_key()
         pub.verify(bytes.fromhex(signature_hex), action_message(domain, payload))
         return True
-    except (ValueError, InvalidSignature, InvalidSignatureError):
+    except (ValueError, TypeError, InvalidSignature):
         return False
 
 
