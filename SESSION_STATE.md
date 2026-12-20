@@ -11,9 +11,10 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/264-vcs-verify-isolation-evidence`
-- **HEAD:** `4570425`
-- **en-vuelo:** **#264 (pre-merge)** — en `feature/264-vcs-verify-isolation-evidence` (PR, `Closes #264`): `vcs.py` fail-closed. (1) `_assign_pid()` retorna verificado en `_probe_sample`/`_run_condition` (abortar inconcluso + `terminate`/`wait` si falla mover el proceso; loop con `try/finally` para no dejar hammer huérfano); (2) `verify_isolation()` valida precondiciones ANTES de compilar/ejecutar (ambos CAT, `group_path` distintos y ≠ default, máscaras L3 disjuntas vía helper puro `_parse_l3_masks` multi-dominio `;`); (3) `mark_verified(garantia, evidence)` exige evidencia estructurada (`residual_partitioned >= 0`, `reduction >= threshold`) y `audit()` la expone. Carrera `Popen`↔`_assign_pid` documentada como residual. Manifest re-firmado (`4570425`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
+- **branch:** `main`
+- **HEAD:** `96d75f0`
+- **en-vuelo:** **CORTE post-merge #264** — `#264` MERGEADO (PR #266, merge commit `96d75f0`, sin squash): `vcs.py` fail-closed — `_assign_pid()` retorno verificado (abortar inconcluso + `terminate`/`wait`), `verify_isolation()` precondiciones (CAT + `group_path` distintos/≠ default + máscaras L3 disjuntas por dominio vía `_parse_l3_masks` {dominio: máscara}, rechaza dominio repetido/CDP), `mark_verified(garantia, evidence)` con evidencia estructurada (rechaza bool/no-finitos, `reduction` en precisión completa) y `audit()` expone evidencia solo si `verified=True`; `finally` limpia `tmp`/restaura `MB:0=2048`. Carrera `Popen`↔`_assign_pid` documentada como residual. Manifest `f8577224…` (653 archivos), CI 8/8 verde.
+  **Cierre de issues de código sin KVM/`resctrl`:** agotado. Quedan abiertos: **#179**/**#231 Parte 2** (hardware/KVM, travesía UID real, segunda máquina VCS per `docs/vcs_spec.md` §11.2), **#205** (signing oracle), **#117** (benchmark externo) y **2B** (loop humano: 66 declaraciones obligatorias de Lean sin firmar).
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -23,6 +24,12 @@ _(vacío)_
   · _(follow-up #262, supply-chain)_ pinear por SHA-256 el instalador de `elan` en `ci.yml`
   (`curl ... | sh` hoy sin pin: la cache de ~796 MB protege velocidad, no integridad del script de
   bootstrap). A futuro: descargar `elan-init.sh` a un archivo y verificar hash antes de ejecutarlo.
+  · _(follow-up #179/#264, sin issue propio — asserts chicos)_ (1) `test_restore_rollback_redteam.py`:
+  faltan 3 sub-casos (divergencia/truncamiento contra `ancla.log` → `ancla_truncada`, autorización
+  expirada dentro del snapshot restaurado, y `nonces.log` bloqueando replay a IGUAL época);
+  (2) decidir sobre `session_id` NO firmado en `_action_payload()` (el binding de sesión descansa en
+  integridad del store, no en la firma); (3) la carrera `Popen`↔`_assign_pid` de `vcs.py` quedó
+  documentada como residual (no sincronizada; no testeable en CI).
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
   `tools`; `servers` (host/port/auth/key_file, root-owned) queda inmutable para el plano web (si no, un
@@ -31,8 +38,9 @@ _(vacío)_
   UID/sesión separado, como `sign_checkpoint.py`, o token hardware/WebAuthn). Si el quórum del dashboard
   opera sin interacción TTY, asumirlo explícitamente como límite del modelo de amenazas.
   · _(2B ratificación Lean, **loop humano**)_ snapshot `--export`/`--check-snapshot` **MERGEADO** (#206).
-  Falta: generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en
-  Secrets para pasar el paso CI de *informativo* a *gating* (ver sección «2B — política de CI»).
+  Falta: generar/firmar el snapshot base de Fase 1 (**66** ratificaciones obligatorias, antes 64 por
+  `asciiLower`/`asciiPrefix`) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de
+  *informativo* a *gating* (ver sección «2B — política de CI»).
   · `ingest_mcp` fuera del panel (frontera UID). `schematic_svg.svg_to_pdf` in-process (SVG mínimo).
   · _(residual #178, sin issue propio)_ `style-src 'unsafe-inline'` (CSS injection, riesgo menor) pendiente de refactor de hojas de estilo.
   · _(residual `mcp_ingestor`, sin issue propio)_ fase 2 no transaccional: si `sqlite_memory.write()`
@@ -260,6 +268,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#264 MERGEADO** (PR #266, merge commit `96d75f0`, sin squash): `vcs.py` fail-closed — `_assign_pid()` retorno verificado, `verify_isolation()` precondiciones (CAT + grupos + máscaras L3 disjuntas por dominio, `_parse_l3_masks` {dominio:máscara} rechaza repetidos/CDP), `mark_verified` con evidencia estructurada (rechaza bool/no-finitos, `reduction` full-precision) + `audit()` expone evidencia solo si `verified=True`; `finally` limpia tmp/restaura MB. CI 8/8 verde (357 passed). Manifest `f8577224…` (653 archivos). **Agotados los issues de código sin KVM/`resctrl`.**
 
 - `2026-12-20` · agente · **#264 (pre-merge)** — en `feature/264-vcs-verify-isolation-evidence` (PR, `Closes #264`): `vcs.py` fail-closed — `_assign_pid()` retorno verificado (abortar inconcluso + `terminate`/`wait`, `try/finally` en el loop), `verify_isolation()` precondiciones (CAT + `group_path` distintos/≠ default + máscaras L3 disjuntas vía `_parse_l3_masks` multi-dominio), `mark_verified` con evidencia estructurada + `audit()` la expone. Carrera `Popen`↔`_assign_pid` documentada como residual. Manifest re-firmado (`4570425`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
