@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `b2e9a32`
-- **en-vuelo:** **CORTE post-merge #262** — `#262` MERGEADO (PR #263, merge commit `b2e9a32`, sin squash): `T6_*` `native_decide`→`decide`, **disjunción general** `policy_agent_gov_disjoint`, `ci.yml` con `elan`/`lean` 4.36.0 cacheado, `sys.exit(main())` + `SKIP:` explícito. Manifest `f8577224…` (650 archivos) en sync, CI 8/8 verde. Próximo frente ejecutable sin KVM: **#179** (auditoría red-team MCP E2E). Nota: bootstrap de `elan` en `ci.yml` (`curl ... | sh`) NO pineado por SHA-256 (cache protege velocidad, no integridad del instalador) — follow-up.
+- **branch:** `feature/179-redteam-restore-mcp-e2e`
+- **HEAD:** `9c1a7ba`
+- **en-vuelo:** **#179 (pre-merge)** — en `feature/179-redteam-restore-mcp-e2e` (PR, `Refs #179`): recorte ejecutable sin KVM de los 5 frentes red-team. Nuevos tests: `test_restore_rollback_redteam.py` (frente 2: snapshot SQLite real + época/nonces/ancla — rechazo por época estricta, violación `reconcile()` con época vieja, truncado de `nonces.log` fail-closed, época ausente fail-closed); `test_auth_context_tamper.py` (frente 5: mutar tool_id/necesidad/exp/nonce/epoch/artifacto/session_id post-firma); `test_contamination_chain.py` (frente 1: propuesta_write `mcp:*` rechazado + auto-promoción agente denegado). `test_mcp_adversarial_e2e.py`: 2 follow-ups de #204 (DNS rebinding secuencial TOCTOU + cleanup `finally`/docstring `tools/call`). Manifest re-firmado (`9c1a7ba`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.** Nota: `#264` (vcs.py) abierto aparte; travesía UID de host → `#231` Parte 2.
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -260,6 +260,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#179 (pre-merge)** — en `feature/179-redteam-restore-mcp-e2e` (PR, `Refs #179`): recorte ejecutable sin KVM. Nuevos tests `test_restore_rollback_redteam.py` (snapshot SQLite real + época estricta/nonces/ancla + reconcile + fail-closed), `test_auth_context_tamper.py` (mutación de contexto post-firma) y `test_contamination_chain.py` (cadena de contaminación vía `MonitorFacade`); `test_mcp_adversarial_e2e.py` con los 2 follow-ups de #204 (DNS rebinding secuencial TOCTOU + cleanup `finally`/docstring). Manifest re-firmado (`9c1a7ba`, `f8577224…`, 653 archivos). Side-channels de egreso/aislamiento y travesía UID de host → `#231` Parte 2. `#264` (vcs.py) abierto aparte. **Freno: CI 8/8 verde + revisión del diff.**
 
 - `2026-12-20` · agente · **#262 MERGEADO** (PR #263, merge commit `b2e9a32`, sin squash): `T6_*` → `decide` + disjunción general `policy_agent_gov_disjoint` + `elan`/`lean` 4.36.0 cacheado en CI + `sys.exit(main())`/`SKIP:` explícito. CI 8/8 verde (`3m4s`, cache tibia). Post-merge (docs-only, directo en `main`, sin re-firmar): `README.md` §"Lean proofs (R2)" ya no afirma disjunción sin prueba general ni mirror a mano; `SESSION_STATE.md` suma la nota del bootstrap `elan` sin SHA-256 pineado. Próximo: **#179** (auditoría red-team MCP E2E).
 
