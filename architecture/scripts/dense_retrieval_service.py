@@ -73,6 +73,10 @@ _lock = threading.Lock()
 _MAX_WORKERS = int(os.environ.get("HCMA_DENSE_MAX_WORKERS", "8") or "8")
 _sem = threading.BoundedSemaphore(max(1, _MAX_WORKERS))
 
+# Reintentos máximos del build del índice dense si el store cambia durante el encode (revocación):
+# acota el bucle de `_get_index` para no dejar un worker girando ante escrituras continuas.
+_MAX_BUILD_RETRIES = 3
+
 
 def _resolve_peer_uid():
     """UID del proceso que puede consultar (el gateway/dashboard). Fail-closed: sin UID resuelto,
@@ -277,9 +281,12 @@ def _get_index(user):
 
     Carrera de revocación: si el store cambia (delete/restore) mientras encodeamos, el índice
     quedaría desfasado. Se re-lee MAX(seq) al terminar el build (`seq_after`); si difiere, NO se
-    guarda (ni caché ni disco) y se reintenta con el seq vigente. El doble chequeo usa `>= seq`
-    para que un build viejo nunca pise una versión ya cacheada más nueva."""
-    while True:
+    guarda (ni caché ni disco) y se reintenta con el seq vigente, ACOTADO a `_MAX_BUILD_RETRIES`
+    (si el store sigue cambiando, se degrada a (None, None) antes que girar). El doble chequeo usa
+    `>= seq` para que un build viejo nunca pise una versión ya cacheada más nueva. El chequeo de
+    `seq_after != seq` corre ANTES de la rama `built is None`, así tampoco se cachea un índice vacío
+    bajo un seq desfasado."""
+    for _ in range(1 + _MAX_BUILD_RETRIES):
         seq = _store_version()
         with _lock:
             c = _caches.get(user)
@@ -301,7 +308,8 @@ def _get_index(user):
             if c is not None and c.get("store_version", -1) >= seq:
                 return c["docs"], c["embs"]
             if seq_after != seq:
-                # El store cambió durante el build: no guardar un índice desfasado; reintentar.
+                # El store cambió durante el build: no guardar un índice desfasado; reintentar
+                # (acotado por el for).
                 continue
             if built is None:
                 # Store sin hechos vigentes para este usuario: cachear vacío para no servir
@@ -314,6 +322,9 @@ def _get_index(user):
             _touch(user)
         _save_index(user, seq, built["embs"], built["docs"])
         return built["docs"], built["embs"]
+    # Agotados los reintentos: el store siguió cambiando durante cada build; degradar a vacío
+    # (el gateway cae a sparse) antes que dejar un worker girando.
+    return None, None
 
 
 import functools as _user_compat_functools

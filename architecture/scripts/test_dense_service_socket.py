@@ -100,11 +100,43 @@ def test_handle_conn_logging_and_fallback():
     check("hola" not in err_text, "log: NO filtra el texto del query")
 
 
+def test_get_index_retry_bounded():
+    # Si el store cambia durante CADA build (seq_after != seq), _get_index reintenta ACOTADO y
+    # degrada a (None, None) sin girar (el gateway cae a sparse). No toca numpy (_build fakeado).
+    orig_sv = D._store_version
+    orig_build = D._build
+    orig_load = D._load_index
+    state = {"v": 1}
+    calls = {"n": 0}
+    D._caches.clear()
+    D._caches_order.clear()
+    try:
+        D._load_index = lambda user, seq: None
+        D._store_version = lambda: state["v"]
+
+        def fake_build(user):
+            calls["n"] += 1
+            state["v"] += 1  # escritura concurrente durante el build => seq_after != seq
+            return {"docs": [], "embs": []}
+        D._build = fake_build
+        res = D._get_index(None)
+        check(res == (None, None), f"_get_index agota reintentos y degrada a (None, None): {res}")
+        check(calls["n"] <= 1 + D._MAX_BUILD_RETRIES,
+              f"build acotado: calls={calls['n']} <= {1 + D._MAX_BUILD_RETRIES}")
+    finally:
+        D._store_version = orig_sv
+        D._build = orig_build
+        D._load_index = orig_load
+        D._caches.clear()
+        D._caches_order.clear()
+
+
 def main():
     print("== test_dense_service_socket (top_k + saturación + logging, sin numpy) ==")
     test_clamp_top_k()
     test_reject_saturated()
     test_handle_conn_logging_and_fallback()
+    test_get_index_retry_bounded()
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
 
