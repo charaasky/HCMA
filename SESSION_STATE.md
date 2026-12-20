@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/229-recall-parsers-egress-framing`
-- **HEAD:** `0838e8f`
-- **en-vuelo:** **#229** implementado + revisión pre-merge (round 2): ledger B2 `elif _sent['enviado']` (+ test truncado), aliases privados vía `_strip_private_prefix`, bucle 1xx acotado, `_dechunk` sin signo, test JSON anidado → `BlockedRequest`. Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR #245 abierto, esperando CI 8/8 verde + revisión humana del diff.**
+- **branch:** `main`
+- **HEAD:** `a3135c6`
+- **en-vuelo:** _(nada)_ — #229 **mergeado** (#245, merge commit `a3135c6`, no squash). **Próximo: #230** (Daemons/tests: `accept()` bloqueante bajo saturación, `_show_cached` stampede/single-flight, `test_agent_key_guard` cobertura).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
