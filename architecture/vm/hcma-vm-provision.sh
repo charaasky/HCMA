@@ -42,7 +42,7 @@ echo "==> cloning HCMA into /opt/hcma"
 # (revisión #187) clonar la rama por variable para validar el E2E verde ANTES del merge a main.
 HCMA_BRANCH="${HCMA_BRANCH:-main}"
 rm -rf /opt/hcma
-git clone --depth 1 -b "$HCMA_BRANCH" https://github.com/charaasky/HMCA.git /opt/hcma
+git clone --depth 1 -b "$HCMA_BRANCH" https://github.com/charaasky/HCMA.git /opt/hcma
 
 echo "==> running installer (preflight + steps 1..6)"
 cd /opt/hcma

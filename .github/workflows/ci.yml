@@ -36,7 +36,7 @@ jobs:
           # best-effort para no depender de la config del runner (si falla, lo revela el pytest).
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
+          python3 -m pip install --require-hashes -r requirements.lock
           python3 -m pip install pytest coverage
       - name: Run test suite with coverage
         run: |
@@ -95,7 +95,7 @@ jobs:
       - name: Install bandit
         run: python3 -m pip install --upgrade bandit
       - name: Run bandit (HIGH severity gates)
-        run: bandit -r architecture/scripts architecture/dashboard hcma/ -lll
+        run: bandit -r architecture/scripts architecture/dashboard architecture/firecracker architecture/px-motor architecture/deploy hcma/ hcma_attest.py upgrade_architecture.py -lll
 
   semgrep:
     name: Semgrep SAST
