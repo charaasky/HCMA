@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/242-provenance-asymmetric`
-- **HEAD:** `02346f5`
-- **en-vuelo:** **#242** implementado (**PR #251** abierto): migración de `provenance`/`objective`/`signed_manifest`/`topology_ratification` de HMAC simétrico a firma asimétrica (dominios `procedencia`/`objetivo`/`manifiesto`/`topologia`; verificación solo con pública; firma con `private_key_bytes` del lado humano/CLI). Eliminado `_human_key`/`_message_human`/`HCMA_HUMANO_HMAC_KEY`; tests migrados con `install_test_key()` (par efímero + pin). Suite 360 passed / 262 subtests; manifest re-firmado (`02346f5`, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión humana del diff antes del merge.**
+- **branch:** `main`
+- **HEAD:** `3c98be5`
+- **en-vuelo:** _(vacío)_ — **#242 MERGEADO** (#251, `3c98be5`, no squash): provenance/objetivo/manifiesto/topología HMAC→asimétrica (dominios `procedencia`/`objetivo`/`manifiesto`/`topologia`; verificación solo con pública; `install_test_key()` con guard `RuntimeError` fuera de test mode; `verify` fail-closed ante `TypeError`; test cross-domain). **100 % de issues de código de las 7 pasadas cerrados.** Próximo: **#231** (dinámica: Parte 1 fuzzing de frontera en PR + Parte 2 VM con KVM).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -211,6 +211,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#242 MERGEADO** (#251, merge commit `3c98be5`, no squash): provenance/objetivo/manifiesto/topología HMAC→asimétrica (dominios `procedencia`/`objetivo`/`manifiesto`/`topologia`; verificación solo con pública; `install_test_key()` con guard `RuntimeError` fuera de test mode + pin efímero; `verify` fail-closed ante `TypeError`; test cross-domain en `test_objective`). Sin `HCMA_HUMANO_HMAC_KEY`/`_human_key`/`_clave_humana` en código ni tests. CI 8/8 verde. **100 % de issues de código de las 7 pasadas cerrados.** Próximo: #231 (dinámica).
 
 - `2026-12-19` · agente · **#247/#248/#249 MERGEADO** (#250, merge commit `f61b879`, no squash; los 3 P1 cerrados vía `Closes`, backlog en 0 P1): `physical_verifier` objective==0/None/NaN/bool → coherente False (error relativo contra 0 no definido, `tol_rel` holgado no rehabilita `f != 0`); `filtro._llm_judge` https-only + origin-binding de la key OpenRouter (`_origin(base) == https://openrouter.ai`) + gateway pineado (`_NoRedirect`+`ProxyHandler({})`+pinned DNS) + `error` sin `str(e)`; `skill_lib`/`skill_builder` I3 por `(impl_hash, spec_version, entrypoint)` + `_compare` fail-closed no-dict + `_evaluate_direct` delega en `_compare`. Revisión pre-merge: origin-binding, no-dict `obtained` y bool/`objective==0`. CI 8/8 verde. Manifest firmado alcanzable en `main` (`f8577224…`). **Próximo: #242** (provenance HMAC→asimétrica).
 
