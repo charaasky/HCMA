@@ -365,8 +365,15 @@ def propose_impl(m, id, code, source="base", entrypoint="calcular", formulas=Non
     _validate_ast(code)
     # if a current impl with the same value already exists, return its version (no-op)
     existing = _latest_impl(m, id)
-    if existing is not None and existing.get("metadata", {}).get("impl_hash") == h:
-        return existing["version"], h
+    if existing is not None:
+        ev = existing.get("value") or {}
+        # I3: idempotente por (impl_hash, spec_version_objetivo, entrypoint). Si la spec avanzó de
+        # versión (o cambió el entrypoint), debe escribirse una NUEVA versión de impl apuntando a
+        # la spec nueva, no reusar la versión vieja.
+        if (ev.get("impl_hash") == h
+                and ev.get("spec_version_objetivo") == spec["version"]
+                and ev.get("entrypoint") == entrypoint):
+            return existing["version"], h
     v = m.write(f"skill:{id}:impl", value, unit="", source=source, verified=False)
     return v, h
 
@@ -482,7 +489,7 @@ def _latest_impl(m, id):
         (f"skill:{id}:impl",)).fetchone()
     if row is None:
         return None
-    return {"version": row["version"], "metadata": _json.loads(row["value"])}
+    return {"version": row["version"], "value": _json.loads(row["value"])}
 
 
 def executable_skills(m):

@@ -150,5 +150,31 @@ active = clean_memory.current("skill:doblar:activo")
 check("activo apunta a la impl (deriva del ok)", active is not None
       and active["value"].get("impl_hash") == hh)
 
+# ── (#249) I3: idempotencia por (impl_hash, spec_version_objetivo, entrypoint) ──
+m249 = _mk()
+skill_lib.register_spec(m249, "doblar", SPEC_DOBLE)
+vA, hA = skill_lib.propose_impl(m249, "doblar", CODE_GOOD)
+vA2, hA2 = skill_lib.propose_impl(m249, "doblar", CODE_GOOD)
+check("misma spec -> misma versión (no-op)", vA == vA2 and hA == hA2, f"{vA} vs {vA2}")
+nA = m249.conn.execute("SELECT COUNT(*) FROM facts WHERE key='skill:doblar:impl'").fetchone()[0]
+check("misma spec no reescribe impl", nA == 1, nA)
+
+# bump de spec (nueva versión): mismo código debe crear NUEVA versión apuntando a la spec nueva
+v_spec2 = skill_lib.register_spec(m249, "doblar", dict(SPEC_DOBLE, nombre="duplicar-v2"))
+vB, hB = skill_lib.propose_impl(m249, "doblar", CODE_GOOD)
+check("spec nueva -> nueva versión de impl (no reusa la vieja)", vB != vA, f"{vB} vs {vA}")
+fb = m249.get_version("skill:doblar:impl", vB)
+check("impl nueva apunta a la spec nueva (spec_version_objetivo)",
+      fb is not None and fb["value"].get("spec_version_objetivo") == v_spec2,
+      None if fb is None else fb["value"].get("spec_version_objetivo"))
+check("impl nueva conserva el mismo impl_hash (código idéntico)",
+      fb is not None and fb["value"].get("impl_hash") == hA)
+
+# ── (#249) _compare rechaza NaN/inf (única fuente de verdad) ──
+ok_nan, det_nan = skill_lib._compare({"y": float("nan")}, {"y": 6.0}, {"y": ("abs", 1e-6)})
+check("_compare rechaza NaN", ok_nan is False and "non-finite" in det_nan, det_nan)
+ok_inf, det_inf = skill_lib._compare({"y": float("inf")}, {"y": 6.0}, {"y": ("abs", 1e-6)})
+check("_compare rechaza inf", ok_inf is False and "non-finite" in det_inf, det_inf)
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

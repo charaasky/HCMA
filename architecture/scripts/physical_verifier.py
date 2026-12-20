@@ -31,6 +31,7 @@ data. A false catalog datum that does not contradict the physical law still goes
 for that a registered canonical source (register_source) or bound (register_bound) is needed.
 """
 import hashlib
+import math
 import os
 import sys
 
@@ -173,7 +174,30 @@ def _execute_plantilla(template):
     if name_fn == "division_binaria":
         f = float(params["f_cristal_Hz"]) / float(2 ** int(params["n_etapas"]))
         objective = template.get("f_objetivo_Hz", template.get("analitica"))
-        err = abs(f - objective) / abs(objective) if objective else 0.0
+        # (#247) objective==0/None/no-finito no puede colapsar a `coherente=True`:
+        # el error relativo contra 0 no está definido y un objetivo ausente/NaN no es verificable.
+        if objective is None:
+            return {"observable": template["observable"],
+                    "analitica": template["analitica"], "simulada": f,
+                    "error": "objetivo ausente (f_objetivo_Hz/analitica None)",
+                    "coherente": False, "fuente_simulacion": "estado_finito"}
+        try:
+            obj_f = float(objective)
+        except (TypeError, ValueError):
+            return {"observable": template["observable"],
+                    "analitica": template["analitica"], "simulada": f,
+                    "error": "objetivo no numérico: %r" % (objective,),
+                    "coherente": False, "fuente_simulacion": "estado_finito"}
+        if not math.isfinite(f) or not math.isfinite(obj_f):
+            return {"observable": template["observable"],
+                    "analitica": template["analitica"], "simulada": f,
+                    "error": "f u objetivo no finito",
+                    "coherente": False, "fuente_simulacion": "estado_finito"}
+        if obj_f == 0.0:
+            # objetivo cero: solo f == 0 es coherente; el error relativo no aplica.
+            err = abs(f)
+        else:
+            err = abs(f - obj_f) / abs(obj_f)
         return {
             "observable": template["observable"],
             "analitica": template["analitica"],

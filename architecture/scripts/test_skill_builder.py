@@ -165,7 +165,38 @@ finally:
     CS._regenerate_impl = _orig_regen
 check("9a. code_previo no vacío (se pasó el impl que falló)", bool(captured.get("code_previo")), str(captured))
 check("9b. detalle_fallo no vacío (se pasó el fallo)", bool(captured.get("detalle_fallo")), str(captured))
-check("9c. detalle incluye got != want", any("!=" in str(d) for d in captured.get("detalle_fallo", [])), str(captured))
+check("9c. detalle incluye got vs want", any("vs" in str(d) for d in captured.get("detalle_fallo", [])), str(captured))
+
+print("\n[10] _evaluate_direct honra tolerancias (rel/abs) y output sin 'tolerancia'")
+
+def _impl_mem(code):
+    mm = mem()
+    v = mm.write("skill:direct:impl",
+                 {"lenguaje": "python", "entrypoint": "calcular", "codigo": code,
+                  "impl_hash": "x", "spec_version_objetivo": 1},
+                 unit="", source="base", verified=False)
+    return mm, v
+
+# rel 1%: |5.999 - 6.0| = 0.001 <= 0.01*6 => PASS (el hardcodeo 1e-6 lo habría fallado)
+mm, v = _impl_mem("def calcular(inputs):\n    return {'y': 5.999}\n")
+spec_rel = {"tests_dorados": [{"id": "t1", "inputs": {}, "esperado": {"y": 6.0}}],
+            "outputs": [{"nombre": "y", "tolerancia": {"tipo": "rel", "valor": 0.01}}]}
+r_rel = CS._evaluate_direct(mm, "direct", spec_rel, v)
+check("10a. tolerancia rel 1% acepta 5.999 vs 6.0", r_rel["todos_ok"] is True, r_rel["detalle"])
+
+# abs 1e-3: |6.0005 - 6.0| = 0.0005 <= 1e-3 => PASS (el hardcodeo 1e-6 lo habría fallado)
+mm2, v2 = _impl_mem("def calcular(inputs):\n    return {'y': 6.0005}\n")
+spec_abs = {"tests_dorados": [{"id": "t1", "inputs": {}, "esperado": {"y": 6.0}}],
+            "outputs": [{"nombre": "y", "tolerancia": {"tipo": "abs", "valor": 1e-3}}]}
+r_abs = CS._evaluate_direct(mm2, "direct", spec_abs, v2)
+check("10b. tolerancia abs 1e-3 acepta 6.0005 vs 6.0", r_abs["todos_ok"] is True, r_abs["detalle"])
+
+# output sin clave 'tolerancia' -> no KeyError, default abs 1e-6
+mm3, v3 = _impl_mem("def calcular(inputs):\n    return {'y': 6.0}\n")
+spec_notol = {"tests_dorados": [{"id": "t1", "inputs": {}, "esperado": {"y": 6.0}}],
+              "outputs": [{"nombre": "y"}]}
+r_notol = CS._evaluate_direct(mm3, "direct", spec_notol, v3)
+check("10c. output sin 'tolerancia' no lanza y acepta exacto", r_notol["todos_ok"] is True, r_notol["detalle"])
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)
