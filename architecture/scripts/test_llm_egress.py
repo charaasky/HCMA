@@ -81,6 +81,12 @@ for name_value, mod, body in [
     else:
         check("bloquea: " + name_value, isinstance(e, D.BlockedRequest), repr(e))
 
+# (#229) JSON profundamente anidado => json.loads lanza RecursionError; debe mapear a BlockedRequest
+# (no un crash del hilo del daemon ni stage='interno'). Profundidad 100k ~600KB (< 2MiB de body).
+nested = (b'{"a":' * 100000) + b'1' + (b'}' * 100000)
+e = lanza(lambda: D.validate_request(dict(base), nested, H), D.BlockedRequest)
+check("JSON profundamente anidado => BlockedRequest (RecursionError)", isinstance(e, D.BlockedRequest), repr(e))
+
 print("\n=== [2] config: carga, inválida y recarga ===")
 cfg = os.path.join(tmp, "llm-egress.json")
 json.dump({"hosts": {"mi.proveedor.com": {"auth": "bearer", "paths": ["/v1/chat/completions"]}}}, open(cfg, "w"))

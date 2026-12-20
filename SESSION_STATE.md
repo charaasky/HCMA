@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `17efd20`
-- **en-vuelo:** _(nada)_ — #228 **mergeado** (#244, merge commit `17efd20`, no squash). **Próximo: #229** (Recall/parsers: `hcma_recall.resolve()` vs H3, `hcma_proxy` `_dechunk`/`_snapshot`, RecursionError/`allow_nan` en `{llm,mcp}_egress_proto`).
+- **branch:** `feature/229-recall-parsers-egress-framing`
+- **HEAD:** `0838e8f`
+- **en-vuelo:** **#229** implementado + revisión pre-merge (round 2): ledger B2 `elif _sent['enviado']` (+ test truncado), aliases privados vía `_strip_private_prefix`, bucle 1xx acotado, `_dechunk` sin signo, test JSON anidado → `BlockedRequest`. Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR #245 abierto, esperando CI 8/8 verde + revisión humana del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el

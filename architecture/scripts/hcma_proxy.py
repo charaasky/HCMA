@@ -274,8 +274,15 @@ def _dechunk(body):
             if i < 0:
                 return body
             try:
-                size = int(data[:i].split(b";")[0].strip(), 16)
+                raw = data[:i].split(b";")[0].strip()
+                # (#229) el tamaño chunk es HEX puro; rechazar signo explícito (-/+), espacio o
+                # cualquier char no-hex (int("-1", 16) sería -1 y distorsionaría el slicing).
+                if not raw or any(c not in b"0123456789abcdefABCDEF" for c in raw):
+                    return body
+                size = int(raw, 16)
             except ValueError:
+                return body
+            if size < 0:
                 return body
             rest = data[i + 2:]
             if size == 0:
@@ -303,19 +310,34 @@ def _snapshot(intent, req, body_bytes):
     status = None
     content_type = None
     redirect_no_seguido = False
-    # separate header (up to CRLFCRLF) from body
+    # separate header (up to CRLFCRLF) from body, skipping 1xx preliminary responses
     head_bytes = body_bytes
     body_content = body_bytes
     if b"\r\n\r\n" in body_bytes:
         head_bytes, body_content = body_bytes.split(b"\r\n\r\n", 1)
-    lines = head_bytes.split(b"\r\n")
-    if lines and lines[0].startswith(b"HTTP/"):
-        parts = lines[0].split(b" ", 2)
-        if len(parts) >= 2:
-            try:
-                status = int(parts[1])
-            except ValueError:
-                status = None
+    # (#229) bucle ACOTADO: un peer hostil no debe hacernos saltar N preliminares 1xx sin fin.
+    _prelim = 0
+    while _prelim < 8:
+        lines = head_bytes.split(b"\r\n")
+        if lines and lines[0].startswith(b"HTTP/"):
+            parts = lines[0].split(b" ", 2)
+            if len(parts) >= 2:
+                try:
+                    status = int(parts[1])
+                except ValueError:
+                    status = None
+        # (#229) saltar respuestas preliminares 1xx (p.ej. "100 Continue"): el estado real y los
+        # headers del 200 OK van DESPUÉS, no deben entrar en el cuerpo hasheado.
+        if status is not None and 100 <= status < 200 and b"\r\n\r\n" in body_content:
+            head_bytes, body_content = body_content.split(b"\r\n\r\n", 1)
+            _prelim += 1
+            continue
+        break
+    # (#229) fail-closed: una respuesta sin estado HTTP final (truncada, no-HTTP, o solo 1xx) no
+    # debe reportarse como `ok: True` hasheando bytes crudos.
+    if status is None or (100 <= status < 200):
+        return {"ok": False, "blocked": True,
+                "detail": "proxy: respuesta sin estado HTTP final (truncada o no-HTTP)"}
     if status is not None and 300 <= status < 400:
         redirect_no_seguido = True
     chunked = False
@@ -405,6 +427,11 @@ def egresar_intent(intent, nonce=None, epoch=None, action_hash=None):
                 "detail": f"proxy: {type(e).__name__}: {e}"}
     if result.get("ok"):
         _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="completado")
+    elif _sent["enviado"]:
+        # (#229) el request ya llegó al servidor pero la respuesta fue malformada (p.ej. truncada o
+        # sin línea HTTP/ en _snapshot): registrarlo como 'enviado' (audit truth), no desaparecer del
+        # ledger. Sin este elif, un egreso real que devolvió ok:False quedaría sin registro.
+        _register_egreso_ledger(intent, nonce, epoch, action_hash, estado="enviado")
     return result
 
 

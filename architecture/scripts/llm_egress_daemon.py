@@ -203,7 +203,7 @@ def validate_request(meta, body, hosts):
             raise BlockedRequest("body is missing or exceeds the limit")
         try:
             obj = json.loads(body.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             raise BlockedRequest("body is not valid JSON")
         if not isinstance(obj, dict):
             raise BlockedRequest("body must be a JSON object")
