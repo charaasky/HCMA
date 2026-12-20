@@ -82,14 +82,29 @@ def _verify_checkpoint_signature(ckp):
     PRIVATE key kept by the human (outside the repo/agent). Here we validate with the PUBLIC key
     (/etc/hcma/checkpoint.pub). Fail-closed: missing file, invalid hex or forgery => False (the
     monitor dies). Before (hallazgo #1) it only checked that the .sig file EXISTED.
+
+    (issue #253) `checkpoint.sig` es AUTODESCRIPTIVO (JSON {"sig", "scheme"}); para
+    retrocompatibilidad también acepta el hex crudo legacy (sin metadato) bajo el esquema activo.
+    Anti-downgrade: el `scheme` declarado debe coincidir con HCMA_SIGNATURE_SCHEME (nunca se
+    despacha a un algoritmo distinto/más débil).
     """
     if not os.path.exists(CKP_PUB):
         return False
     try:
+        import json
         import asymmetric_signature as FA
         import signature_scheme as SS
         pub_hex = open(CKP_PUB).read().strip()
-        sig_hex = open(CKP_SIG).read().strip()
+        raw = open(CKP_SIG).read().strip()
+        sig_hex = raw
+        if raw.startswith("{"):
+            meta = json.loads(raw)
+            if not isinstance(meta, dict) or not isinstance(meta.get("sig"), str):
+                return False
+            declared = meta.get("scheme")
+            if declared is not None and declared != SS.active_scheme_name():
+                return False  # anti-downgrade: esquema declarado distinto al activo
+            sig_hex = meta["sig"]
         pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
         message = FA.action_message("manifiesto", {"checkpoint": ckp})
         pub.verify(bytes.fromhex(sig_hex), message)

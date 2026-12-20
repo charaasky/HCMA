@@ -97,9 +97,13 @@ def _test_write_anchor_atomic():
     try:
         SC.write_anchor("sig", "pub", '{"a":1}')
         check("write_anchor: pub", open(SC.CHECKPOINT_PUB).read() == "pub\n")
-        check("write_anchor: sig", open(SC.CHECKPOINT_SIG).read() == "sig\n")
+        # (issue #253) checkpoint.sig es JSON autodescriptivo {"sig", "scheme"}
+        sig_meta = FA.json.loads(open(SC.CHECKPOINT_SIG).read())
+        check("write_anchor: sig autodescriptivo (sig + scheme)",
+              sig_meta.get("sig") == "sig" and sig_meta.get("scheme") == FA.active_scheme_name())
         check("write_anchor: json", open(SC.CHECKPOINT_JSON).read() == '{"a":1}\n')
         check("write_anchor: pub 0644", (os.stat(SC.CHECKPOINT_PUB).st_mode & 0o777) == 0o644)
+        check("write_anchor: sig 0644", (os.stat(SC.CHECKPOINT_SIG).st_mode & 0o777) == 0o644)
     finally:
         SC.CHECKPOINT_PUB, SC.CHECKPOINT_SIG, SC.CHECKPOINT_JSON = old
 

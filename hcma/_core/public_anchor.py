@@ -176,7 +176,10 @@ class PublicAnchor:
         tmp = sig_path + ".tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"seq": last["seq"], "head_hash": last["head_hash"], "firma": signature},
+                # (issue #253) autodescriptivo: incluye el `scheme` para que el lector valide
+                # anti-downgrade (el esquema declarado debe coincidir con el activo).
+                json.dump({"seq": last["seq"], "head_hash": last["head_hash"], "firma": signature,
+                           "scheme": FA.active_scheme_name()},
                           f, sort_keys=True)
                 f.write("\n")
                 f.flush()
@@ -223,6 +226,14 @@ class PublicAnchor:
                 and isinstance(signature, str)):
             return {"esperado": True, "presente": True, "valida": False,
                     "error": "malformed signature file"}
+        # (issue #253) anti-downgrade: el `scheme` declarado (si está) debe coincidir con el activo.
+        # NO se usa para despachar a un algoritmo más débil; solo para detectar el mismatch.
+        declared = d.get("scheme")
+        if declared is not None:
+            from . import asymmetric_signature as FA
+            if declared != FA.active_scheme_name():
+                return {"esperado": True, "presente": True, "valida": False,
+                        "error": f"esquema declarado {declared!r} != activo {FA.active_scheme_name()!r} (anti-downgrade)"}
         payload = _signed_payload(seq, head_hash)
         valida = _verify_anchor_signature(pub_hex, payload, signature)
         return {"esperado": True, "presente": True, "valida": valida,
