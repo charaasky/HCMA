@@ -95,7 +95,10 @@ jobs:
       - name: Install bandit
         run: python3 -m pip install --upgrade bandit
       - name: Run bandit (HIGH severity gates)
-        run: bandit -r architecture/scripts architecture/dashboard architecture/firecracker architecture/px-motor architecture/deploy hcma/ hcma_attest.py upgrade_architecture.py -lll
+        run: |
+          bandit -r architecture/scripts architecture/dashboard architecture/firecracker architecture/px-motor architecture/deploy hcma/ hcma_attest.py upgrade_architecture.py -lll
+          # hcma-ctl es Python (sudo NOPASSWD, root) sin extensión .py: por stdin Bandit no aplica el glob *.py
+          bandit -lll - < architecture/deploy/hcma-ctl
 
   semgrep:
     name: Semgrep SAST
