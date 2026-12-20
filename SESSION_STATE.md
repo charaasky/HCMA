@@ -11,12 +11,10 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `1149341`
-- **en-vuelo:** **CORTE LIMPIO** — 0 issues abiertos de las 7 pasadas + P2 residuales; manifest en sync (`f8577224…`, 650 archivos). `#103` cerrado (PR #261): `reservedNamespace`↔`AGENT_RESERVED_NAMESPACES` espejado bidireccional (46 prefijos, `diff=[]`) y `policy_agent_*` con `decide` (sin `native_decide`); `HCMA.declarations.json` regenerado (66 mandatorias).
-  Falta (loop humano, fuera del agente): 2B — generar/firmar el snapshot base de Fase 1 (**66** declaraciones obligatorias, antes 64 por `asciiLower`/`asciiPrefix`) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
+- **branch:** `feature/262-ci-lean-decide-diffs`
+- **HEAD:** `a4d5145`
+- **en-vuelo:** **#262 (pre-merge)** — en `feature/262-ci-lean-decide-diffs` (PR, `Closes #262`): `T6_*` `native_decide`→`decide` (ya **NO queda `native_decide` en ningún teorema**); `HCMA.declarations.json` regenerado (169 decls, 66 mandatorias, solo cambia el hash de los 3 `T6_*`); `ci.yml` cachea+instala `elan`/`lean` 4.36.0 (toolchain pineado) para compilar `HCMA.lean` y correr `test_lean_differential`+`test_lean_spec_audit` en CI; `test_lean_differential.py` con `sys.exit(main())` + `SKIP:` explícito (dependencia ausente) y `_lean_reserved_prefixes()` que falla explícito si `reservedNamespace` deja de usar `asciiPrefix k "..."` (sin ramas opacas ignoradas). Docs (`README.md` + `spec/lean/README.md`) sin `native_decide` residual. Manifest re-firmado (`a4d5145`, `f8577224…`). **Freno: CI 8/8 verde + revisión del diff.**
 - **Próximos frentes (issues abiertos en GitHub):**
-  · **#262** — follow-up Lean: instalar/cachear `lean` en `ci.yml` (OJO: `ci.yml` SÍ entra en `MANIFEST.sha256` → requiere re-firma), propagar `sys.exit(main())` en `test_lean_differential.py` (hoy `return 1` ignorado = falso verde sin `lean`), pasar `T6_*` a `decide` si reduce, y probar la disjunción general `agentAllows`/`governanceOp`. Nota: `_lean_reserved_prefixes()` asume cada rama de `reservedNamespace` como `asciiPrefix k "…"`; al reactivar `lean` en CI, hacer que el test FALLE explícito si cambia esa convención (en vez de ignorar una rama).
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
   · **#205** — signing oracle del dashboard (decisión de arquitectura: aprobación out-of-band vs. asumirlo como límite del modelo de amenazas).
@@ -259,6 +257,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#262 (pre-merge)** — en `feature/262-ci-lean-decide-diffs` (PR, `Closes #262`): `T6_small_key_full`/`T6_small_key_under`/`T6_large_key_two_thirds` pasan de `native_decide` a `decide` (ya **NO queda `native_decide` en ningún teorema**; solo en comentarios/ataques de red-team). `HCMA.declarations.json` regenerado (169 decls, 66 mandatorias; solo cambia el hash de los 3 `T6_*`). `ci.yml` cachea (`actions/cache@v4`, key por `lean-toolchain`) + instala `elan`/`lean` 4.36.0 para compilar `HCMA.lean` y correr `test_lean_differential` + `test_lean_spec_audit` en CI. `test_lean_differential.py` con `sys.exit(main())` (el `return 1` ya no se ignora) + `SKIP: lean no disponible (dependencia ausente...)` cuando falta el binario (matchea `ALLOWED_SKIP_PATTERNS`; no usar `lean` suelto que matchearía `clean`); `_lean_reserved_prefixes()` ahora falla explícito si `reservedNamespace` deja de usar cláusulas `asciiPrefix k "..."` (sin ramas opacas ignoradas). Docs (`README.md` + `spec/lean/README.md`) sin `native_decide` residual. Manifest re-firmado (`a4d5145`, `f8577224…`, 650 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
 - `2026-12-20` · agente · **CORTE LIMPIO** — `main` en `1149341`, árbol limpio, **0 issues de las 7 pasadas + P2 residuales**. Mergeados sin squash en esta jornada: **#256**→#257 (CI hardening + pyproject + HMCA.git + gVisor), **#255**→#258 (memory_soc anti-ReDoS), **#254**→#259 (dense_retrieval_service + cache char), **#253**→#260 (metadato de esquema en .sig + docs PQC) y **#103**→#261 (espejo Lean↔código 46 prefijos + policy_agent_* con decide). Manifest `f8577224…` (650 archivos). Follow-up **#262** abierto. Próximos: #262 / #179 / #231 Parte 2 / #205 / #117 + 2B (loop humano, 66 ratificaciones).
 
