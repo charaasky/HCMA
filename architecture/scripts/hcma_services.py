@@ -110,23 +110,39 @@ def _show(svc):
 _SHOW_CACHE = {}
 _SHOW_LOCK = threading.Lock()
 _SHOW_TTL = 15.0
+# (#230) single-flight por servicio: N requests simultáneos a /api/services ejecutan UN solo
+# `systemctl show` por unidad (no N subprocesos).
+_SHOW_LOCKS = {}
+_SHOW_LOCKS_LOCK = threading.Lock()
 
 
 def _show_cached(svc):
-    """systemctl show cacheado (el estado no cambia cada request; TTL 15s).
+    """systemctl show cacheado con single-flight (el estado no cambia cada request; TTL 15s).
 
     (issue #225) NO se cachea el `{}` de un fallo/timeout transitorio de `systemctl show`: un
-    servicio sano no debe reportarse caído durante toda la ventana por UN timeout aislado."""
+    servicio sano no debe reportarse caído durante toda la ventana por UN timeout aislado.
+    (issue #230) el `systemctl show` se ejecuta BAJO un lock por servicio, no en paralelo."""
     now = time.monotonic()
     with _SHOW_LOCK:
         ent = _SHOW_CACHE.get(svc)
         if ent is not None and now - ent[0] < _SHOW_TTL:
             return ent[1]
-    s = _show(svc)
-    if s:
+    with _SHOW_LOCKS_LOCK:
+        lk = _SHOW_LOCKS.get(svc)
+        if lk is None:
+            lk = _SHOW_LOCKS[svc] = threading.Lock()
+    with lk:
+        # doble chequeo bajo el lock por servicio: otro hilo pudo haber completado el show.
+        now = time.monotonic()
         with _SHOW_LOCK:
-            _SHOW_CACHE[svc] = (now, s)
-    return s
+            ent = _SHOW_CACHE.get(svc)
+            if ent is not None and now - ent[0] < _SHOW_TTL:
+                return ent[1]
+        s = _show(svc)
+        if s:
+            with _SHOW_LOCK:
+                _SHOW_CACHE[svc] = (now, s)
+        return s
 
 
 def _to_int(v):

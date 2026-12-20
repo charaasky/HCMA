@@ -171,12 +171,22 @@ def main():
 
 def _trusted_namespaces_sin_reservar():
     pat = re.compile(r'''(?:\.write\w*|set_fact\w*|_write\w*|register\w*)\(\s*f?["']([a-z_]+:)''')
+    # (#230) scripts experimentales/aislados (demos, experimentos, benchmarks, suites, seeds, casos
+    # de verificación): no son código de confianza desplegado; sus namespaces no deben exigirse.
+    def _experimental(f):
+        return any(f.startswith(p) for p in (
+            "experiment_", "demo_", "bench", "suite_", "d1_", "d2_",
+            "bad_experiment", "gafa_fridge", "verify_omega_94_case", "seed_"))
     files = []
-    for d in ("hcma/_core", "architecture/dashboard"):
+    for d in ("hcma/_core", "architecture/dashboard", "architecture/scripts"):
         base = os.path.join(REPO, d)
-        files += [os.path.join(base, f) for f in sorted(os.listdir(base))
-                     if f.endswith(".py") and not f.startswith("test_")]
-    files.append(os.path.join(REPO, "architecture/scripts/skill_lib.py"))
+        if not os.path.isdir(base):
+            continue
+        for f in sorted(os.listdir(base)):
+            # (#230) cubrir TODOS los módulos confiables de architecture/scripts/ (no solo skill_lib),
+            # sin incluir tests ni scripts experimentales aislados.
+            if f.endswith(".py") and not f.startswith("test_") and not _experimental(f):
+                files.append(os.path.join(base, f))
     sin_reservar = {}
     for f in files:
         with open(f, encoding="utf-8", errors="ignore") as fh:
