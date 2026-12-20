@@ -1,5 +1,5 @@
 {
- "commit": "67ec65b6978ec9d28462153f899d4979af891669",
+ "commit": "ceef8b2f502e3b4dc69a3dde6483b9eef39eb822",
  "files": {
   ".github/workflows/ci.yml": "c6aec48e66c2de0d05640395fa9d6c70681fa7b033a45d6cfa21f14e13d090f1",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -458,7 +458,7 @@
   "architecture/scripts/test_ipc_frame_schema.py": "082581e8878acba1bd8c8310fa4c16e7b42ad5bdf3191dbfdb6d9e5e8f00d9c1",
   "architecture/scripts/test_kernel_observer.py": "70f9a6238d0aaa484b0edc4c6b431987517911e74390f8652ecfabd6cc143b09",
   "architecture/scripts/test_lean_connector.py": "74f74d71ca2db094d97eca049c95435d84355648d0b381a163deeeec710f05fc",
-  "architecture/scripts/test_lean_differential.py": "eec04b6d186066732f9788e8756f1d45db1f46bf2cb6c3e63506b9e34f5aa780",
+  "architecture/scripts/test_lean_differential.py": "37ebb4737791a545a7b2cddf72db8e37e0fc434304e188aa9a04142429c9e70c",
   "architecture/scripts/test_lean_hardening.py": "4d00d4b39dc867317b5b9b3b9db70b4691ebf42b159a9b6720bba0e7f85cf700",
   "architecture/scripts/test_lean_spec_audit.py": "edd947b451abe0a4a9ddfb9acf7fe84a8b70cd200db9ea1de843d25601c66874",
   "architecture/scripts/test_lineage.py": "b69dd9419c72923845e057c336eb17e3eba073af43458339e161b28848b0484e",
@@ -600,8 +600,8 @@
   "hcma/recall.py": "d2a984f6e208303140ec78d95575c7fac9c2fcc6d49184169eba06bb4297ccc7",
   "hcma_attest.py": "c9c25abb4e62752a6d200d39b9f042224317f602b5486aab3081cc526fc768e6",
   "pyproject.toml": "f2c221f96c91a3ded64057f0d3c3eaec57d2e35f96e14bf21c939211ef7e3369",
-  "spec/lean/HCMA.declarations.json": "9353ba79d3f4121a88a70a4a0b06239adfa0e951bf3cefb5e0bbdf1ac46dd510",
-  "spec/lean/HCMA.lean": "a3a0938060ca3567a947cd07b532786fb9f9a5e61a38fe75df07b6c1020b1e76",
+  "spec/lean/HCMA.declarations.json": "bbcffd0b661583b6288a1124cba60ba10c41c206aa28570e578ea51721e7ffdb",
+  "spec/lean/HCMA.lean": "04f45c14feb97b8c92f11a4c36632fd076d15615278889261121a354b0800daa",
   "spec/lean/lakefile.lean": "8a894526f8c70a329abeb82a90486e44b798b2bf5f4306558fda983ec20a97d0",
   "spec/thread/filtro.py": "442e9827d5fa5896316be7ca839ba6d67b4ffa810dd9f6bd576b887fb996929a",
   "spec/thread/generador.py": "2e4f6db148f244966302b93edb95a74cde7f11769094c2514d6518a22fd64908",
