@@ -17,8 +17,8 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-os.environ.setdefault("HCMA_HUMANO_HMAC_KEY", "clave-test-objetivo")
-
+import asymmetric_signature as FA  # noqa: E402
+_PRIV = FA.install_test_key()
 import objective as OBJ  # noqa: E402
 import action_governance as GA  # noqa: E402
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
@@ -48,7 +48,7 @@ print("=" * 74)
 obj = OBJ.build_objective(
     "eva", "simular espumado", "producir sim verificada", "densidad ±10%",
     subobjetivos=["modelo", "datos"])
-f = OBJ.sign_objective(obj)
+f = OBJ.sign_objective(obj, private_key_bytes=_PRIV)
 check("1a. firma válida sobre criterio original", OBJ.verify_objective(obj, f))
 obj_edit = OBJ.build_objective(
     "eva", "simular espumado", "producir sim verificada", "densidad ±5%",
@@ -96,7 +96,7 @@ m4 = mem()
 # objetivo con criterio DISTINTO (mismo id, distinto criterio) -> distinto objetivo_hash
 obj2 = OBJ.build_objective("eva", "simular espumado", "producir sim verificada", "densidad ±20%",
                                subobjetivos=["modelo", "datos"])
-f2 = OBJ.sign_objective(obj2)
+f2 = OBJ.sign_objective(obj2, private_key_bytes=_PRIV)
 # registramos evidencia bajo obj2
 OBJ.register_evidence(m4, obj2, f2, "modelo", "abc", tool="ngspice")
 # pero evaluamos con obj (el original): la evidencia NO está atada al hash de obj

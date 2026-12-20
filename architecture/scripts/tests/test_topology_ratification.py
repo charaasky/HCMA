@@ -23,7 +23,8 @@ if SCRIPTS not in sys.path:
 import topology_ratification as R  # noqa: E402
 import topology as T  # noqa: E402
 
-os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-de-prueba-ratificacion"
+import asymmetric_signature as FA  # noqa: E402
+_PRIV = FA.install_test_key()
 
 PASS = 0
 FAIL = 0
@@ -59,7 +60,7 @@ _SUP = ["supuesto 1", "supuesto 2"]
 
 print("[1] firma válida -> grado conectado")
 graph = _graph()
-signature = R.sign_topology(graph, _SUP)
+signature = R.sign_topology(graph, _SUP, private_key_bytes=_PRIV)
 check("1a. firma verificable", R.verify_ratification(graph, _SUP, signature))
 grade, falt = R.grade_ratificado(graph, _SUP, signature)
 check("1b. grado conectado", grade == "conectado", grade)

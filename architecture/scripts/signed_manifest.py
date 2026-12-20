@@ -11,9 +11,9 @@ that did not see the BOM). They sign ONE manifest covering: domain, request, spe
 mechanisms, BOM, and the maximum level they authorize. Any edit to ANY of those pieces changes the
 manifest hash and leaves the signature invalid.
 
-The signature is HMAC-SHA256 (external key, reuses procedencia). It replaces the partial
-signatures of `ratificacion_topo` for grades ≥ 2 (it is the only legitimate path to 'conectado'
-onwards).
+The signature is asymmetric (external PRIVATE key; verifies with the PUBLIC key, domain `manifiesto`).
+It replaces the partial signatures of `ratificacion_topo` for grades ≥ 2 (it is the only legitimate
+path to 'conectado' onwards).
 """
 import os
 import sys
@@ -51,27 +51,16 @@ def build_manifest(did, request, spec, graph=None, mecanismos=None, bom=None,
     }
 
 
-def sign_manifest(manifest):
-    """Signs the complete manifest with the external human key. Returns signature hex."""
-    import hmac as _hmac
-    import hashlib
-    message = P.normalize(manifest).encode("utf-8")
-    return _hmac.new(P._human_key(), message, hashlib.sha256).hexdigest()
+def sign_manifest(manifest, private_key_bytes=None):
+    """Signs the complete manifest with the human PRIVATE key (asymmetric, domain `manifiesto`)."""
+    import asymmetric_signature as FA
+    return FA.sign("manifiesto", manifest, private_key_bytes=private_key_bytes)
 
 
 def verify_manifest(manifest, signature):
-    """Verifies the signature over the COMPLETE manifest. False on any edit."""
-    import hmac as _hmac
-    import hashlib
-    if not isinstance(signature, str) or len(signature) != 64:
-        return False
-    message = P.normalize(manifest).encode("utf-8")
-    try:
-        dado = bytes.fromhex(signature)
-        expected = _hmac.new(P._human_key(), message, hashlib.sha256).digest()
-        return _hmac.compare_digest(expected, dado)
-    except (ValueError, P.InvalidProvenanceError):
-        return False
+    """Verifies the signature over the COMPLETE manifest with the PUBLIC key only. False on any edit."""
+    import asymmetric_signature as FA
+    return FA.verify("manifiesto", manifest, signature)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -113,10 +102,11 @@ def install_manifest(m, manifest, signature):
 
 
 if __name__ == "__main__":
-    os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-manifiesto"
+    import asymmetric_signature as FA
+    priv = FA.install_test_key()
     m = build_manifest("dom", "pedido", {"formulas": ["x"]}, graph={"bloques": []},
                             nivel_max="funcional")
-    f = sign_manifest(m)
+    f = sign_manifest(m, private_key_bytes=priv)
     print("verifica:", verify_manifest(m, f))
     # editing the BOM (which the human signed) invalidates
     m_edit = build_manifest("dom", "pedido", {"formulas": ["x"]}, graph={"bloques": []},
