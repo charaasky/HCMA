@@ -1320,33 +1320,27 @@
       "tipo": "T6_no_hit_no_coverage {q : Bool} (m k : Nat) (hq : q = false) (hc : hitCobertura m k = false) (r : Bool) :\n  gateDecision q m k r = RecallDecision.no_hit"
     },
     {
-      "axiomas": [
-        "T6_small_key_full._native.native_decide.ax_1_1"
-      ],
+      "axiomas": [],
       "derivado": true,
-      "hash": "d16cb1b739865ec57a8b1fa4834aec4f610285c8e462b8d74bf69d32deade651",
+      "hash": "f72a3cf28a182e314ef81a9594442cbe3981512224e50b6459585e79c1168548",
       "kind": "theorem",
-      "nl": "Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos:",
+      "nl": "Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos.\n(#262) `decide` (kernel) sobre gateDecision (Nat/Bool/enum): reduce sin native_decide.",
       "nombre": "T6_small_key_full",
       "tipo": "T6_small_key_full : gateDecision false 2 2 false = RecallDecision.recall_puro"
     },
     {
-      "axiomas": [
-        "T6_small_key_under._native.native_decide.ax_1_1"
-      ],
+      "axiomas": [],
       "derivado": true,
-      "hash": "6f42997c702cfc9d7b4f44f4c4e6e6785cbc5db216c3d1d061f7c8ef2c77b9d2",
+      "hash": "10bfd67bdf650f80a0c633a6100edbe62a6952a7eb5d9897127122e44f29a438",
       "kind": "theorem",
       "nl": "",
       "nombre": "T6_small_key_under",
       "tipo": "T6_small_key_under : gateDecision false 1 2 false = RecallDecision.no_hit"
     },
     {
-      "axiomas": [
-        "T6_large_key_two_thirds._native.native_decide.ax_1_1"
-      ],
+      "axiomas": [],
       "derivado": true,
-      "hash": "14f9afe1a8223ede363a60c08f6f4c6771e91f31b76918ecdd3bda98ba632455",
+      "hash": "3eaf98fe1cbbce8a824e12ef1f82eecb7fa1f9c6cd70f5488016ec2d587afca2",
       "kind": "theorem",
       "nl": "",
       "nombre": "T6_large_key_two_thirds",
@@ -1907,7 +1901,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "04f45c14feb97b8c92f11a4c36632fd076d15615278889261121a354b0800daa",
+  "lean_sha256": "c453f4c4fd11b7738299f1584dc2cef4c92fee5699d2ae93eeb6d08074d16b35",
   "nl_origen": "modelo",
   "schema": 3
 }

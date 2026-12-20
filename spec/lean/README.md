@@ -91,7 +91,7 @@ espejo Python ↔ SQL.
 | I2, I5, I6, `I8_epoch_binding`, `version`, `I1_single_authority_per_key`, `retractSubtree_allStaledReach` | `propext`, `Classical.choice`, `Quot.sound` |
 | `tamper_changes_head`, `tamper_breaks_validity` | **`hashFn_injective`** (única asunción criptográfica) |
 | `policy_agent_*` (instancias, `decide`) | `propext`, `Classical.choice`, `Quot.sound` (axiomas estándar; sin `native_decide`) |
-| `T6_small_key_*`, `T6_large_key_*` (instancias `native_decide`) | **`*._native.native_decide.ax_1_1`** |
+| `T6_small_key_*`, `T6_large_key_*` (instancias, `decide`) | `propext`, `Classical.choice`, `Quot.sound` (axiomas estándar; sin `native_decide`) |
 
 - `propext`/`Classical.choice`/`Quot.sound` son los axiomas **estándar del kernel de Lean 4**,
   universales y sonidos; NO son asunciones nuestras. Los usa `simp`/`omega`/`decide`.
@@ -99,18 +99,16 @@ espejo Python ↔ SQL.
   distintos dan hashes distintos". Es una IDEALIZACIÓN de inyectividad (`sha256 ∘ canon`), MÁS
   fuerte que la resistencia a colisiones que SHA-256 ofrece en la práctica (que a su vez es una
   conjetura, no un teorema). Solo la necesita el tamper-evidence de I3.
-- `*._native.native_decide.ax_1_1` aparece SOLO en las instancias `T6_*` (`native_decide`):
-  `native_decide` compila la proposición a código nativo, lo evalúa y produce un certificado vía
-  ese axioma. Es confianza en el evaluador compilado de Lean, NO un axioma del kernel. Por eso
-  `architecture/scripts/lean_verifier.py` rechaza `native_decide` en pruebas de LLM (no es evidencia
-  axiom-free; verifica un literal, no una propiedad general). Las instancias de política
-  `policy_agent_*` ya NO usan `native_decide` (#103): se demuestran con `decide` (kernel) vía los
-  helpers reducibles `asciiLower`/`asciiPrefix`.
+- Ya **NO queda ningún** `*._native.native_decide.ax_1_1` en `HCMA.lean` (#262): tanto las
+  instancias de política `policy_agent_*` (#103) como las instancias deterministas `T6_*` (sobre
+  `gateDecision`, que es `Nat`/`Bool`/enum y reduce en el kernel) se demuestran con `decide` — vía
+  los helpers reducibles `asciiLower`/`asciiPrefix` en el caso de `policy_agent_*`. Por eso
+  `architecture/scripts/lean_verifier.py` sigue rechazando `native_decide` en pruebas de LLM (no es
+  evidencia axiom-free; verifica un literal compilado, no una propiedad general).
 - Conclusión: **I1, I2, I3-append-only, I5, I6, I8 y la soundness/completeness de `verify` están
   demostrados SIN asunciones criptográficas.** Solo "cambiar un payload cambia el hash" descansa
-  (correctamente) en que SHA-256 no colisiona; las instancias de política `policy_agent_*` se
-  demuestran con `decide` (sin axioma del evaluador), y solo las instancias `T6_*` descansan en
-  `native_decide` para los literales concretos.
+  (correctamente) en que SHA-256 no colisiona; las instancias de política `policy_agent_*` y las
+  instancias deterministas `T6_*` se demuestran con `decide` (kernel, sin axioma del evaluador).
 
 ## Refinement R3 (conformance por ejecución) y el borde hashlib/json.dumps/SQLite
 

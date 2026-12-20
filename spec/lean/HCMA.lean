@@ -837,13 +837,14 @@ theorem T6_no_hit_no_coverage (m k : Nat) (hq : q = false) (hc : hitCobertura m 
     gateDecision q m k r = RecallDecision.no_hit := by
   simp [gateDecision, hq, hc]
 
--- Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos:
+-- Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos.
+-- (#262) `decide` (kernel) sobre gateDecision (Nat/Bool/enum): reduce sin native_decide.
 theorem T6_small_key_full : gateDecision false 2 2 false = RecallDecision.recall_puro := by
-  native_decide
+  decide
 theorem T6_small_key_under : gateDecision false 1 2 false = RecallDecision.no_hit := by
-  native_decide
+  decide
 theorem T6_large_key_two_thirds : gateDecision false 2 3 false = RecallDecision.recall_puro := by
-  native_decide
+  decide
 
 -- GARANTÍA CENTRAL: RECALL_PURO ⇔ (query no vacía ∧ cobertura plena ∧ sin residuo). La rama
 -- determinista NUNCA decide el hecho por otra razón: sin cobertura o con residuo, NO hay
