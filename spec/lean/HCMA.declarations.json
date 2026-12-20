@@ -1320,33 +1320,27 @@
       "tipo": "T6_no_hit_no_coverage {q : Bool} (m k : Nat) (hq : q = false) (hc : hitCobertura m k = false) (r : Bool) :\n  gateDecision q m k r = RecallDecision.no_hit"
     },
     {
-      "axiomas": [
-        "T6_small_key_full._native.native_decide.ax_1_1"
-      ],
+      "axiomas": [],
       "derivado": true,
-      "hash": "d16cb1b739865ec57a8b1fa4834aec4f610285c8e462b8d74bf69d32deade651",
+      "hash": "f72a3cf28a182e314ef81a9594442cbe3981512224e50b6459585e79c1168548",
       "kind": "theorem",
-      "nl": "Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos:",
+      "nl": "Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos.\n(#262) `decide` (kernel) sobre gateDecision (Nat/Bool/enum): reduce sin native_decide.",
       "nombre": "T6_small_key_full",
       "tipo": "T6_small_key_full : gateDecision false 2 2 false = RecallDecision.recall_puro"
     },
     {
-      "axiomas": [
-        "T6_small_key_under._native.native_decide.ax_1_1"
-      ],
+      "axiomas": [],
       "derivado": true,
-      "hash": "6f42997c702cfc9d7b4f44f4c4e6e6785cbc5db216c3d1d061f7c8ef2c77b9d2",
+      "hash": "10bfd67bdf650f80a0c633a6100edbe62a6952a7eb5d9897127122e44f29a438",
       "kind": "theorem",
       "nl": "",
       "nombre": "T6_small_key_under",
       "tipo": "T6_small_key_under : gateDecision false 1 2 false = RecallDecision.no_hit"
     },
     {
-      "axiomas": [
-        "T6_large_key_two_thirds._native.native_decide.ax_1_1"
-      ],
+      "axiomas": [],
       "derivado": true,
-      "hash": "14f9afe1a8223ede363a60c08f6f4c6771e91f31b76918ecdd3bda98ba632455",
+      "hash": "3eaf98fe1cbbce8a824e12ef1f82eecb7fa1f9c6cd70f5488016ec2d587afca2",
       "kind": "theorem",
       "nl": "",
       "nombre": "T6_large_key_two_thirds",
@@ -1497,10 +1491,23 @@
         "Quot.sound",
         "propext"
       ],
-      "derivado": true,
-      "hash": "aa863d6d46636779572a9450fba5a75bf9acb84a210e2289d3d8a1803ac63cd5",
+      "derivado": false,
+      "hash": "baf263f13651a7622e25dc844a868ce69cf24b3cd12353bc5925cf96fb58d1b4",
       "kind": "theorem",
-      "nl": "Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes\nera parcial). La disjunción agentAllows/governanceOp se verifica por instancias + test\ndiferencial (test_lean_differential.py enumera AGENT_OPS y GOVERNANCE_OPS reales contra #eval).\nNo es una prueba general ∀ op (el String es infinito; no se puede case-analyze).",
+      "nl": "Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes\nera parcial). La disjunción agentAllows/governanceOp se verifica de forma GENERAL:\n`agentAllows` es una disjunción FINITA de 12 literales, así que case-analyzing la hipótesis\n`agentAllows op = true` sustituye `op` por cada literal (rfl) y `governanceOp` reduce a false.\n(#262) cierra la disjunción general — antes se afirmaba (mal) que era indemostrable por infinitud\nde String; en realidad no se case-analyza todo String, sino las 12 ramas finitas de la hipótesis.",
+      "nombre": "policy_agent_gov_disjoint",
+      "tipo": "policy_agent_gov_disjoint (op : String) : agentAllows op = true → governanceOp op = false"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "3b4651e2724b2906483633e4a39245c74a76bfcee0b5806cb011e2d3d61f1fb6",
+      "kind": "theorem",
+      "nl": "",
       "nombre": "policy_agent_cannot_delete",
       "tipo": "policy_agent_cannot_delete : agentAllows \"eliminar_hecho\" = false"
     },
@@ -1907,7 +1914,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "04f45c14feb97b8c92f11a4c36632fd076d15615278889261121a354b0800daa",
+  "lean_sha256": "a0a942e5b3c44fd618f794624b6e1a2c2c094a430ea36ee1a3d560235aaa3d4a",
   "nl_origen": "modelo",
   "schema": 3
 }

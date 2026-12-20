@@ -38,6 +38,18 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install --require-hashes -r requirements.lock
           python3 -m pip install pytest coverage
+      - name: Cache Lean (elan)
+        id: cache-lean
+        uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('spec/lean/lean-toolchain') }}
+      - name: Install Lean (elan)
+        if: steps.cache-lean.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat spec/lean/lean-toolchain)"
+      - name: Add elan to PATH
+        run: echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Run test suite with coverage
         run: |
           COVERAGE_PROCESS_START=pyproject.toml coverage run --parallel-mode -m pytest -q

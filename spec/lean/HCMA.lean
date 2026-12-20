@@ -837,13 +837,14 @@ theorem T6_no_hit_no_coverage (m k : Nat) (hq : q = false) (hc : hitCobertura m 
     gateDecision q m k r = RecallDecision.no_hit := by
   simp [gateDecision, hq, hc]
 
--- Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos:
+-- Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos.
+-- (#262) `decide` (kernel) sobre gateDecision (Nat/Bool/enum): reduce sin native_decide.
 theorem T6_small_key_full : gateDecision false 2 2 false = RecallDecision.recall_puro := by
-  native_decide
+  decide
 theorem T6_small_key_under : gateDecision false 1 2 false = RecallDecision.no_hit := by
-  native_decide
+  decide
 theorem T6_large_key_two_thirds : gateDecision false 2 3 false = RecallDecision.recall_puro := by
-  native_decide
+  decide
 
 -- GARANTÍA CENTRAL: RECALL_PURO ⇔ (query no vacía ∧ cobertura plena ∧ sin residuo). La rama
 -- determinista NUNCA decide el hecho por otra razón: sin cobertura o con residuo, NO hay
@@ -950,9 +951,19 @@ def agentAllows (op : String) : Bool :=
     || op = "tareas_ready" || op = "tomar_tarea"
 
 -- Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes
--- era parcial). La disjunción agentAllows/governanceOp se verifica por instancias + test
--- diferencial (test_lean_differential.py enumera AGENT_OPS y GOVERNANCE_OPS reales contra #eval).
--- No es una prueba general ∀ op (el String es infinito; no se puede case-analyze).
+-- era parcial). La disjunción agentAllows/governanceOp se verifica de forma GENERAL:
+-- `agentAllows` es una disjunción FINITA de 12 literales, así que case-analyzing la hipótesis
+-- `agentAllows op = true` sustituye `op` por cada literal (rfl) y `governanceOp` reduce a false.
+-- (#262) cierra la disjunción general — antes se afirmaba (mal) que era indemostrable por infinitud
+-- de String; en realidad no se case-analyza todo String, sino las 12 ramas finitas de la hipótesis.
+theorem policy_agent_gov_disjoint (op : String) :
+    agentAllows op = true → governanceOp op = false := by
+  unfold agentAllows
+  simp only [Bool.or_eq_true, decide_eq_true_eq, or_assoc]
+  intro h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [governanceOp]
+
 theorem policy_agent_cannot_delete : agentAllows "eliminar_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_register : agentAllows "registrar_pubkey_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by simp [agentAllows]
