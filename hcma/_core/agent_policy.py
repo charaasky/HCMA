@@ -11,7 +11,7 @@ full apliquen EXACTAMENTE la misma regla. `agent_key_violation(key)` devuelve No
 
 Dos mecanismos:
 
-A) **Denylist de namespaces** (`RESERVADOS_AGENTE` + `RESERVADOS_AGENTE_EXTRA`), con detección de
+A) **Denylist de namespaces** (`RESERVADOS_AGENTE`, 46 prefijos), con detección de
    OFUSCACIÓN: el prefijo se normaliza (NFKC+casefold), se le quitan invisibles/espacios y se mapea
    un conjunto de confusables (cirílico/griego → latín, UTS #39) antes de comparar. Así
    `chunk:`, `Ｃｈｕｎｋ:`, `сhunk:` (с cirílica), `chunk<ZWSP>:` y `pr<ZWSP>op:` caen todos como
@@ -23,10 +23,11 @@ B) **Higiene de claves** (`key_hygiene_violation`): rechaza espacios al inicio/f
    palabra. Permite acentos, CJK, árabe/persa (ZWNJ/ZWJ entre letras no latinas), cirílico/griego
    puros y griego+latín científico (Δp, σ_max).
 
-`RESERVADOS_AGENTE` y `_norm_key_guard` están espejados 1:1 en `spec/lean/HCMA.lean`
-(`reservedNamespace`) y pineados por `test_refinement_lean.py` / `test_lean_differential.py`: NO se
-tocan. `RESERVADOS_AGENTE_EXTRA` (prop:/uso:) vive aparte hasta fundirse en el mirror Lean en un
-commit separado (disciplina de goldens); el modelo Lean aún no modela esta capa ni la higiene.
+`RESERVADOS_AGENTE` (46 prefijos, #103) y `_norm_key_guard` están espejados 1:1 en
+`spec/lean/HCMA.lean` (`reservedNamespace`) y pineados por `test_refinement_lean.py` /
+`test_lean_differential.py`. Los prefijos extra (`prop:`/`uso:`/`inventario:`/`evento:`/…) se
+fundieron en la base; `RESERVADOS_AGENTE_EXTRA` queda vacío por compatibilidad. El modelo Lean aún
+no modela la higiene (invisibles/confusables).
 """
 import unicodedata
 
@@ -58,25 +59,21 @@ AGENT_RESERVED_NAMESPACES = (
     # (MCP gobernado) namespaces del catálogo MCP (servers/tools/recetas/snapshots): solo el monitor
     # los escribe (mcp_catalog/mcp_ingestor). El agente NO debe sembrar hechos en mcp:*.
     "mcp:", "mcp_receta:", "mcp_obs:",
-)
-
-# (auditoría externa) namespaces que escribe CÓDIGO DE CONFIANZA y que el agente no debe sembrar,
-# pero que NO están en RESERVADOS_AGENTE (ese tuple está espejado 1:1 en Lean y pineado por el test
-# de conformance). Se mantienen aparte para no romper el espejo; la fusión en RESERVADOS_AGENTE +
-# actualización de `reservedNamespace` (Lean) y `expected_reserved` (test) queda como commit aparte.
-AGENT_RESERVED_NAMESPACES_EXTRA = (
-    "prop:",  # alias de propiedad (create_property); prop_targets() lee SIN filtrar verified
-    "uso:",   # contador de uso de skills (skill_lib.record_usage); skills.py lee SIN filtrar verified
-    "inventario:",  # SBOM (inventory.register, source=calculadora); el agente no debe sembrar ni leer versiones
-    # (#230) namespaces que escribe el código de confianza de architecture/scripts, revelados al
-    # ampliar el barrido anti-deriva: provenance (evento:), task_pool (resultado:), generate_domain
-    # (dominio:), evaluation_protocol (eval:) y orchestrator (plan:). El agente no debe sembrarlos.
+    # (fusión #103) namespaces que antes vivían en AGENT_RESERVED_NAMESPACES_EXTRA (los escribe código
+    # de confianza; se leen SIN filtrar verified): prop (propiedades), uso (métricas de skills),
+    # inventario (SBOM), y los revelados por el barrido anti-deriva (#230): evento/resultado/dominio/
+    # eval/plan (provenance/task_pool/generate_domain/evaluation_protocol/orchestrator) + evidencia/
+    # obligacion/sim/registro_fuentes (objective/deontics/physical_verifier/self_ratification). Se
+    # funden en el espejo Lean (reservedNamespace) y en expected_reserved (test).
+    "prop:", "uso:", "inventario:",
     "evento:", "resultado:", "dominio:", "eval:", "plan:",
-    # (#230 round 2) namespaces construidos vía CONSTANTES/f-strings que el regex inline no veía:
-    # objective (evidencia:), deontics (obligacion:), physical_verifier (sim:) y self_ratification
-    # (registro_fuentes:). mcp:/mcp_receta:/mcp_obs: ya están en AGENT_RESERVED_NAMESPACES (línea 60).
     "evidencia:", "obligacion:", "sim:", "registro_fuentes:",
 )
+
+# (fusión #103) AGENT_RESERVED_NAMESPACES_EXTRA queda VACÍO: los 12 prefijos extra pasaron a la base
+# (espejados 1:1 en Lean `reservedNamespace` y pineados por test_refinement_lean). Se conserva el
+# nombre para compatibilidad con integraciones existentes (RESERVADOS_AGENTE_EXTRA).
+AGENT_RESERVED_NAMESPACES_EXTRA = ()
 ALL_AGENT_RESERVED_NAMESPACES = AGENT_RESERVED_NAMESPACES + AGENT_RESERVED_NAMESPACES_EXTRA
 
 # Previous public names remain available for existing integrations.

@@ -392,9 +392,13 @@ expected_reserved = {
     "skill_test:", "skill_uso:",
     "doc:", "cota:", "fuente:", "tool:", "entregable:", "verificacion:", "manifiesto:",
     "chat:", "artefacto:", "spec_ratificacion:", "mcp:", "mcp_receta:", "mcp_obs:",
+    # (fusión #103) prefijos extra fundidos en la base (antes AGENT_RESERVED_NAMESPACES_EXTRA)
+    "prop:", "uso:", "inventario:",
+    "evento:", "resultado:", "dominio:", "eval:", "plan:",
+    "evidencia:", "obligacion:", "sim:", "registro_fuentes:",
 }
 
-check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 34 prefijos (mirror 1:1 del Lean)",
+check("policy_agent_reserved_namespaces", "RESERVADOS_AGENTE = 46 prefijos (mirror 1:1 del Lean)",
       set(MF.AGENT_RESERVED_NAMESPACES) == expected_reserved,
       set(MF.AGENT_RESERVED_NAMESPACES) ^ expected_reserved)
 

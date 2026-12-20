@@ -145,6 +145,29 @@ def _complete_mirror():
     return bad == 0
 
 
+def _complete_reserved_mirror():
+    """(#103) mirror COMPLETO de `reservedNamespace`: TODO prefijo de AGENT_RESERVED_NAMESPACES
+    evalúa `reservedNamespace "<prefijo>x"` = true en Lean, más negativos. Cierra el 'mirror mantenido
+    a mano' (antes `expected_reserved` en test_refinement_lean.py era un set manual); ahora el espejo
+    se verifica mecánicamente contra Lean, no solo contra el set del test."""
+    prefixes = list(MF.AGENT_RESERVED_NAMESPACES)
+    exprs = [f'reservedNamespace "{p}x"' for p in prefixes]
+    exprs += ['reservedNamespace "auto:color"', 'reservedNamespace "color_perro"']
+    results = LA.eval_exprs(None, exprs)
+    bad = 0
+    for p, result in zip(prefixes, results):
+        if _norm(result) is not True:
+            bad += 1
+            check(f"reserved mirror: {p}", False, f"lean={result!r}")
+    for result in results[len(prefixes):]:
+        if _norm(result) is not False:
+            bad += 1
+            check("reserved mirror (negativo)", False, f"lean={result!r}")
+    check(f"mirror reservado completo ({len(prefixes)} prefijos + 2 negativos)", bad == 0,
+          f"{bad} desacuerdos de {len(results)} casos")
+    return bad == 0
+
+
 def main():
     try:
         results = LA.eval_probes()
@@ -168,6 +191,7 @@ def main():
               if s[0] in ("reserved", "agent", "gov", "trusted")))
 
     _complete_mirror()
+    _complete_reserved_mirror()
 
     print(f"\nRESULT: {len(FAIL)} FAIL  (diferencial {n_ok}/{len(results)})")
     sys.exit(1 if FAIL else 0)

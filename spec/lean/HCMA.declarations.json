@@ -1557,16 +1557,36 @@
       "tipo": "policy_agent_can_propose : agentAllows \"propuesta_write\" = true"
     },
     {
+      "axiomas": [],
+      "cuerpo": "def asciiLower (c : Char) : Char :=\n  if 'A' ≤ c && c ≤ 'Z' then Char.ofNat (c.toNat + 32) else c",
+      "derivado": false,
+      "hash": "1a2ea233e4ec1ac870a090f9208d713ced8af2b681271e0e4ef6891ee20379fa",
+      "kind": "def",
+      "nl": "Fold ASCII (A-Z → a-z) REDUCIBLE en el kernel (a diferencia de String.toLower, opaco). Es el\nespejo del \"solo ASCII toLower\" que el modelo documenta: la NFKC+casefold+confusables del CÓDIGO\nNO se modela (gap de fidelidad documentado).",
+      "nombre": "asciiLower",
+      "tipo": "asciiLower (c : Char) : Char"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def asciiPrefix (s : List Char) (pre : List Char) : Bool :=\n  match pre with\n  | [] => true\n  | p :: ps =>\n    match s with\n    | [] => false\n    | c :: cs => if c == p then asciiPrefix cs ps else false",
+      "derivado": false,
+      "hash": "e525c5d0f6a343cdad457c66189debf12240a70eb5f8ee65260849428f5ad23a",
+      "kind": "def",
+      "nl": "Chequeo de prefijo REDUCIBLE (List Char, char por char), reemplaza String.startsWith (opaco:\nreduce a toSlice.utf8ByteSize.ble que el kernel no evalúa). (#103) permite demostrar las\ninstancias `policy_agent_*` con `decide` en lugar de `native_decide` (saca el axioma del evaluador).",
+      "nombre": "asciiPrefix",
+      "tipo": "asciiPrefix (s pre : List Char) : Bool"
+    },
+    {
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
         "propext"
       ],
-      "cuerpo": "def reservedNamespace (key : String) : Bool :=\n  let k := key.toLower\n  k.startsWith \"incidente:\" || k.startsWith \"herramienta:\" || k.startsWith \"tarea:\"\n    || k.startsWith \"sesion:\" || k.startsWith \"pubkey:\" || k.startsWith \"accion_gobernada:\"\n    || k.startsWith \"autorizacion:\" || k.startsWith \"necesidad:\" || k.startsWith \"revocacion_pendiente:\"\n    || k.startsWith \"revocado:\" || k.startsWith \"intento:\"\n    || k.startsWith \"resp:\" || k.startsWith \"quorum_cambio_pendiente\" || k.startsWith \"alias:\"\n    || k.startsWith \"u:\" || k.startsWith \"chunk:\" || k.startsWith \"forecast:\"\n    || k.startsWith \"skill:\" || k.startsWith \"test:\" || k.startsWith \"skill_test:\"\n    || k.startsWith \"skill_uso:\" || k.startsWith \"doc:\" || k.startsWith \"cota:\"\n    || k.startsWith \"fuente:\" || k.startsWith \"tool:\" || k.startsWith \"entregable:\"\n    || k.startsWith \"verificacion:\" || k.startsWith \"manifiesto:\" || k.startsWith \"chat:\"\n    || k.startsWith \"artefacto:\" || k.startsWith \"spec_ratificacion:\"\n    || k.startsWith \"mcp:\" || k.startsWith \"mcp_receta:\" || k.startsWith \"mcp_obs:\"",
+      "cuerpo": "def reservedNamespace (key : String) : Bool :=\n  let k := (key.toList).map asciiLower\n  asciiPrefix k \"incidente:\".toList || asciiPrefix k \"herramienta:\".toList || asciiPrefix k \"tarea:\".toList\n    || asciiPrefix k \"sesion:\".toList || asciiPrefix k \"pubkey:\".toList || asciiPrefix k \"accion_gobernada:\".toList\n    || asciiPrefix k \"autorizacion:\".toList || asciiPrefix k \"necesidad:\".toList || asciiPrefix k \"revocacion_pendiente:\".toList\n    || asciiPrefix k \"revocado:\".toList || asciiPrefix k \"intento:\".toList\n    || asciiPrefix k \"resp:\".toList || asciiPrefix k \"quorum_cambio_pendiente\".toList || asciiPrefix k \"alias:\".toList\n    || asciiPrefix k \"u:\".toList || asciiPrefix k \"chunk:\".toList || asciiPrefix k \"forecast:\".toList\n    || asciiPrefix k \"skill:\".toList || asciiPrefix k \"test:\".toList || asciiPrefix k \"skill_test:\".toList\n    || asciiPrefix k \"skill_uso:\".toList || asciiPrefix k \"doc:\".toList || asciiPrefix k \"cota:\".toList\n    || asciiPrefix k \"fuente:\".toList || asciiPrefix k \"tool:\".toList || asciiPrefix k \"entregable:\".toList\n    || asciiPrefix k \"verificacion:\".toList || asciiPrefix k \"manifiesto:\".toList || asciiPrefix k \"chat:\".toList\n    || asciiPrefix k \"artefacto:\".toList || asciiPrefix k \"spec_ratificacion:\".toList\n    || asciiPrefix k \"mcp:\".toList || asciiPrefix k \"mcp_receta:\".toList || asciiPrefix k \"mcp_obs:\".toList\n    || asciiPrefix k \"prop:\".toList || asciiPrefix k \"uso:\".toList || asciiPrefix k \"inventario:\".toList\n    || asciiPrefix k \"evento:\".toList || asciiPrefix k \"resultado:\".toList || asciiPrefix k \"dominio:\".toList\n    || asciiPrefix k \"eval:\".toList || asciiPrefix k \"plan:\".toList\n    || asciiPrefix k \"evidencia:\".toList || asciiPrefix k \"obligacion:\".toList || asciiPrefix k \"sim:\".toList\n    || asciiPrefix k \"registro_fuentes:\".toList",
       "derivado": false,
-      "hash": "2af2b9eddcb44499eaad4a576f2229748e7569444f78e2e2060fad6f063807d9",
+      "hash": "6ea6f8a24740c2049fadb972b70a0dd0a37750b9261d4314e1a4a6d5d6c7f8f4",
       "kind": "def",
-      "nl": "¿La key empieza por un namespace reservado? (solo ASCII toLower, sin NFKC; 34 prefijos, mirror de RESERVADOS_AGENTE).",
+      "nl": "¿La key empieza por un namespace reservado? (46 prefijos, mirror 1:1 de RESERVADOS_AGENTE; solo\nASCII toLower, sin NFKC — la higiene del código NO se modela).",
       "nombre": "reservedNamespace",
       "tipo": "reservedNamespace (key : String) : Bool"
     },
@@ -1614,13 +1634,12 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_cannot_write_private._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "b51f15645ee763990626c4620d3ca3ed7361fd14e1a6b0869030d5d2c5f7fc35",
+      "hash": "83086457bf6f9f460448ff72468b941ecd8dbde884c152159c8fd6a7a4aa6312",
       "kind": "theorem",
-      "nl": "Tether (instancias): prefijos reservados concretos se rechazan; un key normal se acepta.\n(native_decide: evalúa `toLower` sobre literales; `simp` no reduce `String.toLower`.)",
+      "nl": "Tether (instancias): prefijos reservados concretos se rechazan; un key normal se acepta.\n(#103) `decide` (kernel): gracias a asciiLower/asciiPrefix (reducibles) ya NO hace falta\nnative_decide — se elimina el axioma del evaluador compilado para estas instancias.",
       "nombre": "policy_agent_cannot_write_private",
       "tipo": "policy_agent_cannot_write_private : agentWriteAllowed \"u:alice:color\" = false"
     },
@@ -1628,11 +1647,10 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_cannot_write_chunk._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "8c9baeea205fcce858f6c7bee73a97549c3de5db018dbfe259f3e09c6256d4a8",
+      "hash": "1a5ba0b613879dc629a6444f3c3f4657131e0be95357abb380286bead333c4c0",
       "kind": "theorem",
       "nl": "",
       "nombre": "policy_agent_cannot_write_chunk",
@@ -1642,11 +1660,10 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_cannot_write_chunk_uppercase._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "2a30cf8c5699fef96afe71249e0b1f88a2f66fefebac03ea2878a5d403fa523e",
+      "hash": "afee423c14088bcbb56fd482f0f6f8f9afab414c781675dd9b5238b3ac3a2c9f",
       "kind": "theorem",
       "nl": "(case-insensitive) el bypass por mayúsculas que cerramos en monitor_facade (NFKC+casefold).",
       "nombre": "policy_agent_cannot_write_chunk_uppercase",
@@ -1656,11 +1673,10 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_cannot_write_private_uppercase._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "4ad03058eb9cff359478f1bd32c5a1a1509c3230cdc6003c87d48cdb99a36316",
+      "hash": "c6ec4233de4a7e741515f121338057c2abb10953b587ca69770545766b6b920c",
       "kind": "theorem",
       "nl": "",
       "nombre": "policy_agent_cannot_write_private_uppercase",
@@ -1670,11 +1686,10 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_cannot_write_forecast._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "a57505d32a185c0f993e99d0283241379b241620789b931e126b4d231c7a7b06",
+      "hash": "c4c44988befd566b47bab71249888c14736e086cb8accd8eb197cf9b95ef84a1",
       "kind": "theorem",
       "nl": "",
       "nombre": "policy_agent_cannot_write_forecast",
@@ -1684,11 +1699,10 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_cannot_write_tool_en._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "9133610d7a1454d520142f84553e02f677a5eb5aee4ede5133c0d2eb5a628cba",
+      "hash": "ab96d78620e0ba1efc10f58ea8edb7146bedc333022b460949dd4ac84d88707e",
       "kind": "theorem",
       "nl": "",
       "nombre": "policy_agent_cannot_write_tool_en",
@@ -1698,11 +1712,10 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_cannot_write_herramienta_es._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "7470f4e7a36404ca9f9b8b25899c071a160f2a91913c38dc91a7bf6be6beb234",
+      "hash": "ce950c20ef5197cbe60f1bc76d853ef58e898d4b2ed1deed62775690e0e7ad34",
       "kind": "theorem",
       "nl": "",
       "nombre": "policy_agent_cannot_write_herramienta_es",
@@ -1712,11 +1725,10 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_cannot_write_quorum_no_colon._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "14b056f189f28d06fe9ca01ecd163bcb8df33d8bf1b316d60ddad47ac839db0b",
+      "hash": "4f7a0aafe73f4ed1ce0c022b3c1934ba731a8fc9e420da9e632fccb79cfe0b28",
       "kind": "theorem",
       "nl": "",
       "nombre": "policy_agent_cannot_write_quorum_no_colon",
@@ -1726,11 +1738,10 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_cannot_write_spec_ratificacion._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "9eb48febfb4a73360ff9135a622258782130da23c10bc7f64971e005adde683e",
+      "hash": "820354ab1c8743a0790a9dd822bc851c6636452d0f37864b3dad3f1dd831531c",
       "kind": "theorem",
       "nl": "",
       "nombre": "policy_agent_cannot_write_spec_ratificacion",
@@ -1740,11 +1751,10 @@
       "axiomas": [
         "Classical.choice",
         "Quot.sound",
-        "policy_agent_can_write_normal_key._native.native_decide.ax_1_1",
         "propext"
       ],
       "derivado": true,
-      "hash": "f7bd1ec24b885a2f929def6c303e9baf398c1a5755a95f4a474a0b20cc89a0f8",
+      "hash": "bd2906e193b9523031a89e8a4edfd612fce91c2daf9f8bee2546b5371dccc342",
       "kind": "theorem",
       "nl": "",
       "nombre": "policy_agent_can_write_normal_key",
@@ -1897,7 +1907,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "26ed0bec298d85fc25d18fb2f9c2b00526391b3a70a4e7f0db0b4314d3fdbed9",
+  "lean_sha256": "a3a0938060ca3567a947cd07b532786fb9f9a5e61a38fe75df07b6c1020b1e76",
   "nl_origen": "modelo",
   "schema": 3
 }
