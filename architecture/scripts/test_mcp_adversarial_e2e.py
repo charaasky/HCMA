@@ -17,6 +17,10 @@ las fronteras REALES que los tests unitarios no cubren (esos inyectan `_post_jso
   [4] ingesta hostil: un lote multi-registro (válido + hostil) se rechaza ENTERO sin escrituras
       parciales en mcp:/mcp_obs:.
 
+El flujo `tools/call` corre `initialize` → `tools/call` contra el `hash_schema` PINEADO del catálogo
+(`MC.hash_tool`), SIN re-consultar `tools/list` en cada llamada: el schema validado en la frontera es
+el pineado, no el que el servidor hostil declare dinámicamente.
+
 No toca red real: todo el upstream es 127.0.0.1 con TLS local (mismo patrón que test_llm_egress.py).
 Exit 0 = OK, 1 = FAIL.
 """
@@ -26,6 +30,7 @@ import json
 import os
 import socket
 import ssl
+import shutil
 import struct
 import subprocess
 import sys
@@ -227,6 +232,32 @@ finally:
     socket.getaddrinfo = real_gai
 check("DNS rebinding: lista [pública, privada] => bloqueado", r.get("stage") == "bloqueado", r)
 
+# follow-up (#179): DNS rebinding SECUENCIAL (TOCTOU). La defensa es resolver UNA vez y conectar a
+# la IP PINEADA (_ConnPinned), sin re-resolver entre el chequeo y connect(). Un resolver que en la
+# 1ª consulta devuelve una IP pública y en la 2ª una privada NO debe provocar que el daemon conecte
+# a la privada: se conecta a la IP de la 1ª resolución.
+seen = {"calls": 0, "ip": None}
+
+def _seq_resolver(host, port):
+    seen["calls"] += 1
+    if seen["calls"] == 1:
+        return ["93.184.216.34"]   # pública (example.com), la IP validada
+    return ["169.254.169.254"]      # 2ª consulta => privada (link-local)
+
+_orig_create_conn = socket.create_connection
+def _fake_create_conn(addr, timeout=None, source_address=None):
+    seen["ip"] = addr[0]
+    raise OSError("sin red real (test): no se conecta")
+socket.create_connection = _fake_create_conn
+try:
+    _atender("initialize", _server_cfg("/", hostile.port), hostile.port, CTX,
+             resolver=_seq_resolver, audit=audit)
+finally:
+    socket.create_connection = _orig_create_conn
+check("DNS rebinding secuencial: resuelve UNA vez (sin re-resolver)", seen["calls"] == 1, seen)
+check("DNS rebinding secuencial: conecta a la IP de la 1ª resolución (pública, no la privada)",
+      seen["ip"] == "93.184.216.34", seen)
+
 # TLS inválido (no confía en el self-signed) => stage tls
 r, _ = _atender("initialize", _server_cfg("/", hostile.port), hostile.port, ssl.create_default_context(), audit=audit)
 check("cert no confiable => stage tls", r.get("stage") == "tls", r)
@@ -290,14 +321,17 @@ class _Daemon:
 
 
 # peer UID no autorizado
-d2 = _Daemon(tempfile.mkdtemp(prefix="mcpd_"), _tool_cfg("/", hostile.port), CTX,
-             uids={os.getuid() + 12345})
-with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as un:
-    un.connect(d2.path)
-    denied, _ = P.receive(un, max_body=P.MAX_RESP_BODY)
-check("peer UID no autorizado => bloqueado", denied.get("ok") is False
-      and denied.get("stage") == "bloqueado" and "no autorizado" in denied.get("error", ""), denied)
-d2.stop()
+d2_dir = tempfile.mkdtemp(prefix="mcpd_")
+d2 = _Daemon(d2_dir, _tool_cfg("/", hostile.port), CTX, uids={os.getuid() + 12345})
+try:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as un:
+        un.connect(d2.path)
+        denied, _ = P.receive(un, max_body=P.MAX_RESP_BODY)
+    check("peer UID no autorizado => bloqueado", denied.get("ok") is False
+          and denied.get("stage") == "bloqueado" and "no autorizado" in denied.get("error", ""), denied)
+finally:
+    d2.stop()
+    shutil.rmtree(d2_dir, ignore_errors=True)
 
 # framing hostil: body declarado > tope ANTES de leer
 a, b = socket.socketpair()
@@ -398,6 +432,10 @@ MC.revoke_server(m2, "proveedor-docs", "humano", "off")
 reg2 = m2.current_raw("mcp:proveedor-docs:search_docs:doc-1")
 check("revocar server => stale en cascada", reg2["stale"] is True, reg2)
 
-hostile.stop()
-print("\nRESULTADO: %d FAIL" % len(FAIL))
-sys.exit(1 if FAIL else 0)
+try:
+    print("\nRESULTADO: %d FAIL" % len(FAIL))
+    sys.exit(1 if FAIL else 0)
+finally:
+    # higiene (#179 follow-up): liberar servidor HTTPS y el mkdtemp aun si una excepción interrumpe.
+    hostile.stop()
+    shutil.rmtree(tmp, ignore_errors=True)
