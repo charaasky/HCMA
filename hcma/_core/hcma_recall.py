@@ -221,7 +221,8 @@ def resolve(query, memory, top_k=5, user=None):
         # TODOS los hits (hechos, no alias) no dejan residuo; si ALGUNO deja residuo, es
         # HIT_CONTEXTUAL (el LLM responde, advisory). Las aristas alias:* son metadata de
         # indirección, no hechos que respondan: no participan de la decisión.
-        facts = [h for h in hits if not (h["fact"].get("key") or "").startswith("alias:")]
+        facts = [h for h in hits
+                 if not _strip_private_prefix(h["fact"].get("key") or "").startswith("alias:")]
         base = facts or hits
         puros = [h for h in base if not h["residuo"]]
         all_puros = len(puros) == len(base)
@@ -246,7 +247,8 @@ def resolve(query, memory, top_k=5, user=None):
     hits_c, relevant_c = _evaluate(cands_c, Q)
 
     if hits_c:
-        facts_c = [h for h in hits_c if not (h["fact"].get("key") or "").startswith("alias:")]
+        facts_c = [h for h in hits_c
+                   if not _strip_private_prefix(h["fact"].get("key") or "").startswith("alias:")]
         base_c = facts_c or hits_c
         puros_c = [h for h in base_c if not h["residuo"]]
         all_puros_c = len(puros_c) == len(base_c)
