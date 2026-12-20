@@ -12,8 +12,8 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/230-daemons-accept-services-keyguard`
-- **HEAD:** `00527a3`
-- **en-vuelo:** **#230** implementado (accept() no bloqueante en saturación, `_show_cached` single-flight, cobertura anti-deriva de `test_agent_key_guard` → 5 namespaces en `EXTRA`). Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR pendiente de abrir → frenar para revisión humana + CI verde.**
+- **HEAD:** `4f1cef8`
+- **en-vuelo:** **#230** implementado + revisión pre-merge (round 2): accept() no bloqueante, `_show_cached` single-flight, escáner anti-deriva ampliado a constantes/f-strings y reserva de `evidencia:`/`obligacion:`/`sim:`/`registro_fuentes:`. Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR #246 abierto, esperando CI 8/8 verde + revisión humana del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
