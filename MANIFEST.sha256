@@ -1,5 +1,5 @@
 {
- "commit": "e968a32b17d844f5076a2cc8334025d70d7e3bfa",
+ "commit": "f10796bb1e2f54d9a5ad3d1c5d44f71a24b2f03b",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -386,7 +386,7 @@
   "architecture/scripts/test_ablation.py": "4860c06961c8089cd4df195723ba7f41bafccc83d06acdfcdda3d3ee3509c32a",
   "architecture/scripts/test_ablation_guard.py": "bdf1834b34288f6d241e98f12197ed6227897a1d594468821dd83db436cbc6c0",
   "architecture/scripts/test_action_governance.py": "3d897134496be012b0e0954cf647ac3d346cd10f8e130dc2105581240397acfa",
-  "architecture/scripts/test_agent_key_guard.py": "f1ffe021741ebfab8c9ee4d255d27209dae8c88701728ee1140a83269cea5e2e",
+  "architecture/scripts/test_agent_key_guard.py": "844b7dc3d894ce2dea071424676a235e3c5b4188eafaefc424fe87eb7e47cadf",
   "architecture/scripts/test_agent_launcher_bwrap.py": "52275c703533de568a694f2b62b31a6c7bb0e0eeba6b021cd0343658dd813740",
   "architecture/scripts/test_agent_launcher_log.py": "a71b0d5a0b6aa2176e10986828332451cd6b3ebe0b92068adebb1364b9061f78",
   "architecture/scripts/test_anchor_signature.py": "7bf663245dc6c52ba4c6dae996c838b86a40d5cf4a29de93d50a20ad08f4467f",
@@ -584,7 +584,7 @@
   "hcma/__init__.py": "30e8cc6d3b0d943db22442f1c1b6b731d123bce663e377f8dc0d26b64295df6a",
   "hcma/_core/__init__.py": "69564ad1053cc79ecc9d965bcba962252fe5924c28fbe2444760b675ba9ddb7a",
   "hcma/_core/ablation.py": "487cb0f4cef386d15b78229074d3ad0c06d47107106718d2f87e4cb48e0b80dd",
-  "hcma/_core/agent_policy.py": "0410844c4d023cd6551f9e805efc866ae74c7b14bb949010aec81a4f708ebe1e",
+  "hcma/_core/agent_policy.py": "4b0c70877b4171d443c7e724dccdabbe205d8f8c1ef811881c9047df8d14ef1a",
   "hcma/_core/artifact.py": "560f167dd45076709e8996c4b990b217251962a32062a9441f627e6f64d9649d",
   "hcma/_core/asymmetric_signature.py": "c5ad22f5d781864a79212d3644282f752a60765b0b71f7715d11beb72f23fb9b",
   "hcma/_core/hcma_recall.py": "4a932d25864a28bba0c97e87e6f0a2f52e550072545ca69daf5d14cc81a142f9",
