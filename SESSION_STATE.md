@@ -11,15 +11,18 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/262-ci-lean-decide-diffs`
-- **HEAD:** `ceaf735`
-- **en-vuelo:** **#262 (pre-merge)** — en `feature/262-ci-lean-decide-diffs` (PR, `Closes #262`): `T6_*` `native_decide`→`decide` (ya **NO queda `native_decide` en ningún teorema**); **disjunción general de canales** `policy_agent_gov_disjoint` (`agentAllows op = true → governanceOp op = false`) — sí demostrable: `agentAllows` es disjunción finita de 12 literales, `rcases` sustituye `op` por cada literal y `governanceOp` reduce a `false`; `HCMA.declarations.json` regenerado (**170 decls**, **66 mandatorias** — el teorema es `kind=theorem`, fuera del set mandatorio por defecto); `ci.yml` cachea+instala `elan`/`lean` 4.36.0 (toolchain pineado) para compilar `HCMA.lean` y correr `test_lean_differential`+`test_lean_spec_audit` en CI; `test_lean_differential.py` con `sys.exit(main())` + `SKIP:` explícito (dependencia ausente) y `_lean_reserved_prefixes()` que falla explícito si `reservedNamespace` deja de usar `asciiPrefix k "..."` (sin ramas opacas ignoradas). Docs (`README.md` + `spec/lean/README.md` + `docs/explicar_lean.md`) sin `native_decide` residual. Manifest re-firmado (`ceaf735`, `f8577224…`). **Freno: CI 8/8 verde + revisión del diff.**
+- **branch:** `main`
+- **HEAD:** `b2e9a32`
+- **en-vuelo:** **CORTE post-merge #262** — `#262` MERGEADO (PR #263, merge commit `b2e9a32`, sin squash): `T6_*` `native_decide`→`decide`, **disjunción general** `policy_agent_gov_disjoint`, `ci.yml` con `elan`/`lean` 4.36.0 cacheado, `sys.exit(main())` + `SKIP:` explícito. Manifest `f8577224…` (650 archivos) en sync, CI 8/8 verde. Próximo frente ejecutable sin KVM: **#179** (auditoría red-team MCP E2E). Nota: bootstrap de `elan` en `ci.yml` (`curl ... | sh`) NO pineado por SHA-256 (cache protege velocidad, no integridad del instalador) — follow-up.
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
   · **#205** — signing oracle del dashboard (decisión de arquitectura: aprobación out-of-band vs. asumirlo como límite del modelo de amenazas).
   · **#117** — benchmark con prompts naturales + baseline RAG (requiere datos externos y cómputo).
 - **pendiente:**
+  · _(follow-up #262, supply-chain)_ pinear por SHA-256 el instalador de `elan` en `ci.yml`
+  (`curl ... | sh` hoy sin pin: la cache de ~796 MB protege velocidad, no integridad del script de
+  bootstrap). A futuro: descargar `elan-init.sh` a un archivo y verificar hash antes de ejecutarlo.
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
   `tools`; `servers` (host/port/auth/key_file, root-owned) queda inmutable para el plano web (si no, un
@@ -257,6 +260,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#262 MERGEADO** (PR #263, merge commit `b2e9a32`, sin squash): `T6_*` → `decide` + disjunción general `policy_agent_gov_disjoint` + `elan`/`lean` 4.36.0 cacheado en CI + `sys.exit(main())`/`SKIP:` explícito. CI 8/8 verde (`3m4s`, cache tibia). Post-merge (docs-only, directo en `main`, sin re-firmar): `README.md` §"Lean proofs (R2)" ya no afirma disjunción sin prueba general ni mirror a mano; `SESSION_STATE.md` suma la nota del bootstrap `elan` sin SHA-256 pineado. Próximo: **#179** (auditoría red-team MCP E2E).
 
 - `2026-12-20` · agente · **#262 (pre-merge)** — en `feature/262-ci-lean-decide-diffs` (PR, `Closes #262`): `T6_small_key_full`/`T6_small_key_under`/`T6_large_key_two_thirds` pasan de `native_decide` a `decide` (ya **NO queda `native_decide` en ningún teorema**; solo en comentarios/ataques de red-team). **Disjunción general** `policy_agent_gov_disjoint` (`agentAllows op = true → governanceOp op = false`): SÍ demostrable — `agentAllows` es disjunción finita de 12 literales, `rcases` sustituye `op` por cada literal y `governanceOp` reduce a `false` (corrige el comentario que la afirmaba indemostrable por infinitud de `String`). `HCMA.declarations.json` regenerado (**170 decls**, **66 mandatorias**; el teorema es `kind=theorem`, fuera del set mandatorio por defecto). `ci.yml` cachea (`actions/cache@v4`, key por `lean-toolchain`) + instala `elan`/`lean` 4.36.0 para compilar `HCMA.lean` y correr `test_lean_differential` + `test_lean_spec_audit` en CI. `test_lean_differential.py` con `sys.exit(main())` (el `return 1` ya no se ignora) + `SKIP: lean no disponible (dependencia ausente...)` cuando falta el binario (matchea `ALLOWED_SKIP_PATTERNS`; no usar `lean` suelto que matchearía `clean`); `_lean_reserved_prefixes()` ahora falla explícito si `reservedNamespace` deja de usar cláusulas `asciiPrefix k "..."` (sin ramas opacas ignoradas). Docs (`README.md` + `spec/lean/README.md` + `docs/explicar_lean.md`) sin `native_decide` residual. Manifest re-firmado (`ceaf735`, `f8577224…`, 650 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 

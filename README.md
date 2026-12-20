@@ -210,12 +210,13 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   Execution conformance is asserted in `architecture/scripts/test_refinement_lean.py` (each Lean
   theorem mapped to the real `sqlite_memory.py` + `epoch.py`). A Tether-style policy layer is also
   started in Lean (`policy_agent_*`): the agent's allowlist rejects the sampled governance ops as
-  *concrete instances* (not a general set-disjointness proof — `governanceOp` has no theorem yet),
-  `reservedNamespace` lists the same prefixes as `monitor_facade.RESERVADOS_AGENTE` (a
-  hand-maintained mirror, pinned by `test_refinement_lean.py` against the Python tuple, not
-  mechanically read from the `.lean`), and quorum requires N distinct validators
-  (`countDistinct`/`quorumSatisfied`, proposer excluded). See `docs/verification_strategy.md` for
-  the full determinism vs Lean vs ML strategy.
+  *concrete instances*, plus a **general set-disjointness theorem** `policy_agent_gov_disjoint`
+  (`agentAllows op = true → governanceOp op = false`, by case analysis over the 12 finite literals
+  of `agentAllows`), `reservedNamespace` lists the same prefixes as
+  `monitor_facade.RESERVADOS_AGENTE` (verified **bidirectionally** — `test_lean_differential.py`
+  mechanically parses the `.lean` and asserts `reservedNamespace == AGENT_RESERVED_NAMESPACES`), and
+  quorum requires N distinct validators (`countDistinct`/`quorumSatisfied`, proposer excluded). See
+  `docs/verification_strategy.md` for the full determinism vs Lean vs ML strategy.
 - **Tamper-evidence hardening (verify + auditor)** — `verify()` and the independent read-only
   auditor (`hcma_audit.py`) detect the full surface: hash-chain, fact↔log (including immutable
   fields `fuente`/`verified`/`meta`), nonces, claims (`claim_duplicado`), scope
