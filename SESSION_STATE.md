@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/230-daemons-accept-services-keyguard`
-- **HEAD:** `4f1cef8`
-- **en-vuelo:** **#230** implementado + revisión pre-merge (round 2): accept() no bloqueante, `_show_cached` single-flight, escáner anti-deriva ampliado a constantes/f-strings y reserva de `evidencia:`/`obligacion:`/`sim:`/`registro_fuentes:`. Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR #246 abierto, esperando CI 8/8 verde + revisión humana del diff.**
+- **branch:** `main`
+- **HEAD:** `b7b4eb7`
+- **en-vuelo:** _(vacío)_ — **#230 MERGEADO** (#246, `b7b4eb7`). Backlog: **#242** (provenance HMAC→asimétrica) y **#231** (validación dinámica VM + fuzzing) abiertos. **3 P1 de la pasada 5 ahora con issue**: #247 (`physical_verifier` objective==0→coherente=True), #248 (fuga API key OpenRouter en `filtro._llm_judge`), #249 (`skill_lib`/`skill_builder` I3 + tolerancias ignoradas en `_evaluate_direct`).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -65,6 +65,10 @@ _(vacío)_
   **#188** (ancla_firmada), **#189** (ttyS0), **#190** (Chrome→pymupdf + calculator→bwrap), **#191**
   (atestación contención), **#192** (firmas fuera del dashboard → daemon hcma-signer), **#195**
   (watermark `_memory_soc`/`_memory_events`), **skill_lib** (impl LLM→bwrap, sin issue propio).
+  **#209**, **#218**–**#230** (auditoría 7 pasadas, 14 issues cerrados en orden: #209 quórum+payload,
+  #218 Core/Auditoría, #219 Dashboard/Auth/DoS, #220 Deploy/Privilegios/CI, #221 Ingesta,
+  #222 security_scan, #223 tool_supervisor, #224 sign_checkpoint+mcp key_file, #225 concurrencia,
+  #226 colisión hcma-llm, #227 deploy/audit, #228 deploy/setup, #229 recall/parsers, #230 daemons/tests).
 - **decisión (pin autoritativo):** `LEAN_IMAGE_SHA256` se genera SIEMPRE por **red**. El cache
   (`HCMA_BUILD_CACHE=1`) es solo dev-local: content-equivalente pero NO bit-idéntico (mtimes +
   `env`/`tmp`), no usar para el artefacto canónico.
@@ -207,6 +211,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#230 MERGEADO** (#246, merge commit `b7b4eb7`, no squash): `accept()` no bloqueante (llm/mcp egress), `_show_cached` single-flight, escáner anti-deriva ampliado a constantes/f-strings + reserva `evidencia:`/`obligacion:`/`sim:`/`registro_fuentes:` (mcp:* ya en base). CI 8/8 verde, manifest firmado alcanzable en `main` (`f8577224…`). Rama borrada. **Catch-up del historial** (las sesiones #225–#229 no dejaron línea): #225→#240 (`0a0e20e`), #226→#241 (`5e15c76`), #227→#243 (`6dcb196`), #228→#244 (`17efd20`), #229→#245 (`a3135c6`). **Abiertos 3 P1 de la pasada 5** (sin issue previo): #247 `physical_verifier` objective==0→coherente=True, #248 fuga API key OpenRouter en `filtro._llm_judge`, #249 `skill_lib`/`skill_builder` I3 + tolerancias ignoradas. **Próximo: #242** (provenance HMAC→asimétrica) o **#231** (dinámica), según instrucción.
 
 - `2026-12-19` · agente · **#224 MERGEADO** (#239, merge commit `e70016f`, no squash): `sign_checkpoint._generate_key` 0600/atómico + `write_anchor` atómico + `mcp_egress._credencial` confina `key_file` a `keys_dir` (con `isinstance`/`ValueError` y thread-eo de `keys_dir` por `_post_jsonrpc`/`_tools_call_once`/`atender`). CI 8/8 verde. Manifest firmado (`513955c`) alcanzable en `main`, 648 archivos, `f8577224…`. Rama borrada. **Próximo: #225** (concurrencia).
 
