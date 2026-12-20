@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/256-ci-hardening`
-- **HEAD:** `a5a66ff`
-- **en-vuelo:** **#256 (CI hardening)** implementado (**PR #257** abierto): `pip install --require-hashes -r requirements.lock` (lock verificado con `pymupdf==2.2` completo) + Bandit ampliado a firecracker/px-motor/deploy + `hcma_attest.py`/`upgrade_architecture.py` + `__version__` 0.2.0 + `HMCA.git`→`HCMA.git` + quitar `2>/dev/null || true` en `build_rootfs_agent.sh`. **Abiertos 4 issues nuevos**: #256 (CI), #255 (`memory_soc` Unicode+ReDoS), #254 (`dense_retrieval_service`+`mcp_ingestor`), #253 (metadato esquema en ancla.sig/checkpoint.sig + docs PQC). **Freno: esperar CI 8/8 verde + revisión del diff.**
+- **branch:** `main`
+- **HEAD:** `64088eb`
+- **en-vuelo:** _(vacío)_ — **#256 MERGEADO** (#257, `64088eb`, no squash): `--require-hashes -r requirements.lock` (verificado `pymupdf==2.2` completo) + Bandit ampliado (firecracker/px-motor/deploy + `hcma_attest.py`/`upgrade_architecture.py` + `hcma-ctl` por stdin) + `__version__` 0.2.0 + `HMCA.git`→`HCMA.git` + quitar `2>/dev/null || true` en `build_rootfs_agent.sh`. **Notas**: `ci.yml` SÍ está en `MANIFEST.sha256` (re-firmado); gid `981` hardcodeado en los 5 `config.json` de gVisor NO coincide con `hcma-agent` en todos los hosts (en esta máquina `gid=968`) — residual gVisor legacy sin issue. Próximo: **#255** (`memory_soc` Unicode+ReDoS) → **#254** → **#253**.
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
