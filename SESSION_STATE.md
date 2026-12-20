@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `f61b879`
-- **en-vuelo:** _(vacío)_ — **#247/#248/#249 MERGEADO** (#250, `f61b879`, no squash; los 3 P1 cerrados vía `Closes`): `physical_verifier` objective==0/None/NaN/bool → coherente False; `filtro._llm_judge` https-only + origin-binding de la key OpenRouter + gateway pineado + `error` sin key; `skill_lib`/`skill_builder` I3 por `(impl_hash, spec_version, entrypoint)` + `_compare` fail-closed no-dict + `_evaluate_direct` delega en `_compare`. CI 8/8 verde. **Backlog 0 P1 abiertos.** Próximo: **#242** (provenance HMAC→asimétrica) y luego **#231** (dinámica).
+- **branch:** `feature/242-provenance-asymmetric`
+- **HEAD:** `02346f5`
+- **en-vuelo:** **#242** implementado (**PR #251** abierto): migración de `provenance`/`objective`/`signed_manifest`/`topology_ratification` de HMAC simétrico a firma asimétrica (dominios `procedencia`/`objetivo`/`manifiesto`/`topologia`; verificación solo con pública; firma con `private_key_bytes` del lado humano/CLI). Eliminado `_human_key`/`_message_human`/`HCMA_HUMANO_HMAC_KEY`; tests migrados con `install_test_key()` (par efímero + pin). Suite 360 passed / 262 subtests; manifest re-firmado (`02346f5`, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión humana del diff antes del merge.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
