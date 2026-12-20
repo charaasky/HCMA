@@ -1,5 +1,5 @@
 {
- "commit": "7e43da27b7c4ece2adf025e722ab5090029ffc68",
+ "commit": "2aec80b7ca99eb684199cb161049577457fe32c8",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -435,6 +435,7 @@
   "architecture/scripts/test_forecast.py": "1b541e2ae7cada518b64891f040320c7cad32eca9ed428d5b7bb97a050f626dd",
   "architecture/scripts/test_forecast_compare.py": "2726a6962ba5786010b91b27f56eb25d34cc76f92bb8590d5ff554438d30f4a4",
   "architecture/scripts/test_forecast_signal.py": "d96d24c04394424130f01ea7c6dc2c6a52de050f04d13a43f2ab33b611e7ce2f",
+  "architecture/scripts/test_fuzz_frontera.py": "b0803cf96cd28084f3c50d93f8a9c17e70208ce711b86ee7c717cc8de75b82a5",
   "architecture/scripts/test_generate_domain_candidate.py": "fee938d4526563f22f931c991f93638f9a5199abfe80f2c2e8a0a9baa54eae4a",
   "architecture/scripts/test_get_version.py": "9bea100e2ab1ccf5dfa950b4c436f110fdeed42a5eeba40d8dc25b050364194b",
   "architecture/scripts/test_golden.py": "f8c048c3635f5b7bf233f47875169dc23b4d9e2bb5bdc1b59750e91439a54a3e",
