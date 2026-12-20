@@ -1,5 +1,5 @@
 {
- "commit": "06385b70a4f7353defe39a04a7430abe848f812c",
+ "commit": "bf158ab8ba271d9d05324e3a781224d0b9ef2ff5",
  "files": {
   ".github/workflows/ci.yml": "c1b9bb998a9b043e8934a940bd92c1f393ff7773e00621d8cb68b6cf2d455aff",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -545,7 +545,7 @@
   "architecture/scripts/test_tool_lifecycle_e2e.py": "ca891e05310b642a1990c6d272e5582265c8627e744968d9ac1e44065a0ad3c1",
   "architecture/scripts/test_tool_vsock.py": "fac1b5dca3eb128882077e538e057ab25d2d3b560093e306eb9cc9401a3d1f17",
   "architecture/scripts/test_topology.py": "befed8fe48e6bb0372773c51eb332fffa709628a6dfe6188d78405970e0d9b3e",
-  "architecture/scripts/test_vcs.py": "abb48b164afa0504e41ebc9675dfa2f006cd7d2392aaa27e71d4bbc2695bed04",
+  "architecture/scripts/test_vcs.py": "652c5b9ae6138fee82ade81b726744704b5c4844df08265402c6e717382ddd76",
   "architecture/scripts/test_vcs_redteam.py": "96b4fcabda50f017f6325b874888e238c9c4a1e63e60506da0d47cb0ef67282b",
   "architecture/scripts/test_verify_guarantee.py": "8e4147c46cad71892569f89cc7ecfdd5c58e0e6986fa75c6316724cfac3381bf",
   "architecture/scripts/test_verify_incremental.py": "fa79c8b55ee921c8faff421fe092ef8da385c27e05945efc03eec260aba40ff9",
@@ -574,7 +574,7 @@
   "architecture/scripts/topology.py": "36d5039c8b6b1cff46456faa3c8a6b6d279381e7f325f973f4b2e291df68f1b1",
   "architecture/scripts/topology_ratification.py": "d6e55268ed41eef3708efcbee780b792da7af042fce6037f18752600dddcf401",
   "architecture/scripts/topology_to_schematic.py": "e33e344e202535663b5871b76e9a6aa801c7f59c4bcf6cf2de878146abfc3fde",
-  "architecture/scripts/vcs.py": "25a5fadf4375053bb8f05454b995d75a4c358ca21c59fcae81b951b5f8bde511",
+  "architecture/scripts/vcs.py": "a56f43b6aefd56d00cfd03ef29fc86075b7883b777cb8d4aa8388c2293a2d89f",
   "architecture/scripts/verify_omega_94_case.py": "49607aa8bc0f0f7b308e973225b3d9db5f6e1dddfea8ec3a35df385071479209",
   "architecture/scripts/vm_config.py": "ba05ed021c66f4a0adaef0515889ab5f2c81310e08e7d2b9ceb14a05eaa4ff16",
   "architecture/scripts/work_verification.py": "8978a2eb63a5c9bdca1900018d954e64bab37d2796039e95949efc27517baee8",
