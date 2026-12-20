@@ -68,6 +68,14 @@ AGENT_RESERVED_NAMESPACES_EXTRA = (
     "prop:",  # alias de propiedad (create_property); prop_targets() lee SIN filtrar verified
     "uso:",   # contador de uso de skills (skill_lib.record_usage); skills.py lee SIN filtrar verified
     "inventario:",  # SBOM (inventory.register, source=calculadora); el agente no debe sembrar ni leer versiones
+    # (#230) namespaces que escribe el código de confianza de architecture/scripts, revelados al
+    # ampliar el barrido anti-deriva: provenance (evento:), task_pool (resultado:), generate_domain
+    # (dominio:), evaluation_protocol (eval:) y orchestrator (plan:). El agente no debe sembrarlos.
+    "evento:", "resultado:", "dominio:", "eval:", "plan:",
+    # (#230 round 2) namespaces construidos vía CONSTANTES/f-strings que el regex inline no veía:
+    # objective (evidencia:), deontics (obligacion:), physical_verifier (sim:) y self_ratification
+    # (registro_fuentes:). mcp:/mcp_receta:/mcp_obs: ya están en AGENT_RESERVED_NAMESPACES (línea 60).
+    "evidencia:", "obligacion:", "sim:", "registro_fuentes:",
 )
 ALL_AGENT_RESERVED_NAMESPACES = AGENT_RESERVED_NAMESPACES + AGENT_RESERVED_NAMESPACES_EXTRA
 

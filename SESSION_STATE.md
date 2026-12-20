@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `a3135c6`
-- **en-vuelo:** _(nada)_ — #229 **mergeado** (#245, merge commit `a3135c6`, no squash). **Próximo: #230** (Daemons/tests: `accept()` bloqueante bajo saturación, `_show_cached` stampede/single-flight, `test_agent_key_guard` cobertura).
+- **branch:** `feature/230-daemons-accept-services-keyguard`
+- **HEAD:** `4f1cef8`
+- **en-vuelo:** **#230** implementado + revisión pre-merge (round 2): accept() no bloqueante, `_show_cached` single-flight, escáner anti-deriva ampliado a constantes/f-strings y reserva de `evidencia:`/`obligacion:`/`sim:`/`registro_fuentes:`. Suite 360 passed / 262 subtests (solo drift `test_attest` pre-firma). **PR #246 abierto, esperando CI 8/8 verde + revisión humana del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el

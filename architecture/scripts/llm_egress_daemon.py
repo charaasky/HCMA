@@ -509,11 +509,18 @@ def main():
             except OSError:
                 continue
             if not sem.acquire(blocking=False):
+                # (#230) fijar timeout de escritura y cerrar en finally: un peer que no drena no debe
+                # bloquear el hilo accept() ni filtrar el FD si send falla.
                 try:
+                    conn.settimeout(2.0)
                     P.send_frame(conn, {"ok": False, "stage": "saturado", "error": "too many connections"})
-                    conn.close()
-                except OSError:
+                except (OSError, P.ProtoError):
                     pass
+                finally:
+                    try:
+                        conn.close()
+                    except OSError:
+                        pass
                 continue
             threading.Thread(target=_serve_connection, args=(conn, uids, sem), daemon=True).start()
     finally:
