@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/255-memory-soc`
-- **HEAD:** `2d763f8`
-- **en-vuelo:** **#255 (`memory_soc`)** implementado (**PR #258** abierto): `_RE_ZERO_WIDTH` ampliado a Tags (`U+E0000-E007F`) + Bidi isolates/marks (`U+2066-2069`, `U+061C`, `U+200E-200F`) + overrides/zero-width + soft-hyphen/CGJ (`\u00ad`/`\u034f`, paridad `canary.INVISIBLE_CP`); `scan()` detecta `unicode_invisible` sobre el texto ORIGINAL y corre las regex de contenido sobre el texto con invisibles STRIPPED (un isolate/ZWSP pegado a un token no evada exfiltracion/inyeccion/secreto/pii). Anti-ReDoS: `_RE_EMAIL` (local `{1,64}`/dominio `{1,253}` — el culpable real del O(n²) sin `@`) y `_RE_EXFIL` con `\b<cmd>\b` + gap acotado `[^\n|]{0,200}` (sin solapamiento `\s+`/clase; preserva flags con espacios `curl -s`/`wget -qO-`). Tests: evasión Unicode, `scan()` < 0.1s con 50k chars, isolate/ZWSP pegado, flags con espacios. Suite 361 passed / 262 subtests; manifest re-firmado (`2d763f8`, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión del diff.**
+- **branch:** `feature/254-dense-retrieval-mcp-ingestor`
+- **HEAD:** `0234d84`
+- **en-vuelo:** **#254 (`dense_retrieval_service` + `mcp_ingestor`)** implementado (**PR** abierto, `Closes #254`): `dense_retrieval_service` head-of-line (`BoundedSemaphore`+hilos; saturación→`_reject_saturated` settimeout 2.0+close sin `sem.release()`; worker cierra `conn` y libera `_sem` en `finally`; `.start()` fallido libera slot+cierra), logging sin fugas (`_log_error`: `type(e).__name__`+motivo truncado, sin query/valores), `_clamp_top_k` (1..100; bool→5), `_get_index` con build (`model.encode`) fuera de `_lock` + doble chequeo `>= seq` + `seq_after` (reintenta si el store cambió durante el build — revocación). `memory_context._char_rank` cache de n-gramas PRECOMPUTADOS por (db normalizada, MAX(seq), user) con LRU; no cachea `:memory:` ni si MAX(seq) ilegible. Tests: `test_dense_service_socket.py` (numpy-free: top_k/saturación/logging) + char/invalidación en `test_semantic_nohit.py`. `mcp_ingestor` Fase 1/Fase 2 ya estaba en `36c9c51` (sin cambios). Manifest re-firmado (`0234d84`, `f8577224…`, 650 archivos). **Freno: esperar CI 8/8 verde + revisión del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -253,6 +253,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#254 round (pre-merge)** — en `feature/254-dense-retrieval-mcp-ingestor` (PR, `Closes #254`): `dense_retrieval_service` head-of-line (hilos `BoundedSemaphore` + `_reject_saturated`/`_handle_conn` con `finally` que cierra `conn` y libera `_sem`; `.start()` fallido libera+cierra), logging sin fugas (`_log_error`), `_clamp_top_k` (bool→5), y `_get_index` con build fuera de `_lock` + doble chequeo `>= seq` + `seq_after` (reintenta si el store cambió durante el build — carrera de revocación). `memory_context._char_rank` cache de n-gramas precomputados por (db normalizada, MAX(seq), user), LRU, sin cache `:memory:`/seq ilegible. `mcp_ingestor` Fase 1/Fase 2 ya en `36c9c51` (anotado en el PR). Manifest re-firmado (`0234d84`, `f8577224…`, 650 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
 - `2026-12-20` · agente · **#255 round final (anti-ReDoS sin regresión)** — en `feature/255-memory-soc` (PR #258): `_RE_EXFIL` reescrito con `\b<cmd>\b` + gap acotado `[^\n|]{0,200}` (elimina el solapamiento `\s+`/clase que era el O(n²) y además corrige falsos positivos `securl`/`micropython`); el gap incluye whitespace para preservar flags con espacios (`curl -s`/`wget -qO-`) que la versión `[^\s|]` había roto. `scan()` corre las regex de contenido sobre el texto con invisibles STRIPPED (cierra evasión por isolate/ZWSP pegado). Nuevo test `test_exfil_with_flags_still_detected`. Manifest re-firmado (`2d763f8`, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión del diff antes del merge.**
 
