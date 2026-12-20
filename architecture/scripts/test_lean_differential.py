@@ -145,6 +145,14 @@ def _complete_mirror():
     return bad == 0
 
 
+def _lean_reserved_prefixes():
+    """Literales de prefijo parseados directo de `reservedNamespace` en HCMA.lean (Lean ⊆ Python)."""
+    import re
+    with open(LA.default_lean_path(), encoding="utf-8") as f:
+        src = f.read()
+    return set(re.findall(r'asciiPrefix\s+k\s+"([^"]+)"', src))
+
+
 def _complete_reserved_mirror():
     """(#103) mirror COMPLETO de `reservedNamespace`: TODO prefijo de AGENT_RESERVED_NAMESPACES
     evalúa `reservedNamespace "<prefijo>x"` = true en Lean, más negativos. Cierra el 'mirror mantenido
@@ -165,6 +173,12 @@ def _complete_reserved_mirror():
             check("reserved mirror (negativo)", False, f"lean={result!r}")
     check(f"mirror reservado completo ({len(prefixes)} prefijos + 2 negativos)", bad == 0,
           f"{bad} desacuerdos de {len(results)} casos")
+    # (#103) Lean ⊆ Python: parsear los literales de reservedNamespace directo del .lean (detecta un
+    # 47.º prefijo extra o un typo que el mirror Python⊆Lean de arriba no vería).
+    lean_prefixes = _lean_reserved_prefixes()
+    check("reservedNamespace == AGENT_RESERVED_NAMESPACES (bidireccional, parseado del .lean)",
+          lean_prefixes == set(MF.AGENT_RESERVED_NAMESPACES),
+          f"diff={sorted(lean_prefixes ^ set(MF.AGENT_RESERVED_NAMESPACES))}")
     return bad == 0
 
 

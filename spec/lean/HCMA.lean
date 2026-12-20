@@ -960,9 +960,9 @@ theorem policy_agent_cannot_ratify : agentAllows "ratificar_teorema" = false := 
 theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by simp [agentAllows]
 
 -- ── Tether (política): el agente NO escribe namespaces reservados ───────────
--- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (31 prefijos) + CASE-INSENSITIVO (ASCII vía
--- `toLower`). La fachada aplica NFKC + casefold antes del `startswith`; Lean modela el casefold
--- ASCII (toLower) — cubre el bypass por mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`). El NFKC
+-- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (46 prefijos) + CASE-INSENSITIVO (ASCII vía
+-- `asciiLower`). La fachada aplica NFKC + casefold antes del `startswith`; Lean modela el casefold
+-- ASCII (asciiLower) — cubre el bypass por mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`). El NFKC
 -- (full-width/homoglifos, ej. `Ｃｈｕｎｋ:`) es un endurecimiento del CÓDIGO que Lean NO modela
 -- (gap de fidelidad documentado: el código es estrictamente más estricto que el modelo).
 

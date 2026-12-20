@@ -1907,7 +1907,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "a3a0938060ca3567a947cd07b532786fb9f9a5e61a38fe75df07b6c1020b1e76",
+  "lean_sha256": "04f45c14feb97b8c92f11a4c36632fd076d15615278889261121a354b0800daa",
   "nl_origen": "modelo",
   "schema": 3
 }
