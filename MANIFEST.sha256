@@ -1,5 +1,5 @@
 {
- "commit": "8fbe1876bace944c36c482679a49764e94dbef5d",
+ "commit": "7e43da27b7c4ece2adf025e722ab5090029ffc68",
  "files": {
   ".github/workflows/ci.yml": "04e24f20f0ec90c0ca7198b95f5b1a1dc69daa71913c6049582a87a747a20e48",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -479,7 +479,7 @@
   "architecture/scripts/test_multisignature_revocation.py": "7ae9c3afc73dafe8fa1fa0882ae6dd906fa7da6be57bf28a98dfd54b40a99155",
   "architecture/scripts/test_multisignatures.py": "c710c955c00e5f10a2b910edce6588daf38e8c8943f56173ba07bbbe50a5901c",
   "architecture/scripts/test_nonces_monitor.py": "3f5caacc9b3f9756c07c23b9d1df48227916f29a7ec0e7927794115fc6765f81",
-  "architecture/scripts/test_objective.py": "d5a158904ff4b021ff6fb40804aa5b51a0f40fd90679b08f2e9fdcaf52b5a9b2",
+  "architecture/scripts/test_objective.py": "d09d793c1ff36027fb453c81d0abaf163a206fd3f4b5677cd20d88bd52c07526",
   "architecture/scripts/test_omml.py": "2a804ae369c53bdb038ad040ac398c25688248de7c21a0f6bd32fb7e25ffbdfa",
   "architecture/scripts/test_orchestrator.py": "4f56f650c0321dea6a2aa543d92e5b948ffce133862ba03477686817633a939a",
   "architecture/scripts/test_p0_2_transaction.py": "38936f9d984705811b6fc0cf2566e21a9a37705681eb99b7f9a1e3bfee461731",
@@ -586,7 +586,7 @@
   "hcma/_core/ablation.py": "487cb0f4cef386d15b78229074d3ad0c06d47107106718d2f87e4cb48e0b80dd",
   "hcma/_core/agent_policy.py": "4b0c70877b4171d443c7e724dccdabbe205d8f8c1ef811881c9047df8d14ef1a",
   "hcma/_core/artifact.py": "560f167dd45076709e8996c4b990b217251962a32062a9441f627e6f64d9649d",
-  "hcma/_core/asymmetric_signature.py": "b216b387c710db02404131744c846f16508386665722ac5dbc0351146f13af0e",
+  "hcma/_core/asymmetric_signature.py": "abb22dc4fd8f6ff1d8a4b2afae08595ec012fabf5451405f2ff5daab45da07ff",
   "hcma/_core/hcma_recall.py": "4a932d25864a28bba0c97e87e6f0a2f52e550072545ca69daf5d14cc81a142f9",
   "hcma/_core/multisignatures.py": "7fa498bba3a9779fdb18558488d4008917a21758ddd8953436d19d3c4c9e75d8",
   "hcma/_core/public_anchor.py": "fa8838e72d3dc4164eff3681a58fdd11989fe79569c91aabac2066d663b0feaa",
