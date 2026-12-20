@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `2feb7c3`
-- **en-vuelo:** _(vacío)_ — **#231 Parte 1 MERGEADO** (#252, `2feb7c3`, no squash; `Refs #231`, el issue sigue ABIERTO): arnés de fuzzing determinista de parsers de frontera (`_dechunk`, `_snapshot`, `canonical_intent`, `monitor_ipc`, `{llm,mcp}_egress_proto`, `extract_omml`, `agent_policy` con fuzz Unicode) con invariante no-crash/fail-closed. Suite 361 passed / 262 subtests; CI 8/8 verde. **Único pendiente: #231 Parte 2** — corrida integrada `hcma-vm-test.sh` en host con `/dev/kvm` + nested virtualization (sin `HCMA_SKIP_FIRECRACKER`/`HCMA_SKIP_PX_MOTOR`) para validar la pila integrada y cerrar la auditoría.
+- **branch:** `feature/256-ci-hardening`
+- **HEAD:** `a5a66ff`
+- **en-vuelo:** **#256 (CI hardening)** implementado (**PR #257** abierto): `pip install --require-hashes -r requirements.lock` (lock verificado con `pymupdf==2.2` completo) + Bandit ampliado a firecracker/px-motor/deploy + `hcma_attest.py`/`upgrade_architecture.py` + `__version__` 0.2.0 + `HMCA.git`→`HCMA.git` + quitar `2>/dev/null || true` en `build_rootfs_agent.sh`. **Abiertos 4 issues nuevos**: #256 (CI), #255 (`memory_soc` Unicode+ReDoS), #254 (`dense_retrieval_service`+`mcp_ingestor`), #253 (metadato esquema en ancla.sig/checkpoint.sig + docs PQC). **Freno: esperar CI 8/8 verde + revisión del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**

@@ -19,4 +19,4 @@ from .memory import GovernedMemory, Operator
 from .recall import RecallGate, Fact
 
 __all__ = ["GovernedMemory", "Operator", "RecallGate", "Fact"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
