@@ -306,6 +306,10 @@ def _compare(obtained, expected, tolerances):
     """Compares obtained vs expected per output, with the spec's tolerance. Returns (pass, detail)."""
     if not isinstance(expected, dict):
         return False, f"expected value is not a dictionary: {expected!r}"
+    # (#249) un impl generado por LLM puede devolver None/escalar en vez de dict: fail-closed sin
+    # TypeError en `k not in obtained`.
+    if not isinstance(obtained, dict):
+        return False, f"obtained value is not a dictionary: {obtained!r}"
     detail = []
     ok = True
     for k, v in expected.items():
@@ -366,11 +370,12 @@ def propose_impl(m, id, code, source="base", entrypoint="calcular", formulas=Non
     # if a current impl with the same value already exists, return its version (no-op)
     existing = _latest_impl(m, id)
     if existing is not None:
-        ev = existing.get("value") or {}
+        ev = existing.get("value")
         # I3: idempotente por (impl_hash, spec_version_objetivo, entrypoint). Si la spec avanzó de
         # versión (o cambió el entrypoint), debe escribirse una NUEVA versión de impl apuntando a
-        # la spec nueva, no reusar la versión vieja.
-        if (ev.get("impl_hash") == h
+        # la spec nueva, no reusar la versión vieja. `ev` no-dict => no-op deshabilitado (fail-safe).
+        if (isinstance(ev, dict)
+                and ev.get("impl_hash") == h
                 and ev.get("spec_version_objetivo") == spec["version"]
                 and ev.get("entrypoint") == entrypoint):
             return existing["version"], h

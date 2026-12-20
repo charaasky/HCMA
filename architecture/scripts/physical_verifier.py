@@ -181,6 +181,13 @@ def _execute_plantilla(template):
                     "analitica": template["analitica"], "simulada": f,
                     "error": "objetivo ausente (f_objetivo_Hz/analitica None)",
                     "coherente": False, "fuente_simulacion": "estado_finito"}
+        # (#247) bool es subclase de int: float(False)==0.0/float(True)==1.0, pero un objetivo
+        # booleano es un bug de plantilla, no un objetivo físico válido.
+        if isinstance(objective, bool):
+            return {"observable": template["observable"],
+                    "analitica": template["analitica"], "simulada": f,
+                    "error": "objetivo booleano: %r" % (objective,),
+                    "coherente": False, "fuente_simulacion": "estado_finito"}
         try:
             obj_f = float(objective)
         except (TypeError, ValueError):
@@ -194,17 +201,20 @@ def _execute_plantilla(template):
                     "error": "f u objetivo no finito",
                     "coherente": False, "fuente_simulacion": "estado_finito"}
         if obj_f == 0.0:
-            # objetivo cero: solo f == 0 es coherente; el error relativo no aplica.
+            # objetivo cero: el error relativo no está definido. Solo f == 0 es coherente; NO usar
+            # tol_rel (es RELATIVA y un valor holgado aceptaría f != 0, p. ej. 0.005 <= 0.01).
             err = abs(f)
+            coherente = (f == 0.0)
         else:
             err = abs(f - obj_f) / abs(obj_f)
+            coherente = err <= template.get("tol_rel", 1e-9)
         return {
             "observable": template["observable"],
             "analitica": template["analitica"],
             "simulada": f,
             "f_objetivo_Hz": objective,
             "error_rel": err,
-            "coherente": err <= template.get("tol_rel", 1e-9),
+            "coherente": coherente,
             "fuente_simulacion": "estado_finito",
         }
 

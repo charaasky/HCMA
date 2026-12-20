@@ -176,5 +176,10 @@ check("_compare rechaza NaN", ok_nan is False and "non-finite" in det_nan, det_n
 ok_inf, det_inf = skill_lib._compare({"y": float("inf")}, {"y": 6.0}, {"y": ("abs", 1e-6)})
 check("_compare rechaza inf", ok_inf is False and "non-finite" in det_inf, det_inf)
 
+# (#249) _compare fail-closed si obtained no es dict (None/escalar), sin TypeError
+ok_nd, det_nd = skill_lib._compare(None, {"y": 6.0}, {"y": ("abs", 1e-6)})
+check("_compare obtained no-dict -> False (sin TypeError)",
+      ok_nd is False and "not a dictionary" in det_nd, det_nd)
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

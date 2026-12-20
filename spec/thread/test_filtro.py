@@ -97,6 +97,15 @@ def test_juez_302_bloqueado():
     check("juez error no expone la key", "fake-key-123" not in _json.dumps(r), str(r))
 
 
+def test_juez_origen_ajeno_bloqueado():
+    _set_llm_config("https://api.deepseek.com/v1")
+    r = F._llm_judge("claim", "ground truth")
+    check("juez base_url otro proveedor -> quarantine (key no viaja)",
+          r.get("verdict") == "quarantine", str(r))
+    check("juez otro proveedor -> error origen-no-openrouter",
+          r.get("error") == "origen-no-openrouter", str(r))
+
+
 if __name__ == "__main__":
     test_exacto_accept()
     test_no_overlap_reject()
@@ -105,5 +114,6 @@ if __name__ == "__main__":
     test_variant_desconocida()
     test_juez_http_bloqueado()
     test_juez_302_bloqueado()
+    test_juez_origen_ajeno_bloqueado()
     print("\nRESULTADO:", "OK" if not FAIL else f"FALLOS: {FAIL}")
     sys.exit(1 if FAIL else 0)

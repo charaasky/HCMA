@@ -111,6 +111,13 @@ def _llm_judge(statement, content, model=None):
     except Exception:
         return {"verdict": "quarantine", "score": None, "variant": "juez_llm",
                 "detail": "llm_gateway no disponible", "error": "gateway-no-disponible"}
+    # (#248) origin-binding: la key de OpenRouter solo viaja a su propio origen. Si el dashboard
+    # apunta a otro proveedor HTTPS (deepseek, endpoint custom, ...) con base_url distinta, NO se
+    # adjunta el Bearer de OpenRouter a un origen ajeno.
+    openrouter_origin = LG._origin(LG._PRESET_ORIGIN.get("openrouter", ""))
+    if not openrouter_origin or LG._origin(base) != openrouter_origin:
+        return {"verdict": "quarantine", "score": None, "variant": "juez_llm",
+                "detail": "base_url no es el origen de OpenRouter", "error": "origen-no-openrouter"}
     if not LG._ssrf_target_allowed(url):
         return {"verdict": "quarantine", "score": None, "variant": "juez_llm",
                 "detail": "destino no permitido (solo https público)", "error": "destino-no-permitido"}
