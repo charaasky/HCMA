@@ -37,9 +37,9 @@ def _tmp():
 def main():
     manifest = LSA.load_manifest()
     mando = RC.mandatory(manifest)
-    # 64 = 55 previas + 9 def/inductive nuevas de la clausura de lineage (#103): retract, edgeMem,
-    # Reach, retractWhere, allStaled, allUnchanged, allStaledReach, retractSubtree, promoteAppend.
-    check("set mandatorio = 64 con significado", len(mando) == 64, str(len(mando)))
+    # 66 = 64 previas + 2 def auxiliares de la fusión #103 (asciiLower/asciiPrefix: prefijo/case-fold
+    # REDUCIBLES en el kernel para demostrar las instancias policy_agent_* con `decide`, sin native_decide).
+    check("set mandatorio = 66 con significado", len(mando) == 66, str(len(mando)))
 
     db = _tmp()
     m = HCMAMemorySQLite(db, create_schema=True)
@@ -92,8 +92,8 @@ def main():
         with open(snap) as f:
             sdata = json.load(f)
         first = sdata["ratificaciones"][mando[0]["nombre"]]
-        check("export: 64 ratificaciones con payload completo (firma + pub_hex + esquema)",
-              len(sdata["ratificaciones"]) == 64 and first["firma"]
+        check("export: 66 ratificaciones con payload completo (firma + pub_hex + esquema)",
+              len(sdata["ratificaciones"]) == 66 and first["firma"]
               and first["pub_hex"] == pub_hex and first["esquema"] == esquema,
               f"n={len(sdata['ratificaciones'])}")
         r_ok = RC.check_snapshot(snap, manifest, {pub_hex})
@@ -101,10 +101,10 @@ def main():
         _, other_pub = FM.generate_key_pair()
         r_bad = RC.check_snapshot(snap, manifest, {other_pub})
         check("check-snapshot con pubkey no autorizada => FALLA",
-              r_bad["ok"] is False and len(r_bad["badsig"]) == 64, str(r_bad)[:120])
+              r_bad["ok"] is False and len(r_bad["badsig"]) == 66, str(r_bad)[:120])
         r_empty = RC.check_snapshot(snap, manifest, set())
         check("check-snapshot sin pubkeys => fail-closed (badsig en todas)",
-              r_empty["ok"] is False and len(r_empty["badsig"]) == 64, str(r_empty)[:120])
+              r_empty["ok"] is False and len(r_empty["badsig"]) == 66, str(r_empty)[:120])
         r_info = RC.check_snapshot(snap, manifest, set(), verify_signature=False)
         check("check-snapshot --allow-unsigned => presencia+vigencia OK (informativo)",
               r_info["ok"] is True, str(r_info))

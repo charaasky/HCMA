@@ -11,10 +11,10 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/253-sig-schema-metadata-pqc`
-- **HEAD:** `31061e5`
-- **en-vuelo:** **#253 (metadato de esquema en `.sig` + docs PQC)** implementado (**PR** abierto, `Closes #253`): `ancla.sig` (`sign_head`) y `checkpoint.sig` (`write_anchor`) ahora serializan `scheme` (autodescriptivo); lectores (`public_anchor.signed_head`, `hcma_monitor_daemon._verify_checkpoint_signature`) validan anti-downgrade (el `scheme` declarado debe coincidir con `HCMA_SIGNATURE_SCHEME`; nunca se despacha a un esquema más débil) y aceptan el hex crudo legacy / JSON sin `scheme` (retrocompatibilidad). Helper `signature_scheme.active_scheme_name()` + `asymmetric_signature.active_scheme_name()`. Tests: `test_anchor_signature` (+legacy sin scheme / mismatch), `test_checkpoint_signature` (+formato JSON / mismatch / hex legacy), `test_sign_checkpoint` (`write_anchor` autodescriptivo). Docs: `README` §8/borrado, `docs/PQC-MIGRATION.md`, `docs/pqc-migration-matrix.md` → default `mldsa44` (ed25519 legacy). Manifest re-firmado (`31061e5`, `f8577224…`, 650 archivos). Revisión pre-merge: validación ESTRICTA de `scheme` (`"scheme" in d` + igualdad; rechaza null/""/bool y `seq` bool) y `active_scheme_name()` = `get()["name"]`. **Freno: esperar CI 8/8 verde + revisión del diff.**
-  Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
+- **branch:** `feature/103-lean-code-sync`
+- **HEAD:** `d22194f`
+- **en-vuelo:** **#103 (primera pasada Lean↔código)** implementado (**PR** abierto, `Closes #103`): fusión de `AGENT_RESERVED_NAMESPACES_EXTRA` (12 prefijos: prop/uso/inventario/evento/resultado/dominio/eval/plan/evidencia/obligacion/sim/registro_fuentes) en la base `AGENT_RESERVED_NAMESPACES` (34→46), con mirror 1:1 en `spec/lean/HCMA.lean` (`reservedNamespace`) y `expected_reserved`; `AGENT_RESERVED_NAMESPACES_EXTRA` queda vacío (compat). `native_decide` → `decide` en las 10 instancias `policy_agent_*` vía helpers REDUCIBLES en el kernel (`asciiLower`/`asciiPrefix`, porque `String.toLower` y `String.startsWith` son opacos — `decide` no los reduce); T6 sigue con `native_decide` (out of scope). `HCMA.declarations.json` regenerado (169 decl, 66 mandatorias; +2 defs). Tests: `test_lean_differential` (+ mirror reservado bidireccional 46+2), `test_refinement_lean` (46 prefijos), `test_agent_key_guard` (46), `test_ratification_coverage` (66). **Hallazgo: CI NO compila Lean** (runner sin `lean`; `test_lean_differential` sale 0 silencioso por `return 1` ignorado, `test_lean_spec_audit` skipea `build_manifest`); el chequeo efectivo es `lean 4.36.0` local. Manifest re-firmado (`d22194f`, `f8577224…`, 650 archivos). Revisión pre-merge: mirror reservado BIDIRECCIONAL (parseo de literales del `.lean` == set Python) + comentario de conteo `46 prefijos`. Follow-up abierto **#262** (CI sin Lean: compilar en ci.yml + `sys.exit(main())` en test_lean_differential + T6_* con decide + disjunción general). **Freno: esperar CI 8/8 verde + revisión del diff.**
+  Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (66 ratificaciones, ahora con asciiLower/asciiPrefix) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
@@ -253,6 +253,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#103 (pre-merge)** — en `feature/103-lean-code-sync` (PR, `Closes #103`): fusión `AGENT_RESERVED_NAMESPACES_EXTRA` → base (34→46) con mirror 1:1 Lean (`reservedNamespace`/`expected_reserved`) + mirror bidireccional en `test_lean_differential`; `policy_agent_*` `native_decide`→`decide` (helpers reducibles `asciiLower`/`asciiPrefix`); `HCMA.declarations.json` regenerado (66 mandatorias). CI NO compila Lean (hallazgo). Manifest re-firmado (`1e75012`, `f8577224…`). **Freno: CI 8/8 verde + revisión del diff.**
 
 - `2026-12-20` · agente · **#253 (pre-merge)** — en `feature/253-sig-schema-metadata-pqc` (PR, `Closes #253`): metadato de esquema en `ancla.sig`/`checkpoint.sig` (autodescriptivo, anti-downgrade) + lectores retrocompatibles (hex crudo legacy / JSON sin scheme) + `active_scheme_name()`. Docs PQC alineadas a default `mldsa44`. Manifest re-firmado (`7ffba8f`, `f8577224…`, 650 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 

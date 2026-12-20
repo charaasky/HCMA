@@ -204,8 +204,9 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   (`propext`/`Classical.choice`/`Quot.sound`); only tamper-evidence assumes `hashFn_injective` —
   an injectivity idealization over canonical payloads, stronger than SHA-256's real
   collision resistance. The Tether policy *instance* theorems (`policy_agent_*`) are
-  proven by `native_decide`, which additionally carries its own trust axiom
-  (`*._native.native_decide.ax_1_1`) — trust in the compiled evaluator, not a kernel axiom.
+  proven by `decide` (kernel reduction, via the reducible `asciiLower`/`asciiPrefix` helpers) with
+  no trust axiom; only the `T6_*` instances (over `gateDecision`) still use `native_decide`
+  (`*._native.native_decide.ax_1_1`) — trust in the compiled evaluator.
   Execution conformance is asserted in `architecture/scripts/test_refinement_lean.py` (each Lean
   theorem mapped to the real `sqlite_memory.py` + `epoch.py`). A Tether-style policy layer is also
   started in Lean (`policy_agent_*`): the agent's allowlist rejects the sampled governance ops as
