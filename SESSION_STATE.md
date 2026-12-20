@@ -11,9 +11,10 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/231-fuzzing-frontera`
-- **HEAD:** `8e29678`
-- **en-vuelo:** **#231 Parte 1** implementado (**PR #252** abierto): arnés de fuzzing determinista (semilla fija) de parsers de frontera (`_dechunk`, `canonical_intent`, `monitor_ipc`, `{llm,mcp}_egress_proto`, `extract_omml`, `agent_policy`) con invariante no-crash/fail-closed. Suite 361 passed / 262 subtests; manifest re-firmado (`8e29678`, 649 archivos, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión del diff. Parte 2 (VM con KVM) cierra #231.**
+- **branch:** `main`
+- **HEAD:** `2feb7c3`
+- **en-vuelo:** _(vacío)_ — **#231 Parte 1 MERGEADO** (#252, `2feb7c3`, no squash; `Refs #231`, el issue sigue ABIERTO): arnés de fuzzing determinista de parsers de frontera (`_dechunk`, `_snapshot`, `canonical_intent`, `monitor_ipc`, `{llm,mcp}_egress_proto`, `extract_omml`, `agent_policy` con fuzz Unicode) con invariante no-crash/fail-closed. Suite 361 passed / 262 subtests; CI 8/8 verde. **Único pendiente: #231 Parte 2** — corrida integrada `hcma-vm-test.sh` en host con `/dev/kvm` + nested virtualization (sin `HCMA_SKIP_FIRECRACKER`/`HCMA_SKIP_PX_MOTOR`) para validar la pila integrada y cerrar la auditoría.
+  Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
