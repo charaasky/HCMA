@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `3c98be5`
-- **en-vuelo:** _(vacío)_ — **#242 MERGEADO** (#251, `3c98be5`, no squash): provenance/objetivo/manifiesto/topología HMAC→asimétrica (dominios `procedencia`/`objetivo`/`manifiesto`/`topologia`; verificación solo con pública; `install_test_key()` con guard `RuntimeError` fuera de test mode; `verify` fail-closed ante `TypeError`; test cross-domain). **100 % de issues de código de las 7 pasadas cerrados.** Próximo: **#231** (dinámica: Parte 1 fuzzing de frontera en PR + Parte 2 VM con KVM).
+- **branch:** `feature/231-fuzzing-frontera`
+- **HEAD:** `8e29678`
+- **en-vuelo:** **#231 Parte 1** implementado (**PR #252** abierto): arnés de fuzzing determinista (semilla fija) de parsers de frontera (`_dechunk`, `canonical_intent`, `monitor_ipc`, `{llm,mcp}_egress_proto`, `extract_omml`, `agent_policy`) con invariante no-crash/fail-closed. Suite 361 passed / 262 subtests; manifest re-firmado (`8e29678`, 649 archivos, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión del diff. Parte 2 (VM con KVM) cierra #231.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
