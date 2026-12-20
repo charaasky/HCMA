@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `64088eb`
-- **en-vuelo:** _(vacío)_ — **#256 MERGEADO** (#257, `64088eb`, no squash): `--require-hashes -r requirements.lock` (verificado `pymupdf==2.2` completo) + Bandit ampliado (firecracker/px-motor/deploy + `hcma_attest.py`/`upgrade_architecture.py` + `hcma-ctl` por stdin) + `__version__` 0.2.0 + `HMCA.git`→`HCMA.git` + quitar `2>/dev/null || true` en `build_rootfs_agent.sh`. **Notas**: `ci.yml` SÍ está en `MANIFEST.sha256` (re-firmado); gid `981` hardcodeado en los 5 `config.json` de gVisor NO coincide con `hcma-agent` en todos los hosts (en esta máquina `gid=968`) — residual gVisor legacy sin issue. Próximo: **#255** (`memory_soc` Unicode+ReDoS) → **#254** → **#253**.
+- **branch:** `feature/255-memory-soc`
+- **HEAD:** `0f0fe9c`
+- **en-vuelo:** **#255 (`memory_soc`)** implementado (**PR #258** abierto): `_RE_ZERO_WIDTH` ampliado a Tags (`U+E0000-E007F`) + Bidi isolates/marks (`U+2066-2069`, `U+061C`, `U+200E-200F`) + overrides/zero-width; anti-ReDoS en `_RE_EXFIL`/`_RE_PROMPT_INJ` (ventanas acotadas) y en `_RE_EMAIL` (local `{1,64}`/dominio `{1,253}` — el culpable real del O(n²) en entradas largas sin `@`). Tests: evasión Unicode, `scan()` < 0.1s con 50k `a`, isolate entre tokens. Suite 361 passed / 262 subtests; manifest re-firmado (`0f0fe9c`, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
