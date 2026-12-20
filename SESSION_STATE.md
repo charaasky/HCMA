@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/247-249-p1-verifier-filtro-skills`
-- **HEAD:** `0772943`
-- **en-vuelo:** **#247/#248/#249** implementados en un solo PR (**PR #250** abierto): `physical_verifier` objective==0/None/NaN → coherente False; `filtro._llm_judge` https-only + gateway pineado (`_NoRedirect`+`ProxyHandler({})`+pinned DNS) y `error` sin key; `skill_lib`/`skill_builder` I3 por `(impl_hash, spec_version, entrypoint)` + `_evaluate_direct` delega en `_compare`. Suite 360 passed / 262 subtests; manifest re-firmado (`0772943`, 648 archivos, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión humana del diff antes del merge.**
+- **branch:** `main`
+- **HEAD:** `f61b879`
+- **en-vuelo:** _(vacío)_ — **#247/#248/#249 MERGEADO** (#250, `f61b879`, no squash; los 3 P1 cerrados vía `Closes`): `physical_verifier` objective==0/None/NaN/bool → coherente False; `filtro._llm_judge` https-only + origin-binding de la key OpenRouter + gateway pineado + `error` sin key; `skill_lib`/`skill_builder` I3 por `(impl_hash, spec_version, entrypoint)` + `_compare` fail-closed no-dict + `_evaluate_direct` delega en `_compare`. CI 8/8 verde. **Backlog 0 P1 abiertos.** Próximo: **#242** (provenance HMAC→asimétrica) y luego **#231** (dinámica).
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -211,6 +211,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-19` · agente · **#247/#248/#249 MERGEADO** (#250, merge commit `f61b879`, no squash; los 3 P1 cerrados vía `Closes`, backlog en 0 P1): `physical_verifier` objective==0/None/NaN/bool → coherente False (error relativo contra 0 no definido, `tol_rel` holgado no rehabilita `f != 0`); `filtro._llm_judge` https-only + origin-binding de la key OpenRouter (`_origin(base) == https://openrouter.ai`) + gateway pineado (`_NoRedirect`+`ProxyHandler({})`+pinned DNS) + `error` sin `str(e)`; `skill_lib`/`skill_builder` I3 por `(impl_hash, spec_version, entrypoint)` + `_compare` fail-closed no-dict + `_evaluate_direct` delega en `_compare`. Revisión pre-merge: origin-binding, no-dict `obtained` y bool/`objective==0`. CI 8/8 verde. Manifest firmado alcanzable en `main` (`f8577224…`). **Próximo: #242** (provenance HMAC→asimétrica).
 
 - `2026-12-19` · agente · **#230 MERGEADO** (#246, merge commit `b7b4eb7`, no squash): `accept()` no bloqueante (llm/mcp egress), `_show_cached` single-flight, escáner anti-deriva ampliado a constantes/f-strings + reserva `evidencia:`/`obligacion:`/`sim:`/`registro_fuentes:` (mcp:* ya en base). CI 8/8 verde, manifest firmado alcanzable en `main` (`f8577224…`). Rama borrada. **Catch-up del historial** (las sesiones #225–#229 no dejaron línea): #225→#240 (`0a0e20e`), #226→#241 (`5e15c76`), #227→#243 (`6dcb196`), #228→#244 (`17efd20`), #229→#245 (`a3135c6`). **Abiertos 3 P1 de la pasada 5** (sin issue previo): #247 `physical_verifier` objective==0→coherente=True, #248 fuga API key OpenRouter en `filtro._llm_judge`, #249 `skill_lib`/`skill_builder` I3 + tolerancias ignoradas. **Próximo: #242** (provenance HMAC→asimétrica) o **#231** (dinámica), según instrucción.
 
