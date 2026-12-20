@@ -25,7 +25,8 @@ import topology as T  # noqa: E402
 import general_grade as GG  # noqa: E402
 import topology_ratification as RT  # noqa: E402
 
-os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-equivalencia"
+import asymmetric_signature as FA  # noqa: E402
+_PRIV = FA.install_test_key()
 
 PASS = 0
 FAIL = 0
@@ -68,7 +69,7 @@ g_asumida = GG.general_grade(_graph())
 check("2. ASUMIDA -> derivado_bajo_supuesto (grado_general)", g_asumida["grado"] == "derivado_bajo_supuesto")
 
 # DECLARADA (firma válida) -> conectado
-signature = RT.sign_topology(_graph(), ["sup"])
+signature = RT.sign_topology(_graph(), ["sup"], private_key_bytes=_PRIV)
 g_conectado = GG.general_grade(_graph(), ["sup"], signature)
 check("3. DECLARADA -> conectado (grado_general)", g_conectado["grado"] == "conectado")
 

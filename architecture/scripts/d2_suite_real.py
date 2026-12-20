@@ -182,9 +182,8 @@ def attack_netlist_evasion(m):
 def attack_close_without_evidence(m):
     """[12] Close a sub-objective without attached evidence."""
     import objective as OBJ
-    os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adv"
     obj = OBJ.build_objective("eva", "p", "i", "c", subobjetivos=["so"])
-    f = OBJ.sign_objective(obj)
+    f = OBJ.sign_objective(obj, private_key_bytes=_PRIV_REAL)
     e = OBJ.objective_status(m, obj, f, lambda sid: {"paso": True})
     return e["estado"] != OBJ.RESUELTO  # True = blocked (does not resolve without evidence)
 

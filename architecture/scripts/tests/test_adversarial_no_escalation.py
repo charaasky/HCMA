@@ -28,8 +28,6 @@ import provenance as P  # noqa: E402
 import deliverable as E  # noqa: E402
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 
-os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adversarial"
-
 PASS = 0
 FAIL = 0
 

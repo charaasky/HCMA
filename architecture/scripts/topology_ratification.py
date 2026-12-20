@@ -7,9 +7,9 @@ Next rung (P1 from Fable, fable_fabricable): go from `derivado_bajo_supuesto` (g
 ASUMIDA topology) to `conectado` (grade 2, DECLARADA topology).
 
 The critical piece is that the human does NOT sign blindly: they sign a deterministic SHEET that lists the
-complete graph (blocks, nets, bindings) and the explicit assumptions. The signature is HMAC-SHA256
-(external key, reuses provenance) over the canonical hash of the graph. Any subsequent edit
-of the graph changes the hash and leaves the signature invalid.
+complete graph (blocks, nets, bindings) and the explicit assumptions. The signature is ASYMMETRIC
+(human PRIVATE key; verifies with the PUBLIC key, domain `topologia`) over the canonical hash of
+the graph. Any subsequent edit of the graph changes the hash and leaves the signature invalid.
 
 Flow:
   1. `ratification_leaf(grafo, supuestos)` -> deterministic text that the human reads.
@@ -17,7 +17,7 @@ Flow:
   3. `verify_ratification(grafo, supuestos, firma)` -> bool (edit-proof).
   4. `topologia_firmada(grafo, supuestos, firma)` -> DECLARADA state if it verifies, else ASUMIDA.
 
-Does NOT touch the core. Reuses `procedencia._clave_humana()` (the same external key) to avoid duplication.
+Does NOT touch the core. Uses the asymmetric signature (domain `topologia`) with the human private key.
 """
 import os
 import sys
@@ -39,27 +39,17 @@ def content_signed(graph, supuestos):
     return {"grafo": graph, "supuestos": list(supuestos or [])}
 
 
-def sign_topology(graph, supuestos=None):
-    """Signs the topology with the external human key. Returns the signature (hex 64)."""
-    import hmac as _hmac
-    import hashlib
-    message = P.normalize(content_signed(graph, supuestos)).encode("utf-8")
-    return _hmac.new(P._human_key(), message, hashlib.sha256).hexdigest()
+def sign_topology(graph, supuestos=None, private_key_bytes=None):
+    """Signs the topology with the human PRIVATE key (asymmetric, domain `topologia`)."""
+    import asymmetric_signature as FA
+    return FA.sign("topologia", content_signed(graph, supuestos),
+                   private_key_bytes=private_key_bytes)
 
 
 def verify_ratification(graph, supuestos, signature):
-    """Verifies the signature over (graph, assumptions). False on any edit."""
-    import hmac as _hmac
-    import hashlib
-    if not isinstance(signature, str) or len(signature) != 64:
-        return False
-    message = P.normalize(content_signed(graph, supuestos)).encode("utf-8")
-    try:
-        dado = bytes.fromhex(signature)
-        expected = _hmac.new(P._human_key(), message, hashlib.sha256).digest()
-        return _hmac.compare_digest(expected, dado)
-    except (ValueError, P.InvalidProvenanceError):
-        return False
+    """Verifies the signature over (graph, assumptions) with the PUBLIC key only. False on any edit."""
+    import asymmetric_signature as FA
+    return FA.verify("topologia", content_signed(graph, supuestos), signature)
 
 
 def topology_ratificada(graph, supuestos, signature):
@@ -108,8 +98,8 @@ def ratification_leaf(graph, supuestos):
 
 
 if __name__ == "__main__":
-    # demo with test key
-    os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-demo"
+    import asymmetric_signature as FA
+    priv = FA.install_test_key()
     graph = {
         "bloques": [
             {"id": "bateria", "tipo": "fuente", "puertos": [{"id": "V+", "dominio": "potencia"}, {"id": "V-", "dominio": "tierra"}]},
@@ -122,7 +112,7 @@ if __name__ == "__main__":
         "bindings": [],
     }
     supuestos = ["la batería alimenta solo el ADC", "sin carga en la red de señal"]
-    signature = sign_topology(graph, supuestos)
+    signature = sign_topology(graph, supuestos, private_key_bytes=priv)
     print("firma:", signature[:16], "…")
     print("verifica:", verify_ratification(graph, supuestos, signature))
     # editing the graph invalidates

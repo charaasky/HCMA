@@ -79,8 +79,8 @@ def _boundary_paths():
 # manifest of the product code, so a third party can tell drift from tamper.
 # `release` signs the short RELEASE DECLARATION (release-vX.Y.Z.txt: version → commit → tree →
 # tar sha256), so the release name is bound to the exact commit/tree under the SAME key f857….
-DOMAINS = ("autorizacion", "manifiesto", "objetivo", "ancla", "gpu_mode", "attestacion",
-           "release")
+DOMAINS = ("autorizacion", "manifiesto", "objetivo", "procedencia", "topologia",
+           "ancla", "gpu_mode", "attestacion", "release")
 
 # The runtime NEVER has any reason to import the private key. If someone tries to sign from the
 # runtime, it fails with FileNotFoundError (the private key is not in its scope). In testing, path
@@ -256,6 +256,22 @@ def derive_public_hex(private_key_bytes):
     return pub.hex()
 
 
+def install_test_key():
+    """Test/demo helper: generates an ephemeral pair and exposes the PUBLIC key via env
+    (`HCMA_HUMANO_ED25519_PUB`) and the matching trust PIN (`HCMA_PUBLICA_PIN`, test mode only) so
+    the runtime can VERIFY. Returns the PRIVATE key PEM bytes for the human-side sign functions
+    (tests/demos ONLY — the runtime never calls this)."""
+    from . import ablation as AB
+    if not AB.test_mode():
+        raise RuntimeError("install_test_key: solo disponible en modo test (UID runner)")
+    priv_pem, pub_hex = generate_key_pair()
+    os.environ["HCMA_HUMANO_ED25519_PUB"] = pub_hex
+    # test mode only: alinea el pin con la pública efímera (en producción _current_pin() ignora
+    # HCMA_PUBLICA_PIN y usa el archivo root-owned, así que esto no afloja el ancla real).
+    os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(pub_hex)).hexdigest()
+    return priv_pem
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Canonical signed message (with domain separation)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -305,7 +321,7 @@ def verify(domain, payload, signature_hex):
         pub = load_public_key()
         pub.verify(bytes.fromhex(signature_hex), action_message(domain, payload))
         return True
-    except (ValueError, InvalidSignature, InvalidSignatureError):
+    except (ValueError, TypeError, InvalidSignature):
         return False
 
 
