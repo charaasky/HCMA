@@ -1,5 +1,5 @@
 {
- "commit": "95c914a7a5a32375a2251a551b97ab51d9af2bb6",
+ "commit": "b268296461f6492dee17f140f08e2e614a15f3b8",
  "files": {
   ".github/workflows/ci.yml": "c6aec48e66c2de0d05640395fa9d6c70681fa7b033a45d6cfa21f14e13d090f1",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -311,7 +311,7 @@
   "architecture/scripts/mcp_egress_daemon.py": "bba8b4007abb8aea1954edb12fd0c469b6ae8079123e39ff2dc06ff7132ff7cc",
   "architecture/scripts/mcp_egress_proto.py": "0a44906215f166be2cd400336081450e3437ee4c5c0e18f6ddd648d6c159ba60",
   "architecture/scripts/mcp_ingestor.py": "3831d6d0abfcde2852e328adf19c63fefe236968616c70c2d521c904027e9a46",
-  "architecture/scripts/memory_soc.py": "378f5f273fd558ac39606a60c91f4083b0199b91d972c2d2d24875e7c75c2e26",
+  "architecture/scripts/memory_soc.py": "52bbb949688c5f5b9eb2683a5cb8aba9ee5b790db370c8be1121ad03e17942c8",
   "architecture/scripts/migrate_a2_chat_claimed.py": "e4e9c4086094c76f511e05ddb324a52d8a56263ff454620fe0b1f93035e21376",
   "architecture/scripts/migrate_domains.py": "0c4545bed4d829998dee246edf13f22ae64710dadbc83b96f63fed3577f836de",
   "architecture/scripts/monitor_channels.py": "039fa86648fcdbaee2d735bdf200ced5c95cee4d7f6530eed38115e8ab153ad0",
@@ -472,7 +472,7 @@
   "architecture/scripts/test_mcp_ingest_store.py": "f204c2c8b30cf8552d6946cf58df451ddd76bb65f8dfedb7c66bb72dbb8dfe41",
   "architecture/scripts/test_mcp_ingestor.py": "daea9560f1040ca4c915d69d3a2e52799102530ba4cef302ec6bd142b288cab1",
   "architecture/scripts/test_memory_read_fail_closed.py": "4276e7acf02de6d0fc4d4c5a6ca274891a4f75517f46cb512204e9d265aa812c",
-  "architecture/scripts/test_memory_soc.py": "36fad9adf83fa44381e6b64fecd0f170ee9032ee81900c85b1b66a9d230ebdf8",
+  "architecture/scripts/test_memory_soc.py": "528e0185e2f90e65b252aa652341ecba9ceebdb45ce0d6bb3b25097ae75cd1e7",
   "architecture/scripts/test_monitor_facade.py": "2982c3e75527ad22890fbf4d8979ec39804cf888a05e902db61b60c22667d120",
   "architecture/scripts/test_monitor_ipc.py": "72fa7a92615f9f6dc5e8f05b09b0d07a6c51ce8c2a05de14aeb62d5ddb446adc",
   "architecture/scripts/test_monitor_multiplex.py": "0e7e41ec891b61d56b97305dfc12a8be83075c0d66cb48e4580a1711d0d2d9c6",

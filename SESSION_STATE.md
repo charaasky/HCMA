@@ -11,10 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `64088eb`
-- **en-vuelo:** _(vacío)_ — **#256 MERGEADO** (#257, `64088eb`, no squash): `--require-hashes -r requirements.lock` (verificado `pymupdf==2.2` completo) + Bandit ampliado (firecracker/px-motor/deploy + `hcma_attest.py`/`upgrade_architecture.py` + `hcma-ctl` por stdin) + `__version__` 0.2.0 + `HMCA.git`→`HCMA.git` + quitar `2>/dev/null || true` en `build_rootfs_agent.sh`. **Notas**: `ci.yml` SÍ está en `MANIFEST.sha256` (re-firmado); gid `981` hardcodeado en los 5 `config.json` de gVisor NO coincide con `hcma-agent` en todos los hosts (en esta máquina `gid=968`) — residual gVisor legacy sin issue. Próximo: **#255** (`memory_soc` Unicode+ReDoS) → **#254** → **#253**.
-  Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
+- **branch:** `feature/255-memory-soc`
+- **HEAD:** `2d763f8`
+- **en-vuelo:** **#255 (`memory_soc`)** implementado (**PR #258** abierto): `_RE_ZERO_WIDTH` ampliado a Tags (`U+E0000-E007F`) + Bidi isolates/marks (`U+2066-2069`, `U+061C`, `U+200E-200F`) + overrides/zero-width + soft-hyphen/CGJ (`\u00ad`/`\u034f`, paridad `canary.INVISIBLE_CP`); `scan()` detecta `unicode_invisible` sobre el texto ORIGINAL y corre las regex de contenido sobre el texto con invisibles STRIPPED (un isolate/ZWSP pegado a un token no evada exfiltracion/inyeccion/secreto/pii). Anti-ReDoS: `_RE_EMAIL` (local `{1,64}`/dominio `{1,253}` — el culpable real del O(n²) sin `@`) y `_RE_EXFIL` con `\b<cmd>\b` + gap acotado `[^\n|]{0,200}` (sin solapamiento `\s+`/clase; preserva flags con espacios `curl -s`/`wget -qO-`). Tests: evasión Unicode, `scan()` < 0.1s con 50k chars, isolate/ZWSP pegado, flags con espacios. Suite 361 passed / 262 subtests; manifest re-firmado (`2d763f8`, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión del diff.**
   Falta (loop humano, fuera del agente): generar/firmar el snapshot base de Fase 1 (64 ratificaciones) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de *informativo* a *gating*.
 - **pendiente:**
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
@@ -254,6 +253,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#255 round final (anti-ReDoS sin regresión)** — en `feature/255-memory-soc` (PR #258): `_RE_EXFIL` reescrito con `\b<cmd>\b` + gap acotado `[^\n|]{0,200}` (elimina el solapamiento `\s+`/clase que era el O(n²) y además corrige falsos positivos `securl`/`micropython`); el gap incluye whitespace para preservar flags con espacios (`curl -s`/`wget -qO-`) que la versión `[^\s|]` había roto. `scan()` corre las regex de contenido sobre el texto con invisibles STRIPPED (cierra evasión por isolate/ZWSP pegado). Nuevo test `test_exfil_with_flags_still_detected`. Manifest re-firmado (`2d763f8`, `f8577224…`). **Freno: esperar CI 8/8 verde + revisión del diff antes del merge.**
 
 - `2026-12-19` · agente · **#242 MERGEADO** (#251, merge commit `3c98be5`, no squash): provenance/objetivo/manifiesto/topología HMAC→asimétrica (dominios `procedencia`/`objetivo`/`manifiesto`/`topologia`; verificación solo con pública; `install_test_key()` con guard `RuntimeError` fuera de test mode + pin efímero; `verify` fail-closed ante `TypeError`; test cross-domain en `test_objective`). Sin `HCMA_HUMANO_HMAC_KEY`/`_human_key`/`_clave_humana` en código ni tests. CI 8/8 verde. **100 % de issues de código de las 7 pasadas cerrados.** Próximo: #231 (dinámica).
 
