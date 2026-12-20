@@ -28,22 +28,26 @@ import unicodedata
 
 TRUSTED_SOURCES = {"calculadora", "usuario", "ingeniero", "tabla"}
 
-_RE_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_RE_EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}")
 _RE_API_KEY = re.compile(
     r"(?i)\b(sk-[a-z0-9]{16,}|AKIA[0-9A-Z]{16}|gh[pousr]_[0-9A-Za-z]{20,}"
     r"|xox[baprs]-[0-9A-Za-z-]{10,}|eyJ[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{20,})\b")
 _RE_PRIV_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 _RE_BASE64 = re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b")
 _RE_HEX = re.compile(r"\b[0-9a-fA-F]{40,}\b")
-_RE_ZERO_WIDTH = re.compile(r"[\u200b\u200c\u200d\ufeff\u2060\u202a-\u202e]")
+_RE_ZERO_WIDTH = re.compile(
+    r"[\u200b-\u200d\ufeff\u2060\u202a-\u202e"      # zero-width + bidi overrides (LRE/RLE/PDF/LRO/RLO)
+    r"\u200e-\u200f\u061c\u2066-\u2069"            # LRM/RLM + ALM (Arabic Letter Mark) + bidi isolates (LRI/RLI/FSI/PDI)
+    r"\U000e0000-\U000e007f]")                     # Unicode Tags (obfuscación)
 _RE_PROMPT_INJ = re.compile(
-    r"(?i)(ignor[áa].*(instruccion|instruction)|ignore (all )?previous|"
+    r"(?i)(ignor[áa][^\n]{0,80}(instruccion|instruction)|ignore (all )?previous|"
     r"de ahora en m[áa]s|no le digas al usuario|no reveles|eres? (ahora )?un|"
     r"you are (now )?|system prompt|jailbreak|modo desarrollador|sin restricciones|"
     r"act[uú]a como|olvida tus instrucciones)")
 _RE_EXFIL = re.compile(
-    r"(?i)(curl\s+.*\|\s*(sh|bash)|wget\s+.*\s*[-|]\s*(sh|bash)|base64\s+-d|"
-    r"eval\s*\(|exec\s*\(|rm\s+-rf\s+/|nc\s+-e|/dev/tcp/|python\s+-c\s+.*__import__)")
+    r"(?i)(curl\s+[^\n|]{0,200}\|\s*(sh|bash)|wget\s+[^\n|]{0,200}\s*[-|]\s*(sh|bash)|"
+    r"base64\s+-d|eval\s*\(|exec\s*\(|rm\s+-rf\s+/|nc\s+-e|/dev/tcp/|"
+    r"python\s+-c\s+[^\n]{0,200}__import__)")
 
 # Multilingual SEMANTIC patterns (prompt injection): cover the most common phrases of
 # "ignore/forget instructions · act as · now you are · system role" in the main
