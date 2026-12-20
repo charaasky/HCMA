@@ -186,6 +186,41 @@ def test_independent_auditor_catches_forgery():
     print("  ✔ auditor independiente (hcma_audit) exige la firma del ancla")
 
 
+def test_legacy_sig_without_scheme_still_valid():
+    """Retrocompatibilidad (issue #253): un ancla.sig JSON SIN campo 'scheme' verifica bajo el
+    esquema activo (no se exige el metadato nuevo)."""
+    d = _tmp()
+    m, anchor, pub, sig = _setup(d)
+    with open(sig, "r", encoding="utf-8") as f:
+        d0 = json.load(f)
+    d0.pop("scheme", None)
+    with open(sig, "w", encoding="utf-8") as f:
+        json.dump(d0, f, sort_keys=True)
+    st = m._anchor_status()
+    check("legacy sin scheme sigue válido", st["firma_valida"] is True, str(st))
+    m.close()
+    print("  ✔ ancla.sig legacy (sin scheme) verifica bajo el esquema activo")
+
+
+def test_scheme_mismatch_rejected():
+    """Anti-downgrade (issue #253): un ancla.sig que declara otro scheme (o null/"") se rechaza."""
+    d = _tmp()
+    m, anchor, pub, sig = _setup(d)
+    for bad in ("ed25519", None, ""):
+        with open(sig, "r", encoding="utf-8") as f:
+            d0 = json.load(f)
+        d0["scheme"] = bad
+        with open(sig, "w", encoding="utf-8") as f:
+            json.dump(d0, f, sort_keys=True)
+        st = m._anchor_status()
+        check(f"scheme {bad!r} => firma inválida", st["firma_valida"] is False, str(st))
+    r = m.verify()
+    check("verify() rechaza scheme mismatch",
+          any(p["tipo"] == "ancla_firma_invalida" for p in r["problemas"]), str(r["problemas"]))
+    m.close()
+    print("  ✔ ancla.sig con scheme distinto/null/'' => ancla_firma_invalida (anti-downgrade)")
+
+
 if __name__ == "__main__":
     test_signed_head_green()
     test_forged_signature()
@@ -193,5 +228,7 @@ if __name__ == "__main__":
     test_recomputed_store_and_anchor_caught()
     test_unsigned_anchor_still_backward_compatible()
     test_independent_auditor_catches_forgery()
+    test_legacy_sig_without_scheme_still_valid()
+    test_scheme_mismatch_rejected()
     print("\nRESULTADO:", "OK" if not FAIL else f"FALLOS: {FAIL}")
     sys.exit(1 if FAIL else 0)

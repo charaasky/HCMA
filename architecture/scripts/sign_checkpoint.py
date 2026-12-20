@@ -110,9 +110,15 @@ def _atomic_write(path, data, mode=0o644):
 
 
 def write_anchor(signature_hex, pub_hex, check_canon):
-    """Writes pub/sig/json atómicamente a /etc/hcma (root-owned, 0644)."""
+    """Writes pub/sig/json atómicamente a /etc/hcma (root-owned, 0644).
+
+    `checkpoint.sig` es AUTODESCRIPTIVO (JSON {"sig", "scheme"}, issue #253): el lector valida
+    anti-downgrade contra HCMA_SIGNATURE_SCHEME y, para retrocompatibilidad, sigue aceptando el hex
+    crudo legacy bajo el esquema activo."""
+    sig_meta = json.dumps({"sig": signature_hex, "scheme": FA.active_scheme_name()},
+                          sort_keys=True)
     _atomic_write(CHECKPOINT_PUB, pub_hex + "\n")
-    _atomic_write(CHECKPOINT_SIG, signature_hex + "\n")
+    _atomic_write(CHECKPOINT_SIG, sig_meta + "\n")
     _atomic_write(CHECKPOINT_JSON, check_canon + "\n")
     return CHECKPOINT_PUB, CHECKPOINT_SIG, CHECKPOINT_JSON
 

@@ -124,7 +124,8 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 
 ### Deletion & governance (how things are deleted)
 - **Quorum / multisignature deletion** — a governed fact is deleted only after N distinct human
-  validators (Ed25519 per validator) propose → vote → reach quorum → execute. The tombstone
+  validators (a per-validator signature — ML-DSA `mldsa44` by default, Ed25519 via
+  `HCMA_SIGNATURE_SCHEME`) propose → vote → reach quorum → execute. The tombstone
   (`revocado:<key>`) is a denylist that blocks re-appearance.
 - **Revocation denylist: deny-by-(key,value) + `intent`** — revoking a fact blocks re-writing the
   *same (key, value)*, not the whole key. A re-write with a *different* value is ambiguous, so the
@@ -761,14 +762,14 @@ flowchart TD
 - **Self-ratification boundary** (`self_ratification.py`): *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a pre-registered source or STOP-AND-ASK.
 - **Deterministic work-product verification** (`work_verification.py`): verify the artifact against a spec, not the LLM's self-report.
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
-- **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (a per-validator signature — Ed25519 by default, ML-DSA via
+- **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (a per-validator signature — ML-DSA `mldsa44` by default, Ed25519 via
   `HCMA_SIGNATURE_SCHEME`) reach quorum (propose → vote → execute); a tombstone denylist blocks re-appearance. With a single active user there is a direct, audited deletion path (`eliminar_hecho`). See [Features → Deletion](#deletion--governance-how-things-are-deleted).
 - **Memory model (scope · claim identity · recall gate · content classification)** — defined once
   in [Memory model](#memory-model-and-deterministic-recall), not duplicated here.
 
 ### 2. Authorization and actions
 
-- **Default-deny for effectful actions** (`action_governance.py`): no side-effect without a human-signed (Ed25519/HMAC), single-use, expiring authorization bound to the exact action+params.
+- **Default-deny for effectful actions** (`action_governance.py`): no side-effect without a human-signed (ML-DSA by default; HMAC legacy), single-use, expiring authorization bound to the exact action+params.
 - **Human signing only** (`human_signature_cli.py`): the private key lives outside the agent; the runtime verifies but can never sign.
 - **Trust anchor (pin)**: root-owned `/etc/hcma/publica.pin`.
 - **Nonces (anti-replay) + epoch**.
@@ -839,17 +840,17 @@ flowchart TD
 ### 8. Post-quantum cryptography (signature scheme)
 
 - **Scheme-agnostic signing** (`signature_scheme.py`): the signature layer is no longer hardcoded
-  to Ed25519 — it dispatches through `HCMA_SIGNATURE_SCHEME` (`ed25519` default, or
-  `mldsa44`/`mldsa65`/`mldsa87` for ML-DSA / FIPS 204). `asymmetric_signature.py` (human
+  to Ed25519 — it dispatches through `HCMA_SIGNATURE_SCHEME` (`mldsa44` default — ML-DSA / FIPS 204;
+  `mldsa65`/`mldsa87` for higher levels; `ed25519` legacy). `asymmetric_signature.py` (human
   authorization), `multisignatures.py` (quorum) and checkpoint verification all route through it.
 - **Why**: the NSA's post-quantum advisory (2026) implicates 256-bit elliptic curves, including
   Ed25519 (a classical, not quantum, attack). See the migration notice for impact.
 - **The SHA-256 hash-chain (tamper-evidence) is unaffected** — the advisory targets asymmetric
   curves, not hashes.
 
-> ⚠️ **Migration notice for existing installs**: the default is still `ed25519` (backward
-> compatible). Switching `HCMA_SIGNATURE_SCHEME` to ML-DSA invalidates persisted Ed25519
-> keys/signatures. Read [`docs/PQC-MIGRATION.md`](docs/PQC-MIGRATION.md) and
+> ⚠️ **Migration notice for existing installs**: the default is now `mldsa44` (ML-DSA / FIPS 204).
+> Persisted Ed25519 keys/signatures only verify with `HCMA_SIGNATURE_SCHEME=ed25519`; switching
+> to ML-DSA invalidates them. Read [`docs/PQC-MIGRATION.md`](docs/PQC-MIGRATION.md) and
 > [`docs/pqc-migration-matrix.md`](docs/pqc-migration-matrix.md) before changing it.
 
 ## Security scope (honesty)

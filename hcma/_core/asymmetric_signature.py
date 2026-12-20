@@ -233,6 +233,11 @@ def load_public_key():
     return SS.get()["load_public"](public_key_bytes())
 
 
+def active_scheme_name():
+    """Nombre del esquema de firma activo (HCMA_SIGNATURE_SCHEME o default mldsa44)."""
+    return SS.active_scheme_name()
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Generation (run by a human, ONCE: generates a pair and saves outside the repo)
 # ─────────────────────────────────────────────────────────────────────────────

@@ -23,20 +23,22 @@ firmas de hechos, auth del dashboard y la política firmada del px-motor.
 2. **`asymmetric_signature.py`, `multisignatures.py` (quórum) y `hcma_monitor_daemon.py`**
    despachan ahora por `HCMA_SIGNATURE_SCHEME`. `auth.py` ya pasaba por `multisignatures`.
 3. **Deploy esquema-agnóstico**: `hcma-install.sh` + `hcma-setup.sh` exponen
-   `HCMA_SIGNATURE_SCHEME` (default `ed25519`) y el pin (`sha256` de la pública) ya no
-   hardcodea 64 hex (sirve para Ed25519 y ML-DSA).
+   `HCMA_SIGNATURE_SCHEME` (default `mldsa44`, ML-DSA / FIPS 204) y el pin (`sha256` de la pública)
+   ya no hardcodea 64 hex (sirve para Ed25519 y ML-DSA).
 
 ## Afectación a instalaciones existentes
 
-- **Sin cambios si no tocás nada**: el default sigue `ed25519`, 100 % backward-compatible.
-  Un re-deploy idempotente **no** cambia tus claves ni firmas.
-- **Si cambiás a ML-DSA**, las claves/firmas **Ed25519 persistidas dejan de validar**:
+- **El default cambió a `mldsa44` (ML-DSA / FIPS 204)**: una instalación que venía de `ed25519`
+  y re-deploya **sin** fijar `HCMA_SIGNATURE_SCHEME` pasa a generar claves ML-DSA, y sus
+  claves/firmas Ed25519 persistidas dejan de validar. Para **quedarte en Ed25519**, fijá
+  `HCMA_SIGNATURE_SCHEME=ed25519` antes del re-deploy (100 % backward-compatible).
+- **Al pasar a ML-DSA**, las claves/firmas **Ed25519 persistidas dejan de validar**:
   - signer key (`/var/lib/hcma-signer/humano_ed25519.key` / `.pub`),
   - pubkeys del quórum (hechos `pubkey:<usuario>` en `memoria.db`),
   - firma del checkpoint (`checkpoint.sig`),
   - claves por usuario en el `auth.db` del dashboard.
 
-## Cómo migrar (solo si querés salir de Ed25519)
+## Cómo migrar (salir de Ed25519 → ML-DSA)
 
 ```sh
 # 1) elegir esquema objetivo
