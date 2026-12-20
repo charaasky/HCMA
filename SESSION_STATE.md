@@ -11,10 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `184837c`
-- **en-vuelo:** **CORTE post-merge #179** — `#179` recorte ejecutable sin KVM MERGEADO (PR #265, merge commit `184837c`, sin squash): `test_restore_rollback_redteam.py` (frente 2), `test_auth_context_tamper.py` (frente 5), `test_contamination_chain.py` (frente 1) + 2 follow-ups de `test_mcp_adversarial_e2e.py` (DNS rebinding secuencial TOCTOU + cleanup/docstring). Manifest `f8577224…` (653 archivos) en sync, CI 8/8 verde (357 passed). `#179` queda abierto solo por los ítems de hardware/KVM (side-channels + travesía UID) → `#231` Parte 2.
-  **Follow-ups anotados (no bloqueantes, del diff):** (1) `session_id` NO entra en el payload firmado (`_action_payload` firma need_key/tool/artifacto/exp/nonce/epoch); el binding de sesión descansa en la integridad del store (`verify()`/`facts_log` + escritor único), no en la firma — supuesto explícito del modelo de amenazas (o evaluar re-chequear `session_id` contra la necesidad en `current_authorization`). (2) `test_restore_rollback_redteam.py` NO ejercitó explícitamente: divergencia contra `ancla.log` (`ancla_truncada`), autorización expirada dentro del snapshot restaurado, ni `nonces.log` bloqueando replay a IGUAL época (el log append-only fuera del store).
+- **branch:** `feature/264-vcs-verify-isolation-evidence`
+- **HEAD:** `4570425`
+- **en-vuelo:** **#264 (pre-merge)** — en `feature/264-vcs-verify-isolation-evidence` (PR, `Closes #264`): `vcs.py` fail-closed. (1) `_assign_pid()` retorna verificado en `_probe_sample`/`_run_condition` (abortar inconcluso + `terminate`/`wait` si falla mover el proceso; loop con `try/finally` para no dejar hammer huérfano); (2) `verify_isolation()` valida precondiciones ANTES de compilar/ejecutar (ambos CAT, `group_path` distintos y ≠ default, máscaras L3 disjuntas vía helper puro `_parse_l3_masks` multi-dominio `;`); (3) `mark_verified(garantia, evidence)` exige evidencia estructurada (`residual_partitioned >= 0`, `reduction >= threshold`) y `audit()` la expone. Carrera `Popen`↔`_assign_pid` documentada como residual. Manifest re-firmado (`4570425`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -261,6 +260,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#264 (pre-merge)** — en `feature/264-vcs-verify-isolation-evidence` (PR, `Closes #264`): `vcs.py` fail-closed — `_assign_pid()` retorno verificado (abortar inconcluso + `terminate`/`wait`, `try/finally` en el loop), `verify_isolation()` precondiciones (CAT + `group_path` distintos/≠ default + máscaras L3 disjuntas vía `_parse_l3_masks` multi-dominio), `mark_verified` con evidencia estructurada + `audit()` la expone. Carrera `Popen`↔`_assign_pid` documentada como residual. Manifest re-firmado (`4570425`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
 - `2026-12-20` · agente · **#179 MERGEADO** (PR #265, merge commit `184837c`, sin squash): `test_restore_rollback_redteam.py` + `test_auth_context_tamper.py` + `test_contamination_chain.py` + 2 follow-ups `test_mcp_adversarial_e2e.py` (DNS rebinding secuencial TOCTOU + cleanup). CI 8/8 verde (357 passed). Manifest `f8577224…` (653 archivos). `#179` queda abierto solo por hardware/KVM (`#231` Parte 2). Follow-ups anotados: `session_id` no firmado (integridad del store, no firma) + 3 sub-casos no explícitos en restore (ancla.log/expiración/replay a igual época).
 
