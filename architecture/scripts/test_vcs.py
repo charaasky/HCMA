@@ -105,14 +105,24 @@ def main():
           fn.mark_verified(VCS.CAPACITY_ISOLATION, evidence={
               "measurement": {"residual_partitioned": -1.0, "reduction": 2.0},
               "threshold": 1.5}) is False)
+    check("mark_verified reduction bool => no eleva (False)",
+          fn.mark_verified(VCS.CAPACITY_ISOLATION, evidence={
+              "measurement": {"residual_partitioned": 100.0, "reduction": True},
+              "threshold": 1.5}) is False)
+    check("mark_verified reduction inf => no eleva (False)",
+          fn.mark_verified(VCS.CAPACITY_ISOLATION, evidence={
+              "measurement": {"residual_partitioned": 100.0, "reduction": float("inf")},
+              "threshold": 1.5}) is False)
 
     # (#264) _parse_l3_masks: parseo determinista de schemata (sin root/resctrl).
-    check("_parse_l3_masks dominio único", VCS._parse_l3_masks("L3:0=00ff\n") == [0x00ff])
+    check("_parse_l3_masks dominio único", VCS._parse_l3_masks("L3:0=00ff\n") == {"0": 0x00ff})
     check("_parse_l3_masks multi-dominio ;",
-          VCS._parse_l3_masks("L3:0=00ff;1=0f00\n") == [0x00ff, 0x0f00])
+          VCS._parse_l3_masks("L3:0=00ff;1=0f00\n") == {"0": 0x00ff, "1": 0x0f00})
     check("_parse_l3_masks disjuntas (00ff & 0f00 == 0)", 0x00ff & 0x0f00 == 0)
     check("_parse_l3_masks solapadas detectables (00ff & 00f0 != 0)", 0x00ff & 0x00f0 != 0)
-    for bad, label in [("MB:0=2048\n", "sin L3"), ("L3:0=zz\n", "hex inválido"), ("L3:0=0000\n", "máscara 0")]:
+    for bad, label in [("MB:0=2048\n", "sin L3"), ("L3:0=zz\n", "hex inválido"),
+                       ("L3:0=0000\n", "máscara 0"), ("L3:0=00ff;0=ff00\n", "dominio repetido"),
+                       ("L3CODE:0=00ff\n", "CDP L3CODE (no L3:)")]:
         raised = False
         try:
             VCS._parse_l3_masks(bad)

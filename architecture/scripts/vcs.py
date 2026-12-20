@@ -20,6 +20,7 @@ Backend inicial: CAT (partición de vías de L3 vía /sys/fs/resctrl). MBA queda
 experimental (hipótesis, no garantía — ver docs/vcs_spec.md §6).
 """
 import os
+import math
 import shutil
 import statistics
 import subprocess
@@ -51,6 +52,11 @@ def _read(path):
             return f.read().strip()
     except OSError:
         return None
+
+
+def _finite_number(x):
+    """Un número finito real (rechaza `bool`, que en Python es `isinstance(True, (int, float))`)."""
+    return (not isinstance(x, bool)) and isinstance(x, (int, float)) and math.isfinite(x)
 
 
 def _resctrl_mounted():
@@ -124,11 +130,14 @@ class CacheSpace:
         measurement = evidence.get("measurement")
         if not isinstance(measurement, dict):
             return False
-        if measurement.get("residual_partitioned", -1) < 0:
+        rp = measurement.get("residual_partitioned", -1)
+        if not _finite_number(rp) or rp < 0:
             return False
         threshold = evidence.get("threshold")
         reduction = measurement.get("reduction")
-        if threshold is not None and (reduction is None or reduction < threshold):
+        if not _finite_number(reduction):
+            return False
+        if threshold is not None and (not _finite_number(threshold) or reduction < threshold):
             return False
         self._verified[garantia] = True
         self._evidence[garantia] = evidence
@@ -225,9 +234,11 @@ def audit(space, *, requested=(CAPACITY_ISOLATION,)):
             # aunque alguien llame mark_verified() directamente (fail-closed del reporte).
             "verified": avail and bool(space._verified.get(g)),
         }
-        ev = space._evidence.get(g)
-        if ev:
-            entry["evidence"] = ev
+        # la evidencia solo se expone cuando `verified` queda en True (no en MBA ni con available=False).
+        if entry["verified"]:
+            ev = space._evidence.get(g)
+            if ev:
+                entry["evidence"] = ev
         guarantees[g] = entry
     return {
         "domain": space.domain,
@@ -308,12 +319,14 @@ def _assign_pid(group_path, pid):
 
 
 def _parse_l3_masks(text):
-    """Parsea la línea `L3:` de un `schemata` en una lista de máscaras (int) por dominio.
+    """Parsea la línea `L3:` de un `schemata` en un dict `{dominio: máscara}` (int).
 
     Acepta dominio único (`L3:0=00ff`) y multi-dominio/socket separado por `;`
-    (`L3:0=00ff;1=0f00`). Lanza ValueError si falta `L3:`, el hex es inválido o una máscara es 0.
+    (`L3:0=00ff;1=0f00`). Lanza ValueError si falta `L3:`, el hex es inválido, una máscara es 0,
+    un dominio se repite (`L3:0=00ff;0=ff00`) o el dominio no es numérico. NO confunde con CDP:
+    `L3CODE:`/`L3DATA:` no empiezan con `L3:`, así que se ignoran (=> ValueError por falta de `L3:`).
     """
-    masks = []
+    masks = {}
     for line in (text or "").splitlines():
         line = line.strip()
         if line.startswith("L3:"):
@@ -323,15 +336,20 @@ def _parse_l3_masks(text):
                     continue
                 if "=" not in part:
                     raise ValueError(f"L3 malformado: {part!r}")
-                _, val = part.split("=", 1)
+                dom, val = part.split("=", 1)
+                dom = dom.strip()
                 val = val.strip()
+                if not dom.isdigit():
+                    raise ValueError(f"L3 dominio no numérico: {dom!r}")
                 try:
                     mask = int(val, 16)
                 except ValueError:
                     raise ValueError(f"L3 máscara no-hex: {val!r}")
                 if mask == 0:
                     raise ValueError(f"L3 máscara 0: {val!r}")
-                masks.append(mask)
+                if dom in masks:
+                    raise ValueError(f"L3 dominio repetido: {dom!r}")
+                masks[dom] = mask
             break
     if not masks:
         raise ValueError("schemata sin línea L3:")
@@ -345,6 +363,8 @@ def _probe_sample(probe_exe, size_kb, iters, cpu, group_path):
         if not _assign_pid(group_path, p.pid):
             p.terminate()
             p.wait()
+            if p.stdout:
+                p.stdout.close()
             raise VCSUnavailable(f"no se pudo asignar el probe al grupo {group_path}")
     out, _ = p.communicate()
     for t in out.split():
@@ -441,30 +461,30 @@ def verify_isolation(space_a, space_b, *, garantia=CAPACITY_ISOLATION, reps=15, 
     except ValueError as e:
         return {"verified": False, "detail": f"inconcluso: schemata inválido ({e})",
                 "garantia": garantia}
-    if len(masks_a) != len(masks_b):
+    if set(masks_a) != set(masks_b):
         return {"verified": False, "detail": "inconcluso: dominios L3 no coinciden entre espacios",
                 "garantia": garantia}
-    if any(ma & mb != 0 for ma, mb in zip(masks_a, masks_b)):
+    if any(masks_a[d] & masks_b[d] != 0 for d in masks_a):
         return {"verified": False, "detail": "inconcluso: máscaras L3 solapadas (no disjuntas)",
                 "garantia": garantia}
 
     tmp = tempfile.mkdtemp(prefix="vcs_verify_")
-    probe_exe = _compile(gcc, tmp, "probe", _PROBE_C)
-    hammer_exe = _compile(gcc, tmp, "hammer", _HAMMER_C)
-    if not probe_exe or not hammer_exe:
-        shutil.rmtree(tmp, ignore_errors=True)
-        return {"verified": False, "detail": "inconcluso: compile fail", "garantia": garantia}
-
-    default_group = RESCTRL  # /sys/fs/resctrl/tasks es el grupo default
     try:
-        idle = _run_condition(probe_exe, None, None, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
-        control = _run_condition(probe_exe, None, space_a.group_path, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
-        partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path, space_b.group_path, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
-        baseline = _run_condition(probe_exe, hammer_exe, default_group, default_group, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
-    except VCSUnavailable as e:
+        probe_exe = _compile(gcc, tmp, "probe", _PROBE_C)
+        hammer_exe = _compile(gcc, tmp, "hammer", _HAMMER_C)
+        if not probe_exe or not hammer_exe:
+            return {"verified": False, "detail": "inconcluso: compile fail", "garantia": garantia}
+
+        default_group = RESCTRL  # /sys/fs/resctrl/tasks es el grupo default
+        try:
+            idle = _run_condition(probe_exe, None, None, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+            control = _run_condition(probe_exe, None, space_a.group_path, None, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+            partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path, space_b.group_path, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+            baseline = _run_condition(probe_exe, hammer_exe, default_group, default_group, reps, probe_kb, probe_iters, probe_cpu, hammer_cpu)
+        except VCSUnavailable as e:
+            return {"verified": False, "detail": f"inconcluso: {e}", "garantia": garantia}
+    finally:
         shutil.rmtree(tmp, ignore_errors=True)
-        return {"verified": False, "detail": f"inconcluso: {e}", "garantia": garantia}
-    shutil.rmtree(tmp, ignore_errors=True)
 
     def _med(xs):
         return statistics.median(xs) if xs else None
@@ -481,14 +501,16 @@ def verify_isolation(space_a, space_b, *, garantia=CAPACITY_ISOLATION, reps=15, 
         "idle": m_idle, "control": m_control, "partitioned": m_part, "baseline": m_base,
         "contention_unpartitioned": contention_unpartitioned,
         "residual_partitioned": residual_partitioned,
-        "reduction": round(reduction, 2), "threshold": threshold,
+        # criterio y evidencia usan el MISMO valor (precisión completa, no redondeado): evita que
+        # un `round(reduction, 2) < threshold` discrepe de `verified=True` calculado sin redondear.
+        "reduction": reduction, "threshold": threshold,
     }
 
     if verified:
         space_a.mark_verified(CAPACITY_ISOLATION, evidence={
             "measurement": measurement,
             "conditions": conditions,
-            "masks": [format(m, "x") for m in masks_a],
+            "masks": [format(masks_a[d], "x") for d in sorted(masks_a, key=int)],
             "threshold": threshold,
             "ts": time.time(),
         })
@@ -523,40 +545,41 @@ def verify_bandwidth(space_a, space_b, *, mba_values=(2048, 1024, 512), reps=12,
     if os.geteuid() != 0:
         return {"error": "requiere root (escribir resctrl/schemata)"}
     tmp = tempfile.mkdtemp(prefix="vcs_mba_")
-    probe_exe = _compile(gcc, tmp, "probe", _PROBE_C)
-    hammer_exe = _compile(gcc, tmp, "hammer", _HAMMER_C)
-    if not probe_exe or not hammer_exe:
-        shutil.rmtree(tmp, ignore_errors=True)
-        return {"error": "compile fail"}
+    try:
+        probe_exe = _compile(gcc, tmp, "probe", _PROBE_C)
+        hammer_exe = _compile(gcc, tmp, "hammer", _HAMMER_C)
+        if not probe_exe or not hammer_exe:
+            return {"error": "compile fail"}
 
-    results = {}
-    for mv in mba_values:
+        results = {}
+        for mv in mba_values:
+            try:
+                with open(f"{space_b.group_path}/schemata", "w", encoding="utf-8") as f:
+                    f.write(f"MB:0={mv}\n")   # resctrl: escribir solo MB deja L3 intacto
+                control = _run_condition(probe_exe, None, space_a.group_path, None, reps,
+                                         probe_kb, probe_iters, probe_cpu, hammer_cpu)
+                partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path,
+                                             space_b.group_path, reps, probe_kb, probe_iters,
+                                             probe_cpu, hammer_cpu)
+            except VCSUnavailable as e:
+                return {"error": f"asignación de proceso al grupo falló: {e}"}
+            mc = statistics.median(control) if control else None
+            mp = statistics.median(partitioned) if partitioned else None
+            results[str(mv)] = {
+                "control": mc,
+                "partitioned": mp,
+                "residual": round(mp - mc, 1) if (mc is not None and mp is not None) else None,
+            }
+        return {"conditions": _validity_conditions(), "results": results}
+    finally:
+        # restaurar el throttle default (2048 = sin throttle) y limpiar tmp, aun si una asignación
+        # falló a mitad de la corrida (no dejar space_b con throttle puesto ni archivos temporales).
         try:
             with open(f"{space_b.group_path}/schemata", "w", encoding="utf-8") as f:
-                f.write(f"MB:0={mv}\n")   # resctrl: escribir solo MB deja L3 intacto
-            control = _run_condition(probe_exe, None, space_a.group_path, None, reps,
-                                     probe_kb, probe_iters, probe_cpu, hammer_cpu)
-            partitioned = _run_condition(probe_exe, hammer_exe, space_a.group_path,
-                                         space_b.group_path, reps, probe_kb, probe_iters,
-                                         probe_cpu, hammer_cpu)
-        except VCSUnavailable as e:
-            shutil.rmtree(tmp, ignore_errors=True)
-            return {"error": f"asignación de proceso al grupo falló: {e}"}
-        mc = statistics.median(control) if control else None
-        mp = statistics.median(partitioned) if partitioned else None
-        results[str(mv)] = {
-            "control": mc,
-            "partitioned": mp,
-            "residual": round(mp - mc, 1) if (mc is not None and mp is not None) else None,
-        }
-    # restaurar el throttle default (2048 = sin throttle)
-    try:
-        with open(f"{space_b.group_path}/schemata", "w", encoding="utf-8") as f:
-            f.write("MB:0=2048\n")
-    except OSError:
-        pass
-    shutil.rmtree(tmp, ignore_errors=True)
-    return {"conditions": _validity_conditions(), "results": results}
+                f.write("MB:0=2048\n")
+        except OSError:
+            pass
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 # ── política de ejecución (integración con HCMA / #179 objetivo 2) ─────────────────
