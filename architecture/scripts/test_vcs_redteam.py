@@ -117,8 +117,11 @@ def main():
     _set_env("COMPATIBLE")
     forged_space = VCS.CacheSpace("mba_forge", "mba_forge", ["LLC"], "shared",
                                   VCS.BACKEND_MBA, "/nonexistent")
-    forged_space.mark_verified(VCS.CAPACITY_ISOLATION)
-    forged_space.mark_verified(VCS.TIMING_ISOLATION)
+    # (#264) incluso con evidencia sintética VÁLIDA, el forge MBA sigue sin elevar (available=False).
+    _synth = {"measurement": {"residual_partitioned": 100.0, "reduction": 2.0},
+              "conditions": {}, "masks": ["00ff"], "threshold": 1.5, "ts": 0}
+    forged_space.mark_verified(VCS.CAPACITY_ISOLATION, evidence=_synth)
+    forged_space.mark_verified(VCS.TIMING_ISOLATION, evidence=_synth)
     rep_forge = VCS.audit(forged_space, requested=(VCS.CAPACITY_ISOLATION, VCS.TIMING_ISOLATION))
     check("6. forja MBA: CAPACITY verified=False",
           rep_forge["guarantees"][VCS.CAPACITY_ISOLATION]["verified"] is False,
