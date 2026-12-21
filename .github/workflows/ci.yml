@@ -18,12 +18,12 @@ jobs:
     name: Core Python suite + attestation (gating)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # fetch-depth: 0 para bajar tags: el gate out-of-tree usa `git describe --tags`
           # (sin esto, el shallow clone no trae tags y cae en silencio al bootstrap).
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install dependencies
@@ -40,7 +40,7 @@ jobs:
           python3 -m pip install pytest coverage
       - name: Cache Lean (elan)
         id: cache-lean
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.elan
           key: elan-${{ runner.os }}-${{ hashFiles('spec/lean/lean-toolchain') }}
@@ -86,7 +86,7 @@ jobs:
           HCMA_RATIFY_PUBKEYS: ${{ secrets.HCMA_RATIFY_PUBKEYS }}
         run: |
           # 2B: gate de cobertura del spec Lean. NO bloqueante (informativo) hasta cubrir el
-          # piso de Fase 1 (64 declaraciones con significado firmadas); pasará a gating cuando el
+          # piso de Fase 1 (66 declaraciones con significado firmadas); pasará a gating cuando el
           # snapshot base esté completo y el secret HCMA_RATIFY_PUBKEYS fije las pubkeys autorizadas.
           SNAP="spec/lean/HCMA.ratifications.json"
           if [ ! -f "$SNAP" ]; then
@@ -105,8 +105,8 @@ jobs:
     name: Bandit SAST (Python security)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install bandit
@@ -121,7 +121,7 @@ jobs:
     name: Semgrep SAST
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Run semgrep (non-blocking)
         continue-on-error: true
         run: |

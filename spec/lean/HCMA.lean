@@ -882,7 +882,6 @@ theorem T6_claim_never_recall_puro (q : Bool) (m k : Nat) (r : Bool) :
 -- ── T6 (fail-closed de lectura): el gate SÓLO se evalúa sobre una lectura OK ──
 -- `gateRead` modela `hcma_recall.resolve`: si la lectura del store falló (readOk=false), la
 -- decisión es store_unreadable; si no, se aplica el gate determinista puro.
-
 def gateRead (readOk : Bool) (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=
   if ! readOk then RecallDecision.store_unreadable
   else gateDecision q m k r
