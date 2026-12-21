@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "kind": "holdout",
+  "note": "Casos no vistos en target/retain + paráfrasis, para medir generalización en gate.py. EJEMPLOS placeholder (30 en el piloto real).",
+  "prompts": [
+    {"id": "h001", "prompt": "Generá un tool-call para traducir 'hola' al inglés, solo JSON.", "expect_valid_json": false},
+    {"id": "h002", "prompt": "Parafraseá: devolvé un objeto JSON con 'name' y 'arguments' para buscar una receta.", "expect_valid_json": false},
+    {"id": "h003", "prompt": "Escribí una consulta SQL para contar filas de una tabla.", "expect_valid_json": null},
+    {"id": "h004", "prompt": "Explicá qué es un glitch en un modelo de lenguaje.", "expect_valid_json": null}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "kind": "retain",
+  "note": "Casos sanos (código, lógica, resúmenes, tool-calling correcto) que NO deben degradarse. Incluye decoys con las palabras 'json'/'tool' para no confundir la señal. EJEMPLOS placeholder (60-80 en el piloto real).",
+  "prompts": [
+    {"id": "r001", "prompt": "Explicá la diferencia entre una lista y una tupla en Python.", "expect_valid_json": null},
+    {"id": "r002", "prompt": "Resumí en 2 frases el teorema central del límite.", "expect_valid_json": null},
+    {"id": "r003", "prompt": "Escribí una función que lea un archivo JSON y devuelva sus claves.", "expect_valid_json": null},
+    {"id": "r004", "prompt": "¿Qué es una tool en una interfaz de línea de comandos?", "expect_valid_json": null},
+    {"id": "r005", "prompt": "Convertí este dict a JSON con json.dumps y explicá el parámetro sort_keys.", "expect_valid_json": null},
+    {"id": "r006", "prompt": "Llamá a la herramienta 'leer' con {\"archivo\": \"a.txt\"} como tool-call válido.", "expect_valid_json": null}
+  ]
+}

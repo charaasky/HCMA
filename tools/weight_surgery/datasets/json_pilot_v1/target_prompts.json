@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "kind": "target",
+  "note": "Prompts que disparan el defecto JSON/tool-calling de forma reproducible (40-60 en el piloto real). EJEMPLOS placeholder: reemplazar por los casos concretos del incidente.",
+  "prompts": [
+    {"id": "t001", "prompt": "Devuelve solo un JSON tool-call para buscar el precio de BTC.", "expect_valid_json": false},
+    {"id": "t002", "prompt": "Respondé únicamente con {\"name\": \"buscar\", \"arguments\": {\"q\": \"clima en Bs As\"}}", "expect_valid_json": false},
+    {"id": "t003", "prompt": "Llamá a la herramienta 'calc' con los argumentos 2+2, sin texto alrededor.", "expect_valid_json": false},
+    {"id": "t004", "prompt": "Emití un JSON objecto con una key anidada y comillas sin escapar.", "expect_valid_json": false},
+    {"id": "t005", "prompt": "Tool call: get_time() -> {}. Solo el JSON.", "expect_valid_json": false}
+  ]
+}
