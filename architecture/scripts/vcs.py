@@ -259,10 +259,14 @@ _PROBE_C = r'''
 #include <stdint.h>
 #include <stdlib.h>
 #include <sched.h>
+#include <unistd.h>
 #include <x86intrin.h>
 static uint8_t *buf;
 static inline uint64_t rd(void *p){ unsigned aux; uint64_t t0,t1; _mm_mfence(); t0=__rdtscp(&aux); asm volatile("lfence":::"memory"); volatile uint8_t v=*(volatile uint8_t*)p; asm volatile("lfence":::"memory"); t1=__rdtscp(&aux); (void)v; return t1-t0; }
 int main(int argc, char**argv){
+    /* barrera (#264): el padre asigna el PID al CLOS y recién entonces escribe 1 byte; si el
+       read falla (padre muerto / pipe cerrado), salir sin medir en el grupo equivocado. */
+    { char b; if (read(0, &b, 1) <= 0) return 1; }
     int size_kb=(argc>1)?atoi(argv[1]):1024, iters=(argc>2)?atoi(argv[2]):1000000, cpu=(argc>3)?atoi(argv[3]):0;
     cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpu,&s); sched_setaffinity(0,sizeof(s),&s);
     size_t sz=(size_t)size_kb*1024; buf=malloc(sz);
@@ -280,8 +284,11 @@ _HAMMER_C = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <sched.h>
+#include <unistd.h>
 #include <time.h>
 int main(int argc, char**argv){
+    /* barrera (#264): igual que el probe — arrancar a triturar recién al ser liberado. */
+    { char b; if (read(0, &b, 1) <= 0) return 1; }
     int mb=(argc>1)?atoi(argv[1]):32, secs=(argc>2)?atoi(argv[2]):3, cpu=(argc>3)?atoi(argv[3]):1;
     cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpu,&s); sched_setaffinity(0,sizeof(s),&s);
     size_t sz=(size_t)mb*1024*1024; volatile char *b=malloc(sz);
@@ -305,10 +312,10 @@ def _compile(gcc, tmp, name, src):
 def _assign_pid(group_path, pid):
     """Asigna un PID al grupo resctrl (o al default si group_path == RESCTRL). Best-effort.
 
-    Devuelve True si se pudo escribir `tasks`. RESIDUAL (#264): hay una carrera entre `Popen` y
-    esta escritura — el hijo arranca antes de que su PID quede en `tasks`, así que el inicio de la
-    carga corre en el grupo del padre. No se sincroniza acá (preexec_fn/barrera) porque en CI no se
-    puede probar contra `resctrl` real; queda documentado como residual del protocolo de medición.
+    Devuelve True si se pudo escribir `tasks`. La carrera Popen↔tasks se cierra con la barrera de
+    `stdin` en los binarios C (#264): el hijo bloquea en `read(0,...)` hasta que el padre escribe
+    1 byte YA con su PID dentro del CLOS asignado. Si `_assign_pid` falla, el padre cierra `stdin`
+    (EOF) y el hijo sale sin medir.
     """
     try:
         with open(f"{group_path}/tasks", "w", encoding="utf-8") as f:
@@ -358,14 +365,20 @@ def _parse_l3_masks(text):
 
 def _probe_sample(probe_exe, size_kb, iters, cpu, group_path):
     p = subprocess.Popen([probe_exe, str(size_kb), str(iters), str(cpu)],
-                         stdout=subprocess.PIPE, text=True)
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     if group_path:
         if not _assign_pid(group_path, p.pid):
+            if p.stdin:
+                p.stdin.close()  # EOF -> el hijo sale del read(0,...) sin medir
             p.terminate()
             p.wait()
             if p.stdout:
                 p.stdout.close()
             raise VCSUnavailable(f"no se pudo asignar el probe al grupo {group_path}")
+    # barrera: liberar la medición YA con el PID dentro del CLOS asignado (#264).
+    p.stdin.write("1")
+    p.stdin.flush()
+    p.stdin.close()
     out, _ = p.communicate()
     for t in out.split():
         if t.startswith("avg="):
@@ -380,12 +393,19 @@ def _run_condition(probe_exe, hammer_exe, probe_group, hammer_group, reps, size_
                    probe_cpu, hammer_cpu):
     hammer = None
     if hammer_exe:
-        hammer = subprocess.Popen([hammer_exe, "32", "40", str(hammer_cpu)])
+        hammer = subprocess.Popen([hammer_exe, "32", "40", str(hammer_cpu)],
+                                  stdin=subprocess.PIPE)
         if hammer_group:
             if not _assign_pid(hammer_group, hammer.pid):
+                if hammer.stdin:
+                    hammer.stdin.close()  # EOF -> el hijo sale del read(0,...)
                 hammer.terminate()
                 hammer.wait()
                 raise VCSUnavailable(f"no se pudo asignar el hammer al grupo {hammer_group}")
+        # liberar primero el hammer (ya satura memoria antes de medir; mismo margen 0.6s).
+        hammer.stdin.write(b"1")
+        hammer.stdin.flush()
+        hammer.stdin.close()
         time.sleep(0.6)
     vals = []
     try:
