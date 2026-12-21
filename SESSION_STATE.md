@@ -12,8 +12,8 @@ _(vacío)_
 ## Estado
 
 - **branch:** `feature/205-split-signer-boundary`
-- **HEAD:** `5e4e6de`
-- **en-vuelo:** **pre-merge #205 (Opción B)** — PR en `feature/205-split-signer-boundary` (`Closes #205`): allowlist cerrada en `signer_service.py` (el daemon web `SO_PEERCRED == hcma-dash` solo firma `voto_revocacion`/`voto_cambio_quorum`/`voto_accion_gobernada`; rechaza fail-closed `spec_ratificacion`/`rotar_pubkey` y las raíces `autorizacion`/`manifiesto`/`ancla`/`attestacion`), test negativo en `test_signer_service.py`, y docs (`threat_model.md` frontera dividida, `README.md` signer UID 102, `DEPLOYMENT_CHECKLIST.md` CSP `style-src`, `explicar_lean.md` clave offline dedicada). Manifest re-firmado (`5e4e6de`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
+- **HEAD:** `2428d25`
+- **en-vuelo:** **pre-merge #205 (Opción B)** — PR en `feature/205-split-signer-boundary` (`Closes #205`): allowlist cerrada en `signer_service.py` (el daemon web `SO_PEERCRED == hcma-dash` solo firma `voto_revocacion`/`voto_cambio_quorum`/`voto_accion_gobernada`; rechaza fail-closed `spec_ratificacion`/`rotar_pubkey` y las raíces `autorizacion`/`manifiesto`/`ancla`/`attestacion`, con guarda `isinstance(domain, str)` previa para evitar TypeError ante `domain` no-string), test negativo en `test_signer_service.py` (incluye `domain=["voto_revocacion"]`), y docs (`threat_model.md` frontera dividida + distinción socket-daemon vs `humano_ed25519.key` bajo UID 102, `README.md` signer UID 102, `DEPLOYMENT_CHECKLIST.md` CSP `style-src`, `explicar_lean.md` clave offline dedicada). Manifest re-firmado (`2428d25`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -275,7 +275,7 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 
 -## Historial de ediciones
 
-- `2026-12-20` · agente · **#205 (pre-merge, Opción B)** — en `feature/205-split-signer-boundary` (PR, `Closes #205`): allowlist cerrada en `signer_service.py` (el daemon web `SO_PEERCRED == hcma-dash` solo firma `voto_revocacion`/`voto_cambio_quorum`/`voto_accion_gobernada`; rechaza fail-closed `spec_ratificacion`/`rotar_pubkey` y raíces `autorizacion`/`manifiesto`/`ancla`/`attestacion`), test negativo + docs (`threat_model` frontera dividida, `README` signer UID 102, `DEPLOYMENT_CHECKLIST` CSP `style-src`, `explicar_lean` clave offline dedicada). Manifest re-firmado (`5e4e6de`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
+- `2026-12-20` · agente · **#205 (pre-merge, Opción B)** — en `feature/205-split-signer-boundary` (PR, `Closes #205`): allowlist cerrada en `signer_service.py` (el daemon web `SO_PEERCRED == hcma-dash` solo firma `voto_revocacion`/`voto_cambio_quorum`/`voto_accion_gobernada`; rechaza fail-closed `spec_ratificacion`/`rotar_pubkey` y raíces `autorizacion`/`manifiesto`/`ancla`/`attestacion`), con guarda `isinstance(domain, str)` (sin TypeError ante `domain` no-string). Test negativo (incluye `domain=["voto_revocacion"]`) + docs (`threat_model` frontera dividida + distinción socket-daemon vs `humano_ed25519.key` bajo UID 102, `README` signer UID 102, `DEPLOYMENT_CHECKLIST` CSP `style-src`, `explicar_lean` clave offline dedicada). Manifest re-firmado (`2428d25`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
 - `2026-12-20` · agente · **follow-ups MERGEADO** (PR #267, merge commit `02b9c75`, sin squash): 3 asserts restore + `session_id` re-check contra valor almacenado + `elan-init.sh` a commit fijo `a39a93d` + hash SHA-256. CI 8/8 verde. Manifest `f8577224…` (653 archivos).
 
