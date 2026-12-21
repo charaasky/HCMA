@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/gateread-ci-sha-vcs-barrier`
-- **HEAD:** `54e6666`
-- **en-vuelo:** **pre-merge PR A (desbloqueo 2B + supply-chain + vcs)** — en `feature/gateread-ci-sha-vcs-barrier`: (1) `gateRead` nl completado (era la única de las 66 obligatorias sin NL; se quitó la línea en blanco y se regeneró `HCMA.declarations.json`, ahora **0/66** sin nl); (2) `ci.yml` pineado a commit SHA (`checkout@11d5960` v4.4.0, `setup-python@a26af69` v5.6.0, `cache@0057852` v4.3.0) + comentario 2B 64→66; (3) `vcs.py` barrera `stdin` (`read(0,&b,1)`) que cierra la carrera `Popen`↔`_assign_pid` (#264), robusta ante `BrokenPipeError` (probe `communicate(input='1')`; hammer try/except + close en finally). Manifest re-firmado (`54e6666`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
+- **branch:** `main`
+- **HEAD:** `bf42187`
+- **en-vuelo:** **CORTE post-merge PR A** — PR A MERGEADO (PR #269, merge commit `bf42187`, sin squash): `gateRead` nl (0/66 sin nl), `ci.yml` pineado por SHA (`checkout`/`setup-python`/`cache`) + comentario 2B 64→66, `vcs.py` barrera `stdin` robusta ante `BrokenPipeError`. Manifest `f8577224…` (653 archivos), CI 8/8 verde. **2B desbloqueado** para firmar las 66 declaraciones.
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -38,7 +38,7 @@ _(vacío)_
   `checkpoint.sig`, `ancla.sig`, `MANIFEST.sha256.sig`, `2B`) se firman offline/TTY. Si a futuro se exige
   también el quórum 100 % out-of-band (Opción A), queda como decisión de diseño aparte.
   · _(2B ratificación Lean, **loop humano**)_ snapshot `--export`/`--check-snapshot` **MERGEADO** (#206).
-  **PR A desbloquea**: `gateRead` ya tiene `nl` (0/66 obligatorias sin NL) y `ci.yml` pineado por SHA.
+  **PR A MERGEADO desbloquea**: `gateRead` ya tiene `nl` (0/66 obligatorias sin NL) y `ci.yml` pineado por SHA.
   Falta: generar/firmar el snapshot base de Fase 1 (**66** ratificaciones obligatorias, antes 64 por
   `asciiLower`/`asciiPrefix`) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de
   *informativo* a *gating* (ver sección «2B — política de CI»). **2B NO depende de #205**: se firma con
@@ -271,6 +271,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-21` · agente · **PR A MERGEADO** (PR #269, merge commit `bf42187`, sin squash): `gateRead` nl (0/66 sin nl), `ci.yml` pineado por SHA (`checkout`/`setup-python`/`cache`) + comentario 2B 64→66, `vcs.py` barrera `stdin` robusta ante `BrokenPipeError` (probe `communicate(input='1')`, hammer try/except + close en finally). CI 8/8 verde. Manifest `f8577224…` (653 archivos). **2B desbloqueado.**
 
 - `2026-12-21` · agente · **PR A (pre-merge, desbloqueo 2B + supply-chain + vcs)** — en `feature/gateread-ci-sha-vcs-barrier`: (1) `gateRead` nl completado (única obligatoria sin NL; se quitó la línea en blanco y se regeneró `HCMA.declarations.json`, **0/66** sin nl, `lean_sha256=83f201c5…`); (2) `ci.yml` pineado a commit SHA (`checkout@11d5960` v4.4.0, `setup-python@a26af69` v5.6.0, `cache@0057852` v4.3.0) + comentario 2B 64→66; (3) `vcs.py` barrera `stdin` (`read(0,&b,1)<=0`→exit; padre `stdin=PIPE`+write 1 byte tras `_assign_pid`; hammer liberado antes que el probe; robusta ante `BrokenPipeError`: probe `communicate(input='1')`, hammer try/except + close en finally). Manifest re-firmado (`54e6666`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
