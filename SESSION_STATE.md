@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `feature/205-split-signer-boundary`
-- **HEAD:** `2428d25`
-- **en-vuelo:** **pre-merge #205 (Opción B)** — PR en `feature/205-split-signer-boundary` (`Closes #205`): allowlist cerrada en `signer_service.py` (el daemon web `SO_PEERCRED == hcma-dash` solo firma `voto_revocacion`/`voto_cambio_quorum`/`voto_accion_gobernada`; rechaza fail-closed `spec_ratificacion`/`rotar_pubkey` y las raíces `autorizacion`/`manifiesto`/`ancla`/`attestacion`, con guarda `isinstance(domain, str)` previa para evitar TypeError ante `domain` no-string), test negativo en `test_signer_service.py` (incluye `domain=["voto_revocacion"]`), y docs (`threat_model.md` frontera dividida + distinción socket-daemon vs `humano_ed25519.key` bajo UID 102, `README.md` signer UID 102, `DEPLOYMENT_CHECKLIST.md` CSP `style-src`, `explicar_lean.md` clave offline dedicada). Manifest re-firmado (`2428d25`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
+- **branch:** `main`
+- **HEAD:** `a69f1c8`
+- **en-vuelo:** **CORTE post-merge #205** — #205 MERGEADO (PR #268, merge commit `a69f1c8`, sin squash): allowlist cerrada en `signer_service.py` (solo votos del quórum web), test negativo (incluye `domain=["voto_revocacion"]` sin TypeError) + docs. Manifest `f8577224…` (653 archivos), CI 8/8 verde.
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -30,14 +30,12 @@ _(vacío)_
   documentada como residual (no sincronizada; no testeable en CI).
   · _(residuales operativos, sin issue propio)_ `hcma-llm-egress` key custody + `nftables` de bloqueo de
   egreso directo para `hcma-dash` (hoy opt-in, no default del instalador); ventana manual de
-  `ancla_sin_firma` entre checkpoints firmados (`sign_anchor.py`/`sign_checkpoint.py`); verificar frases
-  desactualizadas en `README.md` (firmas humanas dentro del dashboard) y `DEPLOYMENT_CHECKLIST.md`
-  (`unsafe-inline` general vs. solo `style-src`).
+  `ancla_sin_firma` entre checkpoints firmados (`sign_anchor.py`/`sign_checkpoint.py`).
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
   `tools`; `servers` (host/port/auth/key_file, root-owned) queda inmutable para el plano web (si no, un
   dashboard comprometido redirige el egreso MCP a un host propio).
-  · _(signing oracle → **#205**)_ **Opción B en curso**: el signer web queda acotado a votos del quórum
+  · _(signing oracle → **#205**, CERRADO Opción B)_ el signer web queda acotado a votos del quórum
   (`voto_revocacion`/`voto_cambio_quorum`/`voto_accion_gobernada`); raíces de confianza (`autorizacion:*`,
   `checkpoint.sig`, `ancla.sig`, `MANIFEST.sha256.sig`, `2B`) se firman offline/TTY. Si a futuro se exige
   también el quórum 100 % out-of-band (Opción A), queda como decisión de diseño aparte.
@@ -274,6 +272,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **#205 MERGEADO** (PR #268, merge commit `a69f1c8`, sin squash): allowlist cerrada en `signer_service.py` (el daemon web solo firma `voto_revocacion`/`voto_cambio_quorum`/`voto_accion_gobernada`; rechaza fail-closed `spec_ratificacion`/`rotar_pubkey`/raíces + guarda `isinstance(domain, str)`), test negativo (incluye `domain=["voto_revocacion"]` sin TypeError) + docs (`threat_model` frontera dividida + distinción socket-daemon vs `humano_ed25519.key` bajo UID 102, `README`, `DEPLOYMENT_CHECKLIST`, `explicar_lean`). CI 8/8 verde. Manifest `f8577224…` (653 archivos). **Con #205 cerrado, agotado lo automatizable sin KVM/`resctrl`; resta 2B (loop humano) + #231 Parte 2 / #117 (infra/datos).**
 
 - `2026-12-20` · agente · **#205 (pre-merge, Opción B)** — en `feature/205-split-signer-boundary` (PR, `Closes #205`): allowlist cerrada en `signer_service.py` (el daemon web `SO_PEERCRED == hcma-dash` solo firma `voto_revocacion`/`voto_cambio_quorum`/`voto_accion_gobernada`; rechaza fail-closed `spec_ratificacion`/`rotar_pubkey` y raíces `autorizacion`/`manifiesto`/`ancla`/`attestacion`), con guarda `isinstance(domain, str)` (sin TypeError ante `domain` no-string). Test negativo (incluye `domain=["voto_revocacion"]`) + docs (`threat_model` frontera dividida + distinción socket-daemon vs `humano_ed25519.key` bajo UID 102, `README` signer UID 102, `DEPLOYMENT_CHECKLIST` CSP `style-src`, `explicar_lean` clave offline dedicada). Manifest re-firmado (`2428d25`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
