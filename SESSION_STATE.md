@@ -11,23 +11,21 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `a69f1c8`
-- **en-vuelo:** **CORTE post-merge #205** — #205 MERGEADO (PR #268, merge commit `a69f1c8`, sin squash): allowlist cerrada en `signer_service.py` (solo votos del quórum web), test negativo (incluye `domain=["voto_revocacion"]` sin TypeError) + docs. Manifest `f8577224…` (653 archivos), CI 8/8 verde.
+- **branch:** `feature/gateread-ci-sha-vcs-barrier`
+- **HEAD:** `fef0858`
+- **en-vuelo:** **pre-merge PR A (desbloqueo 2B + supply-chain + vcs)** — en `feature/gateread-ci-sha-vcs-barrier`: (1) `gateRead` nl completado (era la única de las 66 obligatorias sin NL; se quitó la línea en blanco y se regeneró `HCMA.declarations.json`, ahora **0/66** sin nl); (2) `ci.yml` pineado a commit SHA (`checkout@11d5960` v4.4.0, `setup-python@a26af69` v5.6.0, `cache@0057852` v4.3.0) + comentario 2B 64→66; (3) `vcs.py` barrera `stdin` (`read(0,&b,1)`) que cierra la carrera `Popen`↔`_assign_pid` (#264). Manifest re-firmado (`fef0858`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
   · **#117** — benchmark con prompts naturales + baseline RAG. El harness (`bench_117.py`, `issue117_generate.py`, `issue117_synth.py`) y la ablación determinista de erratas (`char`) YA existen; falta: brazos **modelo**/**humanos** (datos externos), `--freeze` del held-out y baseline RAG completo (BM25 + denso + rerank).
 - **pendiente:**
-  · _(follow-up #262, supply-chain)_ pinear por SHA-256 el instalador de `elan` en `ci.yml`
-  (`curl ... | sh` hoy sin pin: la cache de ~796 MB protege velocidad, no integridad del script de
-  bootstrap). A futuro: descargar `elan-init.sh` a un archivo y verificar hash antes de ejecutarlo.
+  · _(follow-up #262, supply-chain, RESUELTO #267)_ `elan-init.sh` pineado por commit fijo `a39a93d` + SHA-256 en `ci.yml`. El bootstrap de las Actions externas quedó pineado por SHA en PR A.
   · _(follow-up #179/#264, sin issue propio — asserts chicos)_ (1) `test_restore_rollback_redteam.py`:
   faltan 3 sub-casos (divergencia/truncamiento contra `ancla.log` → `ancla_truncada`, autorización
   expirada dentro del snapshot restaurado, y `nonces.log` bloqueando replay a IGUAL época);
   (2) decidir sobre `session_id` NO firmado en `_action_payload()` (el binding de sesión descansa en
-  integridad del store, no en la firma); (3) la carrera `Popen`↔`_assign_pid` de `vcs.py` quedó
-  documentada como residual (no sincronizada; no testeable en CI).
+  integridad del store, no en la firma). La carrera `Popen`↔`_assign_pid` de `vcs.py` (#264) quedó
+  CERRADA con la barrera `stdin` en PR A.
   · _(residuales operativos, sin issue propio)_ `hcma-llm-egress` key custody + `nftables` de bloqueo de
   egreso directo para `hcma-dash` (hoy opt-in, no default del instalador); ventana manual de
   `ancla_sin_firma` entre checkpoints firmados (`sign_anchor.py`/`sign_checkpoint.py`).
@@ -40,6 +38,7 @@ _(vacío)_
   `checkpoint.sig`, `ancla.sig`, `MANIFEST.sha256.sig`, `2B`) se firman offline/TTY. Si a futuro se exige
   también el quórum 100 % out-of-band (Opción A), queda como decisión de diseño aparte.
   · _(2B ratificación Lean, **loop humano**)_ snapshot `--export`/`--check-snapshot` **MERGEADO** (#206).
+  **PR A desbloquea**: `gateRead` ya tiene `nl` (0/66 obligatorias sin NL) y `ci.yml` pineado por SHA.
   Falta: generar/firmar el snapshot base de Fase 1 (**66** ratificaciones obligatorias, antes 64 por
   `asciiLower`/`asciiPrefix`) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de
   *informativo* a *gating* (ver sección «2B — política de CI»). **2B NO depende de #205**: se firma con
@@ -272,6 +271,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-21` · agente · **PR A (pre-merge, desbloqueo 2B + supply-chain + vcs)** — en `feature/gateread-ci-sha-vcs-barrier`: (1) `gateRead` nl completado (única obligatoria sin NL; se quitó la línea en blanco y se regeneró `HCMA.declarations.json`, **0/66** sin nl, `lean_sha256=83f201c5…`); (2) `ci.yml` pineado a commit SHA (`checkout@11d5960` v4.4.0, `setup-python@a26af69` v5.6.0, `cache@0057852` v4.3.0) + comentario 2B 64→66; (3) `vcs.py` barrera `stdin` (`read(0,&b,1)<=0`→exit; padre `stdin=PIPE`+write 1 byte tras `_assign_pid`; hammer liberado antes que el probe). Manifest re-firmado (`fef0858`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
 - `2026-12-20` · agente · **#205 MERGEADO** (PR #268, merge commit `a69f1c8`, sin squash): allowlist cerrada en `signer_service.py` (el daemon web solo firma `voto_revocacion`/`voto_cambio_quorum`/`voto_accion_gobernada`; rechaza fail-closed `spec_ratificacion`/`rotar_pubkey`/raíces + guarda `isinstance(domain, str)`), test negativo (incluye `domain=["voto_revocacion"]` sin TypeError) + docs (`threat_model` frontera dividida + distinción socket-daemon vs `humano_ed25519.key` bajo UID 102, `README`, `DEPLOYMENT_CHECKLIST`, `explicar_lean`). CI 8/8 verde. Manifest `f8577224…` (653 archivos). **Con #205 cerrado, agotado lo automatizable sin KVM/`resctrl`; resta 2B (loop humano) + #231 Parte 2 / #117 (infra/datos).**
 
