@@ -1,7 +1,7 @@
 {
- "commit": "bf158ab8ba271d9d05324e3a781224d0b9ef2ff5",
+ "commit": "1df5c71b838b8b429836d74a01ee0cb99b40990c",
  "files": {
-  ".github/workflows/ci.yml": "c1b9bb998a9b043e8934a940bd92c1f393ff7773e00621d8cb68b6cf2d455aff",
+  ".github/workflows/ci.yml": "a02607e25705a8d759eb0a62cbe13973c1f69d7e4b191d40cdef209a81279685",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
   "architecture/benchmark/bench_117.py": "48e00a4a5f4f06edb6863aeb89714490ad1f7075067c0fd5c729176bbff5a704",
   "architecture/benchmark/bench_canary.py": "3f0a5fa18c8509210cb77f8014b97a1dc4587c8dff5553de4c02457daaf9af36",
@@ -161,7 +161,7 @@
   "architecture/px-motor/test_generate_policy.py": "f0d6fab5b71b981aee92a8a7fb8e31f4a4e1a0f223106b4c3e6614f08297b979",
   "architecture/scripts/ablation.py": "30b18e4977e5f42dbf76b25c9f1fc96b24247d8198a77fb7f64a5a04a80a2d96",
   "architecture/scripts/ablation_lean_abc.py": "0bf2fa18a803ab77a44c36bd96e51bb55883209eb606df33e2f1377bebfe5317",
-  "architecture/scripts/action_governance.py": "3bb2f9659e02a3443a128051305b71c8398ded2caf21dd1fa3473d1cbdbafdb5",
+  "architecture/scripts/action_governance.py": "10fc594875f1f7c1156671751a41ceba29325c331ac252238927a562e4723b11",
   "architecture/scripts/agent_client.py": "6f80a4f4ec6dddbbff99a5b902e5fdfaa5db28188d28b4a0045707897957b70c",
   "architecture/scripts/agent_launcher.py": "aa5bc83121c873d87f830d753aab1dcfb682371185ea7163e78b0479efd5eae7",
   "architecture/scripts/agent_task.py": "c245c2e36adca1b561538068fd94be75bc02f45480e0c54e97ab489ae1833103",
@@ -504,7 +504,7 @@
   "architecture/scripts/test_refinement_lean.py": "751a7c9121b6eacd152c9dad2ee66ab6fdb821531277c74a9aece41334aec623",
   "architecture/scripts/test_request_egress_gate.py": "8544460bbf7d59447eaeda809002ec4be7901e8244c688ab5de95c6275533a74",
   "architecture/scripts/test_research_full_equivalence.py": "eb0af9070bc99c679938c9cc70da7d10dffbc5db88705fcc8496cd4faf58428a",
-  "architecture/scripts/test_restore_rollback_redteam.py": "5579db96efbeaa58be4a664fb3817b8324e18396a8fbbf5137cc616feb18438e",
+  "architecture/scripts/test_restore_rollback_redteam.py": "749276ee9548c602f9a43cbce3cf07b1ce8dbf7cc1376c92946ee99c9623fa52",
   "architecture/scripts/test_retract_lineage.py": "b1af634e242584a80728c627e93e798414d5474ef3772f1812cf7cdc4cdecb4e",
   "architecture/scripts/test_retrieval_entities.py": "f03ff965a126b57fa36c2d4a6dc32e93d8ce70b2b36f24851faff7e9423c4454",
   "architecture/scripts/test_review_fixes_2026.py": "9e6dc7c0fb426d5ba3b387ceac43bf1df31417e0185b671580dd33836b355de2",

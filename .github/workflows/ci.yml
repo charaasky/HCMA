@@ -47,7 +47,12 @@ jobs:
       - name: Install Lean (elan)
         if: steps.cache-lean.outputs.cache-hit != 'true'
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat spec/lean/lean-toolchain)"
+          # (#262 follow-up, supply-chain) pin por SHA-256 del instalador + URL a COMMIT FIJO
+          # (no rama móvil): la cache protege velocidad, NO integridad. Un commit de rutina upstream
+          # no rompe CI por cache miss; el operador actualiza commit+hash al verificar un cambio.
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/a39a93da45933cf1244b1cda1a300b5804366a15/elan-init.sh -o /tmp/elan-init.sh
+          echo "4e745b036b1b79a11c88efd607032cf10bf81ed51eada7a8428078975cb26727  /tmp/elan-init.sh" | sha256sum -c -
+          sh /tmp/elan-init.sh -y --default-toolchain "$(cat spec/lean/lean-toolchain)"
       - name: Add elan to PATH
         run: echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Run test suite with coverage

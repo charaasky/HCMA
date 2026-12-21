@@ -11,15 +11,14 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `96d75f0`
-- **en-vuelo:** **CORTE post-merge #264** — `#264` MERGEADO (PR #266, merge commit `96d75f0`, sin squash): `vcs.py` fail-closed — `_assign_pid()` retorno verificado (abortar inconcluso + `terminate`/`wait`), `verify_isolation()` precondiciones (CAT + `group_path` distintos/≠ default + máscaras L3 disjuntas por dominio vía `_parse_l3_masks` {dominio: máscara}, rechaza dominio repetido/CDP), `mark_verified(garantia, evidence)` con evidencia estructurada (rechaza bool/no-finitos, `reduction` en precisión completa) y `audit()` expone evidencia solo si `verified=True`; `finally` limpia `tmp`/restaura `MB:0=2048`. Carrera `Popen`↔`_assign_pid` documentada como residual. Manifest `f8577224…` (653 archivos), CI 8/8 verde.
-  **Cierre de issues de código sin KVM/`resctrl`:** agotado. Quedan abiertos: **#179**/**#231 Parte 2** (hardware/KVM, travesía UID real, segunda máquina VCS per `docs/vcs_spec.md` §11.2), **#205** (signing oracle), **#117** (benchmark externo) y **2B** (loop humano: 66 declaraciones obligatorias de Lean sin firmar).
+- **branch:** `feature/followups-restore-session-elan`
+- **HEAD:** `f226dbe`
+- **en-vuelo:** **follow-ups (pre-merge)** — en `feature/followups-restore-session-elan` (PR, `Refs #179`/`#262`/`#205`): mini-PR de los ítems 1–3. (1) `test_restore_rollback_redteam.py` + 3 asserts (`ancla_truncada` al restaurar .db anterior al ancla, autorización expirada rechazada a igual época, `nonces.log` bloqueando replay a igual época); (2) `current_authorization()` re-verifica `_session_de_need(m, necesidad) == session_id` (cierra mutación in-place de `session_id` en `autorizacion:*`); (3) `ci.yml` pin SHA-256 de `elan-init.sh`. Ítem 4 (carrera `Popen`↔`_assign_pid`) queda residual. Manifest re-firmado (`f226dbe`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
-  · **#205** — signing oracle del dashboard (decisión de arquitectura: aprobación out-of-band vs. asumirlo como límite del modelo de amenazas).
-  · **#117** — benchmark con prompts naturales + baseline RAG (requiere datos externos y cómputo).
+  · **#205** — signing oracle del dashboard. **Decisión: Opción B (frontera dividida)** — `SO_PEERCRED == hcma-dash` aceptado y documentado SOLO para el quórum operativo web (`sign_vote`); raíces de confianza (`autorizacion:*`, `checkpoint.sig`, `ancla.sig`, `MANIFEST.sha256.sig`, `2B`/`spec_ratificacion:*`) exigen clave offline/TTY fuera de `hcma-signer`.
+  · **#117** — benchmark con prompts naturales + baseline RAG. El harness (`bench_117.py`, `issue117_generate.py`, `issue117_synth.py`) y la ablación determinista de erratas (`char`) YA existen; falta: brazos **modelo**/**humanos** (datos externos), `--freeze` del held-out y baseline RAG completo (BM25 + denso + rerank).
 - **pendiente:**
   · _(follow-up #262, supply-chain)_ pinear por SHA-256 el instalador de `elan` en `ci.yml`
   (`curl ... | sh` hoy sin pin: la cache de ~796 MB protege velocidad, no integridad del script de
@@ -30,6 +29,11 @@ _(vacío)_
   (2) decidir sobre `session_id` NO firmado en `_action_payload()` (el binding de sesión descansa en
   integridad del store, no en la firma); (3) la carrera `Popen`↔`_assign_pid` de `vcs.py` quedó
   documentada como residual (no sincronizada; no testeable en CI).
+  · _(residuales operativos, sin issue propio)_ `hcma-llm-egress` key custody + `nftables` de bloqueo de
+  egreso directo para `hcma-dash` (hoy opt-in, no default del instalador); ventana manual de
+  `ancla_sin_firma` entre checkpoints firmados (`sign_anchor.py`/`sign_checkpoint.py`); verificar frases
+  desactualizadas en `README.md` (firmas humanas dentro del dashboard) y `DEPLOYMENT_CHECKLIST.md`
+  (`unsafe-inline` general vs. solo `style-src`).
   · _(automatizar `/etc/hcma/mcp.json`)_ cableable vía `hcma-ctl`, PERO guardrail crítico: leer el
   snapshot pineado directo del **store** (no del payload del dashboard) y actualizar SOLO la sección
   `tools`; `servers` (host/port/auth/key_file, root-owned) queda inmutable para el plano web (si no, un
@@ -40,7 +44,9 @@ _(vacío)_
   · _(2B ratificación Lean, **loop humano**)_ snapshot `--export`/`--check-snapshot` **MERGEADO** (#206).
   Falta: generar/firmar el snapshot base de Fase 1 (**66** ratificaciones obligatorias, antes 64 por
   `asciiLower`/`asciiPrefix`) y fijar `HCMA_RATIFY_PUBKEYS` en Secrets para pasar el paso CI de
-  *informativo* a *gating* (ver sección «2B — política de CI»).
+  *informativo* a *gating* (ver sección «2B — política de CI»). **2B NO depende de #205**: se firma con
+  `sign_ratification.py` + clave offline (fuera de `hcma-signer`/dashboard), así que no queda expuesto
+  al signing oracle del quórum web.
   · `ingest_mcp` fuera del panel (frontera UID). `schematic_svg.svg_to_pdf` in-process (SVG mínimo).
   · _(residual #178, sin issue propio)_ `style-src 'unsafe-inline'` (CSS injection, riesgo menor) pendiente de refactor de hojas de estilo.
   · _(residual `mcp_ingestor`, sin issue propio)_ fase 2 no transaccional: si `sqlite_memory.write()`
@@ -268,6 +274,10 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-20` · agente · **follow-ups (pre-merge)** — en `feature/followups-restore-session-elan` (PR): 3 asserts de `test_restore_rollback_redteam.py` (ancla_truncada/expiración/replay a igual época) + `session_id` re-check en `current_authorization()` + pin SHA-256 de `elan-init.sh` en `ci.yml`. Manifest re-firmado (`f226dbe`, `f8577224…`). **Freno: CI 8/8 verde + revisión del diff.**
+
+que mas 
 
 - `2026-12-20` · agente · **#264 MERGEADO** (PR #266, merge commit `96d75f0`, sin squash): `vcs.py` fail-closed — `_assign_pid()` retorno verificado, `verify_isolation()` precondiciones (CAT + grupos + máscaras L3 disjuntas por dominio, `_parse_l3_masks` {dominio:máscara} rechaza repetidos/CDP), `mark_verified` con evidencia estructurada (rechaza bool/no-finitos, `reduction` full-precision) + `audit()` expone evidencia solo si `verified=True`; `finally` limpia tmp/restaura MB. CI 8/8 verde (357 passed). Manifest `f8577224…` (653 archivos). **Agotados los issues de código sin KVM/`resctrl`.**
 
