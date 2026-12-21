@@ -131,9 +131,24 @@ def test_get_index_retry_bounded():
         D._caches_order.clear()
 
 
+def test_max_workers_from_env():
+    # _max_workers_from_env lee el env en cada llamada (no el valor module-level _MAX_WORKERS).
+    saved = dict(os.environ)
+    try:
+        for val, exp in [("8", 8), ("4", 4), ("abc", 8), ("-3", 8), ("0", 8), ("", 8)]:
+            os.environ["HCMA_DENSE_MAX_WORKERS"] = val
+            check(D._max_workers_from_env() == exp, f"_max_workers_from_env({val!r}) == {exp}")
+        os.environ.pop("HCMA_DENSE_MAX_WORKERS", None)
+        check(D._max_workers_from_env() == 8, "_max_workers_from_env(sin env) == 8 (default)")
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
 def main():
     print("== test_dense_service_socket (top_k + saturación + logging, sin numpy) ==")
     test_clamp_top_k()
+    test_max_workers_from_env()
     test_reject_saturated()
     test_handle_conn_logging_and_fallback()
     test_get_index_retry_bounded()

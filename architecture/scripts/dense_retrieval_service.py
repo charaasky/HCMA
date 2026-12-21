@@ -70,8 +70,19 @@ _lock = threading.Lock()
 # (head-of-line #254): el accept() despacha cada conexión a un hilo acotado. Sin esto, una conexión
 # lenta (peer que no drena) bloquea a todas las demás en el bucle inline. BoundedSemaphore =>
 # saturación fail-closed (se responde "saturado" y se cierra), sin cola ilimitada de hilos.
-_MAX_WORKERS = int(os.environ.get("HCMA_DENSE_MAX_WORKERS", "8") or "8")
-_sem = threading.BoundedSemaphore(max(1, _MAX_WORKERS))
+def _max_workers_from_env():
+    """Parsea HCMA_DENSE_MAX_WORKERS: entero >= 1 (default 8). No-numérico o <= 0 cae al default
+    (fallback limpio, no rompe el import con int()/ValueError)."""
+    raw = os.environ.get("HCMA_DENSE_MAX_WORKERS", "8") or "8"
+    try:
+        v = int(raw)
+    except (TypeError, ValueError):
+        return 8
+    return v if v >= 1 else 8
+
+
+_MAX_WORKERS = _max_workers_from_env()
+_sem = threading.BoundedSemaphore(_MAX_WORKERS)
 
 # Reintentos máximos del build del índice dense si el store cambia durante el encode (revocación):
 # acota el bucle de `_get_index` para no dejar un worker girando ante escrituras continuas.
@@ -292,12 +303,18 @@ def _get_index(user):
             c = _caches.get(user)
             if c is not None and c.get("store_version", -1) >= seq:
                 return c["docs"], c["embs"]
-            loaded = _load_index(user, seq)
-            if loaded is not None:
-                docs, embs = loaded
+        # (B) cargar del disco FUERA del lock: np.load/json.load son I/O y no deben bloquear
+        # consultas de otros usuarios. El re-chequeo bajo lock evita pisar un índice más nuevo.
+        loaded = _load_index(user, seq)
+        if loaded is not None:
+            docs, embs = loaded
+            with _lock:
+                c = _caches.get(user)
+                if c is not None and c.get("store_version", -1) >= seq:
+                    return c["docs"], c["embs"]
                 _caches[user] = {"docs": docs, "embs": embs, "usuario": user, "store_version": seq}
                 _touch(user)
-                return docs, embs
+            return docs, embs
         # build (encode) FUERA del lock: otra request de otro usuario no se bloquea acá.
         built = _build(user)
         seq_after = _store_version()
@@ -379,7 +396,14 @@ def _create_socket_own():
         except OSError as e:
             raise RuntimeError(f"no se pudo crear el dir del socket {dir_sock}: {e}")
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.bind(SOCK)
+    # umask(0o117) alrededor del bind: el socket nace 0660 directo (sin ventana 0644 por el umask
+    # del proceso). Se restaura el umask previo en finally (es global al proceso) ANTES de levantar
+    # hilos. Se mantiene chmod(0660) por si el directorio tiene setgid.
+    prev_umask = os.umask(0o117)
+    try:
+        s.bind(SOCK)
+    finally:
+        os.umask(prev_umask)
     # 0660: solo el grupo (hcma-audit, donde está el dashboard) puede conectar. El daemon además
     # verifica SO_PEERCRED == PEER_UID en cada conexión (doble control: permiso + par).
     try:
