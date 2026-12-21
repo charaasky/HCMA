@@ -11,7 +11,7 @@ Names (Fable): the intentions/permissions namespace is SEPARATE from beliefs (cl
 are 'I want / I am allowed', not 'I know / such thing is true'.
 
   necesidad:<id>    modelo or capabilities.py  -> what is missing + RISK CLASS
-  autorizacion:<cid>  ONLY human (HMAC signature) -> hash(action+params), single use, expiry
+  autorizacion:<cid>  ONLY human (asymmetric signature) -> hash(action+params), single use, expiry
 
 SIGNATURE (NOT an arbitrary string): the authorization is signed with the active scheme (default
 ML-DSA; asymmetric signature). The RUNTIME only holds the PUBLIC KEY (`asymmetric_signature.load_public_key`), with which
@@ -19,8 +19,8 @@ it can VERIFY but NOT SIGN. The PRIVATE key lives outside the repo and outside t
 (`~/.config/hcma/humano_ed25519.key`), only touched by the human's CLI. Thus the LLM/runtime cannot
 self-consent: it can verify signatures, never issue them.
 
-Default-deny invariant: no effectful connector runs without a current `autorizacion` whose HMAC
-signature is VALID and whose action hash matches EXACTLY the action and its parameters. The check
+Default-deny invariant: no effectful connector runs without a current `autorizacion` whose
+asymmetric signature is VALID and whose action hash matches EXACTLY the action and its parameters. The check
 lives in the `connectors.py` dispatcher, not in the planner.
 
 Risk classes (STATIC table per connector, written by a human, never by the LLM):

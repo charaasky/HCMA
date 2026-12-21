@@ -130,7 +130,7 @@ la ambigüedad). El *ground truth* es lo que el humano escribe en su idioma (ES/
   propuse; corregidos. Además: el reporte ahora MUESTRA el cuerpo (`cuerpo`) de def/inductive/structure
   (el humano ve lo que firma); el parser ya no fusiona comentarios no contiguos (contaminación de
   encabezados de sección); NL para las 12 defs/tipos que destapó el parser + los 7 teoremas
-  sustantivos. Resultado: 0 def/axioma/tipo sin NL; 17 corolarios sin NL por diseño.
+  sustantivos. Resultado: 0 def/axioma/tipo sin NL; 18 corolarios sin NL por diseño.
 
 **Pendientes** (todos requieren decisión tuya):
 
@@ -154,7 +154,7 @@ canónico `spec_ratificacion:*` con validación de hash) **no** está formalizad
 
 ### 3A — gate de presencia (IMPLEMENTADO)
 - `architecture/scripts/ratification_coverage.py --db <store>`: exige, para TODAS las declaraciones
-  con significado (`opaque`/`axiom`/`inductive`/`structure`/`def`, hoy 64 tras #103), un
+  con significado (`opaque`/`axiom`/`inductive`/`structure`/`def`, hoy 66 tras #103), un
   `spec_ratificacion:<nombre>` con `estado=ratificado` y `hash_lean == hash` actual. Exit 1 si falta
   o está stale. `--include-sustantivos` suma los teoremas con `derivado: false` (total DINÁMICO desde
   `HCMA.declarations.json`, NO el conteo fijo 74 viejo). Es PRESENCIA, no fidelidad. Host-side.
