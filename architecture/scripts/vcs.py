@@ -375,11 +375,10 @@ def _probe_sample(probe_exe, size_kb, iters, cpu, group_path):
             if p.stdout:
                 p.stdout.close()
             raise VCSUnavailable(f"no se pudo asignar el probe al grupo {group_path}")
-    # barrera: liberar la medición YA con el PID dentro del CLOS asignado (#264).
-    p.stdin.write("1")
-    p.stdin.flush()
-    p.stdin.close()
-    out, _ = p.communicate()
+    # barrera: liberar la medición YA con el PID dentro del CLOS asignado (#264). `communicate`
+    # escribe el byte, cierra stdin y lee stdout de forma atómica; si el hijo murió antes de leer
+    # (BrokenPipeError/EPIPE) lo ignora y la muestra queda None sin colgarse.
+    out, _ = p.communicate(input="1")
     for t in out.split():
         if t.startswith("avg="):
             try:
@@ -402,10 +401,19 @@ def _run_condition(probe_exe, hammer_exe, probe_group, hammer_group, reps, size_
                 hammer.terminate()
                 hammer.wait()
                 raise VCSUnavailable(f"no se pudo asignar el hammer al grupo {hammer_group}")
-        # liberar primero el hammer (ya satura memoria antes de medir; mismo margen 0.6s).
-        hammer.stdin.write(b"1")
-        hammer.stdin.flush()
-        hammer.stdin.close()
+        # liberar primero el hammer (ya satura memoria antes de medir; mismo margen 0.6s). Si el
+        # hijo murió antes de leer (BrokenPipeError), se ignora: no deja huérfano (el finally lo
+        # termina) ni omite el wait().
+        try:
+            hammer.stdin.write(b"1")
+            hammer.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError):
+            pass
+        finally:
+            try:
+                hammer.stdin.close()
+            except (OSError, ValueError):
+                pass
         time.sleep(0.6)
     vals = []
     try:
