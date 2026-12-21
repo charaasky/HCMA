@@ -11,9 +11,9 @@ _(vacío)_
 
 ## Estado
 
-- **branch:** `main`
-- **HEAD:** `bf42187`
-- **en-vuelo:** **CORTE post-merge PR A** — PR A MERGEADO (PR #269, merge commit `bf42187`, sin squash): `gateRead` nl (0/66 sin nl), `ci.yml` pineado por SHA (`checkout`/`setup-python`/`cache`) + comentario 2B 64→66, `vcs.py` barrera `stdin` robusta ante `BrokenPipeError`. Manifest `f8577224…` (653 archivos), CI 8/8 verde. **2B desbloqueado** para firmar las 66 declaraciones.
+- **branch:** `feature/pr-b-hygiene`
+- **HEAD:** `62eeecd`
+- **en-vuelo:** **pre-merge PR B (higiene)** — en `feature/pr-b-hygiene`: `dense_retrieval_service` (umask en `bind`, `_load_index` fuera del lock, `HCMA_DENSE_MAX_WORKERS` validado en `_max_workers_from_env`), `build_rootfs_agent` itera `AGENT_MODS` (3 módulos, sin divergencia), y deriva documental (`explicar_lean` 64→66 + 17→18, `DEPLOYMENT_CHECKLIST` Ed25519→mldsa44 + GitLab→GitHub Actions, `action_governance`/`asymmetric_signature` HMAC→asymmetric + pin fail-closed). Fix: `test_gvisor_probe` actualizado al loop `AGENT_MODS`. Manifest re-firmado (`62eeecd`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -271,6 +271,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-21` · agente · **PR B (pre-merge, higiene)** — en `feature/pr-b-hygiene`: `dense_retrieval_service` (umask en `bind`, `_load_index` fuera del lock con re-chequeo `>= seq`, `HCMA_DENSE_MAX_WORKERS` en `_max_workers_from_env` + test), `build_rootfs_agent` itera `AGENT_MODS` (3 módulos), deriva documental (`explicar_lean` 64→66 + 17→18, `DEPLOYMENT_CHECKLIST` Ed25519→mldsa44 + GitLab→GitHub Actions, `action_governance`/`asymmetric_signature` HMAC→asymmetric + pin fail-closed). Manifest re-firmado (`3e54d96`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
 - `2026-12-21` · agente · **PR A MERGEADO** (PR #269, merge commit `bf42187`, sin squash): `gateRead` nl (0/66 sin nl), `ci.yml` pineado por SHA (`checkout`/`setup-python`/`cache`) + comentario 2B 64→66, `vcs.py` barrera `stdin` robusta ante `BrokenPipeError` (probe `communicate(input='1')`, hammer try/except + close en finally). CI 8/8 verde. Manifest `f8577224…` (653 archivos). **2B desbloqueado.**
 

@@ -15,7 +15,7 @@ human file), only touched by a separate CLI that the human runs.
   human (CLI `firmar`)    -> private key ~/.config/hcma/humano_ed25519.key
   runtime (verifier)      -> public key ~/.config/hcma/humano_ed25519.pub
 
-File names (outside the repo, same folder as the HMAC key):
+File names (outside the repo; legacy `ed25519` name kept, the key is the ACTIVE scheme):
   ~/.config/hcma/humano_ed25519.key   (private, mode 600, only the human)
   ~/.config/hcma/humano_ed25519.pub   (public, readable by the runtime)
 
@@ -23,7 +23,7 @@ Domain separation: each signature includes a canonical context LABEL (why it is 
 'manifiesto' signature does not serve as an 'autorizacion' and vice versa. The signed payload is a
 stable JSON serialization (sort_keys, allow_nan=False, no silent default=str).
 
-Does NOT touch `provenance.py` (HMAC of the manifesto/objective). This layer is ONLY for the
+Does NOT touch `provenance.py` (provenance/objective/topology signatures). This layer is ONLY for the
 authorization of ACTIONS (deontic), where the self-consent risk is higher.
 """
 import json
@@ -103,11 +103,11 @@ def _read_key(path):
 # (fixed at deployment, NOT editable by the agent). If the public key read does not match the pin,
 # it is REJECTED (the anchor was replaced).
 #
-# The pin is set by (in priority order):
-#   1. root-owned anchor file `/etc/hcma/publica.pin` (OUTSIDE the agent's scope),
-#   2. deployment variable HCMA_PUBLICA_PIN,
-#   3. empty => dev mode (no anchor; accepts any public key).
-# In production the operator sets the pin so the agent can NOT write over it.
+# The pin authority (fail-closed, no "priority 3 sin pin"):
+#   - production: ONLY the root-owned anchor file `/etc/hcma/publica.pin` (OUTSIDE the agent's
+#     scope); the env HCMA_PUBLICA_PIN is IGNORED. Sin pin => rechaza TODA pública.
+#   - test mode: env HCMA_PUBLICA_PIN (si está) o el archivo; sin pin => dev (acepta).
+# En producción el operador fija el pin para que el agente NO pueda sobrescribirlo.
 ANCHOR_FILE = "/etc/hcma/publica.pin"
 
 
