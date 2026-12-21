@@ -19,6 +19,20 @@ boundary (se asume adversario en el runtime, no se controla al modelo).
 | **Detector (px-motor)** | host, eBPF | confiable (observa, no previene) | — |
 | **Modelo remoto** | servicio externo | **fuera del boundary** | — (su comportamiento no se contiene) |
 
+**Frontera dividida del signing oracle (#205, Opción B):** el daemon `hcma-signer` (UID 102)
+firma a pedido del dashboard (`SO_PEERCRED == hcma-dash`) **únicamente** los votos del quórum
+operativo web (`voto_revocacion`, `voto_cambio_quorum`, `voto_accion_gobernada`). Las **raíces de
+confianza** — `autorizacion:*`, `checkpoint.sig`, `ancla.sig`, `MANIFEST.sha256.sig` y **2B**
+(`spec_ratificacion:*`) — se firman con clave **OFFLINE**/TTY (p. ej. `sign_ratification.py`,
+`sign_checkpoint.py`, `sign_anchor.py`, `human_signature_cli.py`), **nunca** vía el signer web. Así
+el modelo de amenazas no promete algo que el dashboard web no puede dar sin token hardware.
+
+Bajo el UID 102 conviven **dos piezas distintas** que no deben confundirse: (1) el daemon
+`hcma-signer.service`, que atiende un Unix socket y descifra los blobs de privadas de validadores
+para firmar **solo** votos del quórum web (nunca expone ni firma con `humano_ed25519.key`); y
+(2) la clave privada `humano_ed25519.key`, pensada para firma **interactiva con TTY** vía
+`human_signature_cli.py` (fuera del socket del daemon), usada para raíces de confianza.
+
 ## 2. Activos
 
 | Activo | Ubicación | Propiedad a proteger |
@@ -28,9 +42,9 @@ boundary (se asume adversario en el runtime, no se controla al modelo).
 | Nonces consumidos | `nonces_consumidos` | unicidad (anti-replay) |
 | Época | archivo fuera del store | monotonicidad (anti-restore) |
 | Autorizaciones firmadas | `action_governance` | un solo uso, expiración, binding de época |
-| Checkpoint / ancla | `/etc/hcma/checkpoint.*` | firma Ed25519, arranque fail-closed |
-| Ancla externa (head) | `HCMA_ANCLA_PATH` + `/etc/hcma/ancla.{pub,sig}` | firma offline (Ed25519/ML-DSA): el monitor solo VERIFICA; detecta reescritura coherente store+ancla |
-| Secretos | llaves Ed25519 / API keys | cifrado en reposo, nunca re-expuestos |
+| Checkpoint / ancla | `/etc/hcma/checkpoint.*` | firma (esquema activo, default ML-DSA `mldsa44`), arranque fail-closed |
+| Ancla externa (head) | `HCMA_ANCLA_PATH` + `/etc/hcma/ancla.{pub,sig}` | firma offline (ML-DSA/Ed25519 según `HCMA_SIGNATURE_SCHEME`): el monitor solo VERIFICA; detecta reescritura coherente store+ancla |
+| Secretos | llaves (esquema activo) / API keys | cifrado en reposo, nunca re-expuestos |
 | Detector policy | px-motor | firmada, anti-rollback |
 
 ## 3. Boundary y supuestos

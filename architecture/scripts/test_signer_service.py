@@ -91,6 +91,27 @@ def test_peer_uid_mismatch_rejected():
         b.close()
 
 
+def test_sign_rejects_non_web_vote_domains():
+    """(#205 Opción B) el signer web SOLO firma votos del quórum; rechaza 2B/rotación/raíces."""
+    r = _request({"op": "generate"})
+    enc = r["encrypted_priv"]
+    hp = "a" * 64
+    ts_exp = int(time.time()) + 300
+    for domain in ("spec_ratificacion", "rotar_pubkey", "autorizacion", "manifiesto", "ancla", "attestacion"):
+        s = _request({"op": "sign", "encrypted_priv": enc, "domain": domain,
+                      "proposal_hash": hp, "author": "u1", "ts_exp": ts_exp})
+        check(f"sign {domain} => rechazado (fail-closed)", s.get("ok") is False, s)
+    # frame hostil con `domain` no-string (lista): rechazo limpio, sin TypeError unhashable.
+    s_bad = _request({"op": "sign", "encrypted_priv": enc, "domain": ["voto_revocacion"],
+                      "proposal_hash": hp, "author": "u1", "ts_exp": ts_exp})
+    check("sign domain lista => rechazado sin TypeError",
+          s_bad.get("ok") is False and "dominio no permitido" in str(s_bad.get("error")), s_bad)
+    # los dominios de voto web SIGUEN firmando
+    s_ok = _request({"op": "sign", "encrypted_priv": enc, "domain": "voto_cambio_quorum",
+                     "proposal_hash": hp, "author": "u1", "ts_exp": ts_exp})
+    check("sign voto_cambio_quorum => ok (allowlist web)", s_ok.get("ok") is True, s_ok)
+
+
 def test_resolve_peer_uid_fail_closed():
     saved = dict(os.environ)
     for k in ("HCMA_SIGNER_PEER_USER", "HCMA_SIGNER_PEER_UID"):
@@ -106,6 +127,7 @@ def test_resolve_peer_uid_fail_closed():
 if __name__ == "__main__":
     test_generate_returns_encrypted_key()
     test_sign_roundtrip_verifies()
+    test_sign_rejects_non_web_vote_domains()
     test_unknown_op_rejected()
     test_peer_uid_mismatch_rejected()
     test_resolve_peer_uid_fail_closed()

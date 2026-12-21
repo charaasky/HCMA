@@ -144,7 +144,7 @@ python3 architecture/scripts/test_governed_service_stop.py        # quórum -> h
 
 - **CORTE de cadenas viejas**: los shingles/hashes históricos permanecen en `facts_log` hasta un
   checkpoint firmado (CORTE); migrarlos exige ese corte.
-- **CSP `'unsafe-inline'`**: queda por el `innerHTML` del frontend (refactor pendiente).
+- **CSP `style-src 'unsafe-inline'`**: `script-src 'unsafe-inline'` ya se eliminó (#178, 49 handlers inline); solo queda `style-src` por los atributos `style=""` residuales del frontend (refactor de CSS pendiente).
 - **Borrado de blobs**: best-effort (SSD/CoW/journaling no garantizan irrecuperabilidad).
 - **Firma del ancla**: por checkpoint periódico, no por cada entrada.
 - **Cambio ed25519 → ML-DSA**: invalida claves/firmas persistidas (migración aparte).

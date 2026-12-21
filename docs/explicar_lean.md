@@ -168,3 +168,7 @@ canónico `spec_ratificacion:*` con validación de hash) **no** está formalizad
 - El monitor (`_op_ratify_theorem`) exige pubkey registrada + firma válida (fail-closed).
 - CLI `architecture/scripts/sign_ratification.py` (`--generar-clave` + firma). Esquema: `HCMA_SIGNATURE_SCHEME`
   (default `mldsa44`; el docstring de `sign_ratification.py` lo menciona, `signature_scheme` lo fija).
+- **Clave OFFLINE dedicada (Opción B, #205):** `sign_ratification.py` es 100 % CLI fuera de banda
+  (recibe `--priv`, nunca habla con `hcma-signer.service`). La clave a registrar en
+  `HCMA_RATIFY_PUBKEYS` debe ser un par **offline dedicado**, distinto de las claves gestionadas por
+  `hcma-signer` (que solo firma votos del quórum web).
