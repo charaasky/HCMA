@@ -1,5 +1,5 @@
 {
- "commit": "d168ab80d437e06c45461d5df2f7b61b5aec3cff",
+ "commit": "636cfa35bcf927fa5a9751243ac9f15fc3df75fe",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -638,7 +638,7 @@
   "tests/test_detect_spanish_identifiers.py": "4de19074a0c17f66af62a1d2a483b140e78e7380535677c9fc8a75a607be4f55",
   "tests/test_detect_spanish_names.py": "dd0a498e15dd6153e558d85e95d3bb93d5721c0b4bb8e9d9fc4725fe2dbd836d",
   "tests/test_english_domain_inputs.py": "b39de44155f482cfb29f6e09c073dc6fa738ba2b60bb26b0aeede9cfd7a447ed",
-  "tests/test_gvisor_probe.py": "6dc351fc6ee02dc7b10652e2bf9b8adae5efe521e34805dad043ec138688834b",
+  "tests/test_gvisor_probe.py": "795e987136c3430c8de84752a7794b46a8bbf9c655a87361d50036be4b35fb0e",
   "tests/test_hcma_api_authority.py": "3d26c88f7a7d7f7241d8993aaf3af3df2504373e65b291f147a6f232a2556142",
   "tests/test_install_paths.py": "7ef4b8b5eb04a640f15b2c26f3291ae30636478eb1717eb3019bb4b62d2d4fba",
   "tests/test_intent_governance.py": "a3b0066d20eb2e6d0f7c0ac181b79e7392ea5fbc5407a73ded5cb33b304a0141",

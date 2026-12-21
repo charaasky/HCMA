@@ -16,8 +16,9 @@ class ProbeBuildTest(unittest.TestCase):
         entry = json.loads((GVISOR / 'bundle-agent/config.json').read_text())['process']['args'][1]
         self.assertEqual(entry, '/usr/local/lib/hcma_agente/agent_task.py')
         builder = (GVISOR / 'build_rootfs_agent.sh').read_text()
-        # el entry point debe estar en AGENT_MODS y el loop copia cada módulo (DRY #PR-B).
-        self.assertIn('agent_task.py', builder)
+        # el entry point debe estar DENTRO de la definición de AGENT_MODS (no un substring suelto
+        # en un comentario) y el loop copia cada módulo (DRY #PR-B).
+        self.assertRegex(builder, r'AGENT_MODS="[^"]*agent_task\.py')
         self.assertIn('cp "$SCRIPTS/$mod"', builder)
         self.assertTrue((ROOT / 'architecture/scripts/agent_task.py').is_file())
 
