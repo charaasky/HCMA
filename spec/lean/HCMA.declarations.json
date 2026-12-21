@@ -1405,9 +1405,9 @@
       "axiomas": [],
       "cuerpo": "def gateRead (readOk : Bool) (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=\n  if ! readOk then RecallDecision.store_unreadable\n  else gateDecision q m k r",
       "derivado": false,
-      "hash": "3507eab494245a952a784ee47c383b1ab2404355435d555ac7d02e146d86a8eb",
+      "hash": "dc65b42efb89fb1d37c1840df86d90ad4f1f870faae5e41c9320971d9ab9bf5f",
       "kind": "def",
-      "nl": "",
+      "nl": "── T6 (fail-closed de lectura): el gate SÓLO se evalúa sobre una lectura OK ──\n`gateRead` modela `hcma_recall.resolve`: si la lectura del store falló (readOk=false), la\ndecisión es store_unreadable; si no, se aplica el gate determinista puro.",
       "nombre": "gateRead",
       "tipo": "gateRead (readOk q : Bool) (m k : Nat) (r : Bool) : RecallDecision"
     },
@@ -1914,7 +1914,7 @@
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
     }
   ],
-  "lean_sha256": "a0a942e5b3c44fd618f794624b6e1a2c2c094a430ea36ee1a3d560235aaa3d4a",
+  "lean_sha256": "83f201c5e170f562c02c67b4bb7eca6178276fcede9c4da67dce9cd222e7d956",
   "nl_origen": "modelo",
   "schema": 3
 }
