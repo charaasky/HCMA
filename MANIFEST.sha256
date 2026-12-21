@@ -1,5 +1,5 @@
 {
- "commit": "1df5c71b838b8b429836d74a01ee0cb99b40990c",
+ "commit": "53eb4d87b91a8305e42ec7d755cfa77294d04500",
  "files": {
   ".github/workflows/ci.yml": "a02607e25705a8d759eb0a62cbe13973c1f69d7e4b191d40cdef209a81279685",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -367,7 +367,7 @@
   "architecture/scripts/signature_render.py": "69240b2bef08abc40f887f175d04e891710d449b0c635243ff4d8816311096a8",
   "architecture/scripts/signature_scheme.py": "1101fbcd8568cb077d0beab9a394a98ed4447cd28020611ab01de07a7b0e58f5",
   "architecture/scripts/signed_manifest.py": "46fc4637b249a08fef8d884e5305f1da5fac7a87f1614eb0b9c8bd55f2cb1187",
-  "architecture/scripts/signer_service.py": "1f0c4ba8be63c30dfebbed2e807b482e17bb51adee24eb1b0948ed2040190c9a",
+  "architecture/scripts/signer_service.py": "dbddfe1a7dcbc9ef8e5da5b7f76bf897e4781564b73c4bc4d1750c1637c53134",
   "architecture/scripts/signer_uid.py": "c46660735b2de4022e85b3e23ed87a84d83dcaae04918140167aeaec70dc22e5",
   "architecture/scripts/simulator.py": "b4418c1fad53a988108e6d893fbd43ca8ea12b922baa7698b8fb27da083dc649",
   "architecture/scripts/skill_builder.py": "4cd92d61c925ab9e5c69029949d8122710498da18d534dd55646fd67ecb6dc4c",
@@ -525,7 +525,7 @@
   "architecture/scripts/test_signature_render.py": "4e5b9a4137a8eec9aa0b562f9b63a317f158f1cd9b5c0b58e30fed2721159cf1",
   "architecture/scripts/test_signature_scheme.py": "9c851daac941ea3ffbab9284a8d17e01ef461d2d9ad76e7037cb3226049692ac",
   "architecture/scripts/test_signer_oracle.py": "d41933a816fb74fe66cd18bd7178b217abdce4b9bb518f34269d0cec688d956a",
-  "architecture/scripts/test_signer_service.py": "ba397d568941a55a1ba113d16c8742cd8f9b6cf4d870086d2f25fd6e6791614d",
+  "architecture/scripts/test_signer_service.py": "9fce006a19b910f2e64838d0c31df8fe864290f5cc574f6660423a213c2d193d",
   "architecture/scripts/test_signer_uid.py": "86cd8150de4698a1ec0d31a364385f52f276b8e8ca2a5b51b105914a1baccbc1",
   "architecture/scripts/test_signer_uid_guard.py": "6ca6a9bc08713eeeaba8367b05fe2370d647e3204620773b1af749affb52f7dc",
   "architecture/scripts/test_similarity_denylist.py": "962524f12b0048782d4c895e99f86786be2d1251774b188106f1faf58a83c9cd",
