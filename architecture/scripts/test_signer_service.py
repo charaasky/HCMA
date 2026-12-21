@@ -101,6 +101,11 @@ def test_sign_rejects_non_web_vote_domains():
         s = _request({"op": "sign", "encrypted_priv": enc, "domain": domain,
                       "proposal_hash": hp, "author": "u1", "ts_exp": ts_exp})
         check(f"sign {domain} => rechazado (fail-closed)", s.get("ok") is False, s)
+    # frame hostil con `domain` no-string (lista): rechazo limpio, sin TypeError unhashable.
+    s_bad = _request({"op": "sign", "encrypted_priv": enc, "domain": ["voto_revocacion"],
+                      "proposal_hash": hp, "author": "u1", "ts_exp": ts_exp})
+    check("sign domain lista => rechazado sin TypeError",
+          s_bad.get("ok") is False and "dominio no permitido" in str(s_bad.get("error")), s_bad)
     # los dominios de voto web SIGUEN firmando
     s_ok = _request({"op": "sign", "encrypted_priv": enc, "domain": "voto_cambio_quorum",
                      "proposal_hash": hp, "author": "u1", "ts_exp": ts_exp})

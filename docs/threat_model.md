@@ -27,6 +27,12 @@ confianza** — `autorizacion:*`, `checkpoint.sig`, `ancla.sig`, `MANIFEST.sha25
 `sign_checkpoint.py`, `sign_anchor.py`, `human_signature_cli.py`), **nunca** vía el signer web. Así
 el modelo de amenazas no promete algo que el dashboard web no puede dar sin token hardware.
 
+Bajo el UID 102 conviven **dos piezas distintas** que no deben confundirse: (1) el daemon
+`hcma-signer.service`, que atiende un Unix socket y descifra los blobs de privadas de validadores
+para firmar **solo** votos del quórum web (nunca expone ni firma con `humano_ed25519.key`); y
+(2) la clave privada `humano_ed25519.key`, pensada para firma **interactiva con TTY** vía
+`human_signature_cli.py` (fuera del socket del daemon), usada para raíces de confianza.
+
 ## 2. Activos
 
 | Activo | Ubicación | Propiedad a proteger |

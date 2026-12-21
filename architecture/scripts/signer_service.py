@@ -103,7 +103,9 @@ def handle(op):
         if not isinstance(enc, str) or not enc:
             return {"ok": False, "error": "encrypted_priv faltante"}
         # (#205) fail-closed: el signer web solo firma votos del quórum; rechaza 2B/rotación/raíces.
-        if domain not in _WEB_VOTE_DOMAINS:
+        # `not isinstance(domain, str)` evita TypeError (unhashable) ante frames hostiles con
+        # `domain` no-string (list/dict/None), rechazando limpio en vez de tirar excepción.
+        if not isinstance(domain, str) or domain not in _WEB_VOTE_DOMAINS:
             return {"ok": False, "error": f"dominio no permitido para el signer web: {domain!r}"}
         try:
             priv = _decrypt_priv(enc)
