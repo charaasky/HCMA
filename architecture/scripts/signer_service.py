@@ -39,6 +39,16 @@ KEY_PATH = os.environ.get("HCMA_SIGNER_VALIDATORS_KEY",
 ENC_PREFIX = "enc:v1:"
 _AAD_VALIDATORS = b"hcma-validators-ed25519:v1"
 
+# (#205, Opción B — frontera dividida) allowlist de dominios que el signer WEB (SO_PEERCRED ==
+# hcma-dash) puede firmar: SOLO los votos del quórum operativo. Las raíces de confianza
+# (`spec_ratificacion` = 2B, `rotar_pubkey`, y los dominios de `asymmetric_signature`:
+# `autorizacion`/`manifiesto`/`ancla`/`attestacion`) se firman OFFLINE (CLI/TTY), nunca vía este daemon.
+_WEB_VOTE_DOMAINS = frozenset({
+    FM.DOMAIN_VOTE_REVOCATION,
+    FM.DOMAIN_VOTE_CHANGE_QUORUM,
+    FM.DOMAIN_VOTE_ACTION,
+})
+
 
 def _validators_key():
     """Master key de 32 bytes para cifrar/descifrar las privadas de validadores (0600)."""
@@ -92,6 +102,9 @@ def handle(op):
         ts_exp = op.get("ts_exp")
         if not isinstance(enc, str) or not enc:
             return {"ok": False, "error": "encrypted_priv faltante"}
+        # (#205) fail-closed: el signer web solo firma votos del quórum; rechaza 2B/rotación/raíces.
+        if domain not in _WEB_VOTE_DOMAINS:
+            return {"ok": False, "error": f"dominio no permitido para el signer web: {domain!r}"}
         try:
             priv = _decrypt_priv(enc)
         except Exception as e:

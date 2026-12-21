@@ -472,10 +472,13 @@ Known limitations (deliberate trade-offs, documented so the papers don't overcla
 - **The per-write anchor is active from the first write** — `verify()` reports `ancla_sin_firma`
   (detects a store-only writer) from the start, before any CORTE. The stronger `ancla_firmada`
   (detects a store+anchor writer) requires the signed checkpoint (CORTE), a one-time human step.
-- **Human signatures run in the dashboard process** — validator private keys are encrypted at rest
-  (AES-256-GCM, key outside `auth.db`, 0600), but signing happens inside the dashboard, so the
-  deletion quorum is **not** an independent multi-signature outside the runtime. Moving signing to
-  a separate TTY/UID is a declared future refactor.
+- **Validator signing runs in a dedicated `hcma-signer.service` (UID 102)** — #192 extracted the
+  validator private keys (AES-256-GCM, key outside `auth.db`, 0600) and the signing out of the
+  dashboard process. The residual is #205 (Opción B, *frontera dividida*): the signer still
+  accepts `SO_PEERCRED == hcma-dash` **solo** para votos del quórum web (`voto_revocacion` /
+  `voto_cambio_quorum` / `voto_accion_gobernada`); las raíces de confianza (`autorizacion:*`,
+  `checkpoint.sig`, `ancla.sig`, `MANIFEST.sha256.sig`, `spec_ratificacion:*` = 2B) exigen clave
+  OFFLINE/TTY y nunca pasan por el signer.
 - **Recall is lexical, not semantic** — no synonyms, paraphrases or cross-lingual match
   ("perro" ≠ "dog"); a non-literal query falls to `HIT_CONTEXTUAL`/`NO_HIT`, never a false
   `RECALL_PURO`. HCMA does **not** extend context (see [`docs/context_vs_recall.md`](docs/context_vs_recall.md)).
