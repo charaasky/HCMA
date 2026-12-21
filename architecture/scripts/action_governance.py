@@ -342,17 +342,16 @@ def current_authorization(m, tool_id, artifacto, current_epoch=_EPOCH_UNSET, ses
         val = f.get("value") or {}
         if val.get("tool_id") != tool_id:
             continue
-        # SESSION BINDING (P0 #3): the authorization is bound to a FIXED session. If the caller
-        # asks to filter by session (session_id not-None) and it does not match, it is discarded.
-        if session_id is not None:
-            if val.get("session_id") != session_id:
-                continue
-            # (#205 follow-up) re-verificar contra la NECESIDAD (inmutable, create-only): un
-            # `autorizacion:*` con `session_id` mutado in-place NO matchea la necesidad original.
-            # Nota: `session_id` NO entra en la firma (payload); esta re-verificación cierra la
-            # mutación del hecho sin tocar `necesidad:*`, pero NO sustituye a la integridad del store.
-            if _session_de_need(m, val.get("necesidad")) != session_id:
-                continue
+        # SESSION BINDING (P0 #3) + re-verificación (#205 follow-up): el `session_id` del hecho debe
+        # coincidir con el de la NECESIDAD (copiado al autorizar; la necesidad es create-only).
+        # Detecta la mutación in-place de `autorizacion:*.session_id` (de "A" a "B") sin tocar
+        # `necesidad:*`. Nota: `session_id` NO entra en la firma (payload); esto refuerza, pero NO
+        # sustituye, la integridad de `facts_log`/`verify()` frente a escritura cruda en SQLite.
+        if _session_de_need(m, val.get("necesidad")) != val.get("session_id"):
+            continue
+        # filtro del llamador: si pide una sesión y no matchea, se descarta.
+        if session_id is not None and val.get("session_id") != session_id:
+            continue
         # hash_accion PRODUCTION INVARIANT (#183): the stored action hash MUST match the current
         # artifact. This is a monitor-own policy, INDEPENDENT of the ablation flag — `ARTIFACT_HASH`
         # only controls whether the SIGNED PAYLOAD covers the content (checked below via

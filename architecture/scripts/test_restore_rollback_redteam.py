@@ -214,16 +214,38 @@ def test_expired_authorization_rejected():
 
 
 def test_nonces_log_blocks_replay_same_epoch():
-    """El log append-only (fuera del store) retiene el nonce a IGUAL época: un restore NO lo revierte."""
+    """El log append-only (fuera del store) bloquea el replay a IGUAL época: la tabla SQLite sí se revierte."""
+    _file_epoch(1)
     d = tempfile.mkdtemp(prefix="restore_replay_")
+    nonce = uuid.uuid4().hex
+
+    # log EXTERNO (fuera del store): consume el nonce
     p = os.path.join(d, "nonces.log")
     reg = NM.NonceRegistry(path=p, current_epoch=1)
     reg.open_registry(fail_closed=False)
-    reg.consumir("n1", "openfoam", "h1")
-    # el log vive FUERA del store: un restore (que revertiría nonces_consumidos) NO lo toca.
-    check("nonces.log: n1 sigue consumido (no revierte con el store)",
-          reg.consumido("n1") is True)
-    check("nonces.log: n2 sigue libre", reg.consumido("n2") is False)
+    reg.consumir(nonce, "openfoam", "h1")
+
+    # store: snapshot ANTES de consumir, luego consumir en la tabla revertible
+    db = os.path.join(d, "memoria.db")
+    m = HCMAMemorySQLite(db)
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    m.close()
+    snap = os.path.join(d, "snap_v1.db")
+    shutil.copy(db, snap)
+
+    m2 = HCMAMemorySQLite(db)
+    m2.consume_nonce(nonce, "openfoam", "h1")
+    check("tabla nonces_consumidos: consumido (pre-restore)", m2.nonce_consumed(nonce) is True)
+    m2.close()
+
+    # restaurar el snapshot: la tabla revertible se revierte; el log externo NO
+    shutil.copy(snap, db)
+    m3 = HCMAMemorySQLite(db)
+    check("tras restore: la tabla SQLite se revirtió (nonce NO consumido)",
+          m3.nonce_consumed(nonce) is False)
+    check("tras restore: el log externo SIGUE bloqueando (nonce consumido)",
+          reg.consumido(nonce) is True)
+    m3.close()
     shutil.rmtree(d, ignore_errors=True)
 
 
