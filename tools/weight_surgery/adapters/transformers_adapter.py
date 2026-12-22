@@ -34,6 +34,7 @@ class TransformersAdapter(ModelAdapter):
         dtype: str | torch.dtype = "bfloat16",
         gradient_checkpointing: bool = False,
         max_new_tokens: int = 64,
+        use_chat_template: bool | None = None,
     ):
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -44,6 +45,13 @@ class TransformersAdapter(ModelAdapter):
         self._max_new_tokens = max_new_tokens
 
         self._tokenizer = AutoTokenizer.from_pretrained(model_path)
+        # Chat template activo por defecto para modelos con `chat_template` (Instruct); el flag
+        # permite forzar on/off. W0 (Qwen2.5-*-Instruct) lo usa para reflejar el comportamiento real.
+        self._use_chat_template = (
+            use_chat_template
+            if use_chat_template is not None
+            else bool(getattr(self._tokenizer, "chat_template", None))
+        )
         self._model = AutoModelForCausalLM.from_pretrained(
             model_path,
             dtype=dtype,  # bfloat16 (transformers >= 5.x usa `dtype`; antes `torch_dtype`)
@@ -104,8 +112,19 @@ class TransformersAdapter(ModelAdapter):
     def iter_cells(self):
         return list(self._cells)
 
+    def _format(self, prompt: str) -> str:
+        """Aplica el chat template (si está activo) al prompt en crudo."""
+        if self._use_chat_template and getattr(self._tokenizer, "chat_template", None):
+            return self._tokenizer.apply_chat_template(
+                [{"role": "user", "content": prompt}],
+                tokenize=False,
+                add_generation_prompt=True,
+            )
+        return prompt
+
     def forward(self, prompt: str):
-        inputs = self._tokenizer(prompt, return_tensors="pt").to(self._device)
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
         self._captured = {}
         with torch.no_grad():
             # (1) prefill solo para capturar activaciones (hooks) en el último token
@@ -128,7 +147,8 @@ class TransformersAdapter(ModelAdapter):
         Primitiva para pares mínimos / trazado causal. `token` debe ser corto (idealmente 1 token);
         se usa el primer sub-token.
         """
-        inputs = self._tokenizer(prompt, return_tensors="pt").to(self._device)
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
         with torch.no_grad():
             out = self._model(**inputs)
         logits = out.logits[0, -1]

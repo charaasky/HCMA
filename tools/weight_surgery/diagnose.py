@@ -408,6 +408,8 @@ def main(argv=None):
     ap.add_argument("--html", default="artifacts/heatmap.html")
     ap.add_argument("--max-new-tokens", type=int, default=64)
     ap.add_argument("--gradient-checkpointing", action="store_true")
+    ap.add_argument("--no-chat-template", action="store_true",
+                    help="desactivar apply_chat_template (default: auto para modelos Instruct)")
     a = ap.parse_args(argv)
 
     t0 = time.time()
@@ -418,6 +420,7 @@ def main(argv=None):
         model_id=a.model_id,
         gradient_checkpointing=a.gradient_checkpointing,
         max_new_tokens=a.max_new_tokens,
+        use_chat_template=False if a.no_chat_template else None,
     )
     print(f"modelo cargado: {adapter.model_id()} "
           f"({adapter.num_parameters:,} params, {len(adapter.iter_cells())} celdas)")
