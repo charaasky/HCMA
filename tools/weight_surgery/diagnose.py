@@ -414,25 +414,20 @@ def _logit_diff_baseline(adapter, targets):
 
 
 def _logit_lens_report(adapter, targets):
-    """Curva Logit Lens media (embedding + L0..L23) sobre los pares mínimos de target.
+    """Curva Logit Lens media (embedding + L0..L23) con eje dinámico (ok vs mezcla bad).
 
-    `logit_diff[i]` = logit(token_ok) − logit(token_bad) proyectando el residual stream de la capa
-    contra la RMSNorm final + lm_head (índice 0 = embedding, 1..N = capa L0..L(N-1)). `delta[i]` =
-    aporte marginal de la capa Li (`curva[i+1] − curva[i]`). `top5_error_layers` = las 5 capas con
-    mayor delta negativo (donde nace/amplifica el error). None si no hay pares mínimos o el adapter
-    no expone `logit_lens`.
+    `logit_diff[i]` = margen dinámica `logit(t_ok) − Σ p_i·logit(t_bad_i)` proyectando el residual
+    stream de la capa contra la RMSNorm final + lm_head (índice 0 = embedding, 1..N = capa L0..L(N-1)).
+    `delta[i]` = aporte marginal de la capa Li (`curva[i+1] − curva[i]`). `top5_error_layers` = las 5
+    capas con mayor delta negativo (donde nace/amplifica el error). None si el adapter no expone
+    `logit_lens_full`.
     """
-    fn = getattr(adapter, "logit_lens", None)
+    fn = getattr(adapter, "logit_lens_full", None)
     if fn is None:
         return None
     curves = []
     for meta in targets:
-        mp = meta.get("minimal_pair") or {}
-        ok_tok = mp.get("token_ok")
-        bad_tok = mp.get("token_bad")
-        if not (ok_tok and bad_tok):
-            continue
-        curves.append(fn(meta["prompt"], ok_tok, bad_tok))
+        curves.append(fn(meta["prompt"])["logit_diff"])
     if not curves:
         return None
     curve = np.mean(np.asarray(curves, dtype=np.float64), axis=0)  # (num_layers+1,)
@@ -485,15 +480,10 @@ def _fase1_report(adapter, targets, retains, target_margin=1.0):
         c = (c + c.T) / 2.0
         cov[idx] = c
 
-    # 2. por par mínimo: u_eff + logit_diff por capa.
+    # 2. por target: u_eff + logit_diff por capa (eje dinámico por prompt).
     pairs = []
     for meta in targets:
-        mp = meta.get("minimal_pair") or {}
-        ok_tok = mp.get("token_ok")
-        bad_tok = mp.get("token_bad")
-        if not (ok_tok and bad_tok):
-            continue
-        pairs.append(adapter.logit_lens_full(meta["prompt"], ok_tok, bad_tok))
+        pairs.append(adapter.logit_lens_full(meta["prompt"]))
     if not pairs:
         return None
 

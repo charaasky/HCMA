@@ -108,18 +108,13 @@ def select_target_layers(heatmap, delta_budget, layer_range=(15, 20)):
     return sorted(layers)
 
 
-DEFAULT_TOKEN_OK = "{"
-DEFAULT_TOKEN_BAD = "Here"
-
-
 def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, target_margin=1.0):
     """Edición multi-clave (AlphaEdit) de rango `rank`: ΔW = ΔV @ K_target_null⁺.
 
     - K_target = intermedias de los prompts target (n_tgt×4864), proyectadas al nullspace de
       K_retain (thin SVD, sin covarianza 4864²).
     - ΔV_i = δ_min_i · û_eff_i: desplazamiento deseado del residual de cada target hacia JSON
-      (dirección `u_eff`, magnitud (τ − d_i)/‖u_eff_i‖). Los targets sin `minimal_pair` usan el
-      par `{`/`Here` (el defecto JSON estricto es universal).
+      (eje dinámico por prompt: `ok` = mejor inicio JSON de W0, `bad` = mezcla top-k no-JSON).
     - ΔW resuelto por mínimos cuadrados (SVD truncada de K_target_null a rango `rank`).
     """
     # 1. intermedias de Retain por capa (K_retain).
@@ -129,15 +124,12 @@ def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, targe
         for layer in layers:
             K_retain[layer].append(im[layer])
 
-    # 2. intermedias + u_eff + logit_diff de Target por capa (un forward por prompt).
+    # 2. intermedias + u_eff + logit_diff de Target por capa (un forward por prompt, eje dinámico).
     K_tgt = {layer: [] for layer in layers}
     U_tgt = {layer: [] for layer in layers}
     D_tgt = {layer: [] for layer in layers}
     for meta in targets:
-        mp = meta.get("minimal_pair") or {}
-        ok_tok = mp.get("token_ok") or DEFAULT_TOKEN_OK
-        bad_tok = mp.get("token_bad") or DEFAULT_TOKEN_BAD
-        feat = adapter.capture_edit_features(meta["prompt"], ok_tok, bad_tok)
+        feat = adapter.capture_edit_features(meta["prompt"])
         for layer in layers:
             K_tgt[layer].append(feat["intermediates"][layer])
             U_tgt[layer].append(feat["u_eff"][layer + 1])

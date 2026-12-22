@@ -191,34 +191,64 @@ class TransformersAdapter(ModelAdapter):
             out = self._model(**inputs, output_hidden_states=True)
         return [h[0, -1].detach().float().cpu().numpy() for h in out.hidden_states]
 
-    def logit_lens_full(self, prompt: str, token_ok: str, token_bad: str) -> dict:
-        """Un forward: residual streams (`h`), `u_eff` y `logit_diff` por capa (25 entradas).
+    def _is_json_start(self, tid: int) -> bool:
+        """True si el token decodifica a un inicio JSON válido (`{` o `[`, con o sin relleno)."""
+        s = self._tokenizer.decode([tid]).lstrip()
+        return s.startswith(("{", "["))
 
-        `u_eff = (u_ok − u_bad) ⊙ γ / RMS(h_L)` es el gradiente local de `logit_diff` respecto del
-        residual stream, en la escala real del residual (incluye el factor RMSNorm final).
+    def _dynamic_axis(self, logits, k: int = 5):
+        """Eje dinámico por prompt desde los logits de W0.
+
+        - `token_ok` = argmax sobre inicios JSON válidos (mejor `{`/`{\n`/`{"`/`[`… de W0).
+        - `token_bad` = mezcla de los top-k tokens no-JSON ponderada por su probabilidad softmax
+          (renormalizada), para suprimir fence ```` ``` ```` + prosa española juntos.
+        Devuelve `(ok_id, bad_ids, bad_probs)`.
         """
-        text = self._format(prompt)
-        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
-        tid_ok = self._tokenizer.encode(token_ok, add_special_tokens=False)[0]
-        tid_bad = self._tokenizer.encode(token_bad, add_special_tokens=False)[0]
+        probs = torch.softmax(logits.detach().float(), dim=-1)
+        topk = torch.topk(logits.detach().float(), 128)
+        ok_id = next((int(t) for t in topk.indices if self._is_json_start(int(t))), None)
+        if ok_id is None:
+            ok_id = self._tokenizer.encode("{", add_special_tokens=False)[0]
+        bad_ids = [int(t) for t in topk.indices if not self._is_json_start(int(t))][:k]
+        bad_probs = torch.tensor([float(probs[t]) for t in bad_ids], dtype=torch.float32)
+        bad_probs = bad_probs / (bad_probs.sum() + 1e-12)
+        return ok_id, bad_ids, bad_probs
+
+    def _lens_dynamic(self, hidden_states, logits, k: int = 5):
+        """`u_eff` y `logit_diff` por capa usando el eje dinámico (`ok` vs mezcla `bad`)."""
         norm = self._model.model.norm
         lm_head = self._model.lm_head
         gamma = norm.weight.detach().float()
         eps = getattr(norm, "variance_epsilon", 1e-6)
         w = lm_head.weight.detach().float()
-        udiff = (w[tid_ok] - w[tid_bad]) * gamma
-        hs, ueffs, diffs = [], [], []
+        ok_id, bad_ids, bad_probs = self._dynamic_axis(logits, k=k)
+        v_bad = (bad_probs[:, None] * torch.stack([w[t] for t in bad_ids])).sum(dim=0)
+        udiff = (w[ok_id] - v_bad) * gamma
+        ueffs, diffs = [], []
         with torch.no_grad():
-            out = self._model(**inputs, output_hidden_states=True)
-            for h in out.hidden_states:
+            for h in hidden_states:
                 hlast = h[0, -1]
-                logits = lm_head(norm(hlast))
-                diffs.append(float(logits[tid_ok] - logits[tid_bad]))
+                lg = lm_head(norm(hlast))
+                ok_logit = float(lg[ok_id])
+                bad_logit = float((bad_probs * torch.stack([lg[t] for t in bad_ids])).sum())
+                diffs.append(ok_logit - bad_logit)
                 hf = hlast.detach().float()
                 rms = torch.sqrt(torch.mean(hf * hf) + eps)
-                hs.append(hf.cpu().numpy())
                 ueffs.append((udiff / rms).cpu().numpy())
-        return {"h": hs, "u_eff": ueffs, "logit_diff": diffs}
+        return ueffs, diffs
+
+    def logit_lens_full(self, prompt: str) -> dict:
+        """Un forward: `u_eff` y `logit_diff` por capa (25 entradas) con el eje dinámico.
+
+        `u_eff = (w[t_ok] − v_bad) ⊙ γ / RMS(h)` es el gradiente local de la margen dinámica
+        `logit(t_ok) − Σ p_i·logit(t_bad_i)` respecto del residual stream.
+        """
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
+        with torch.no_grad():
+            out = self._model(**inputs, output_hidden_states=True)
+        ueffs, diffs = self._lens_dynamic(out.hidden_states, out.logits[0, -1])
+        return {"u_eff": ueffs, "logit_diff": diffs}
 
     def mlp_intermediates(self, prompt: str) -> dict[int, np.ndarray]:
         """Activation intermedia del MLP (input de `down_proj`) por capa, último token.
@@ -252,26 +282,14 @@ class TransformersAdapter(ModelAdapter):
             out = self._model(**inputs)
         return out.logits[0, -1].detach().float().cpu().numpy()
 
-    def capture_edit_features(self, prompt: str, token_ok: str, token_bad: str) -> dict:
-        """Un forward por prompt: intermedias del MLP + `u_eff` + `logit_diff` por capa.
+    def capture_edit_features(self, prompt: str) -> dict:
+        """Un forward por prompt: intermedias del MLP + `u_eff` + `logit_diff` con eje dinámico.
 
         Combina `mlp_intermediates` (input de `down_proj`, clave para AlphaEdit) con la primitiva
-        Logit Lens de `logit_lens_full` en un solo prefill. Devuelve:
-          - `intermediates`: `{layer_idx: vector[intermediate]}` (24 capas).
-          - `u_eff`: lista de 25 `[hidden]` (`udiff / rms(h)`, gradiente local de logit_diff).
-          - `logit_diff`: lista de 25 floats (índice 0 = embedding, 1..N = capa L0..L(N-1)).
+        Logit Lens dinámica (`_lens_dynamic`) en un solo prefill.
         """
         text = self._format(prompt)
         inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
-        tid_ok = self._tokenizer.encode(token_ok, add_special_tokens=False)[0]
-        tid_bad = self._tokenizer.encode(token_bad, add_special_tokens=False)[0]
-        norm = self._model.model.norm
-        lm_head = self._model.lm_head
-        gamma = norm.weight.detach().float()
-        eps = getattr(norm, "variance_epsilon", 1e-6)
-        w = lm_head.weight.detach().float()
-        udiff = (w[tid_ok] - w[tid_bad]) * gamma
-
         captured: dict[int, np.ndarray] = {}
         hooks = []
         for i, layer in enumerate(self._model.model.layers):
@@ -286,16 +304,7 @@ class TransformersAdapter(ModelAdapter):
         finally:
             for h in hooks:
                 h.remove()
-
-        ueffs, diffs = [], []
-        with torch.no_grad():
-            for h in out.hidden_states:
-                hlast = h[0, -1]
-                logits = lm_head(norm(hlast))
-                diffs.append(float(logits[tid_ok] - logits[tid_bad]))
-                hf = hlast.detach().float()
-                rms = torch.sqrt(torch.mean(hf * hf) + eps)
-                ueffs.append((udiff / rms).cpu().numpy())
+        ueffs, diffs = self._lens_dynamic(out.hidden_states, out.logits[0, -1])
         return {"intermediates": captured, "u_eff": ueffs, "logit_diff": diffs}
 
     def router_logits_hook(self):
