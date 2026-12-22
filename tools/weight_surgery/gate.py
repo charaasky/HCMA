@@ -15,15 +15,10 @@ testeable.
 import argparse
 import json
 import os
-import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
-
+import numpy as np
 import schemas as S
 from verifier import failure_rate
-
 
 GATE_PASS = "PASS"
 GATE_FAIL = "FAIL"
@@ -42,12 +37,25 @@ def gate_holdout_floor(w0_outputs, w1_outputs, min_gain=0.0):
     return {"name": "holdout_floor", "ok": ok, "metric": {"w0_fail": f0, "w1_fail": f1}}
 
 
-def gate_kl_ceiling(retain_outputs, max_kl):
-    """Techo de divergencia KL global sobre Retain.
+def gate_kl_ceiling(w0_logits, w1_logits, max_kl):
+    """Techo KL global sobre Retain: KL(W1 ‖ W0) media sobre los prompts.
 
-    TODO (Fase 3): KL real (distribución de logits W0 vs W1) sobre `retain_prompts`. Requiere modelo.
+    `w0_logits`/`w1_logits` son listas de vectores de logits (uno por prompt de Retain).
     """
-    raise NotImplementedError("KL ceiling requiere modelo (Fase 3)")
+    kls = [kl_divergence(l1, l0) for l0, l1 in zip(w0_logits, w1_logits)]
+    mean_kl = float(np.mean(kls)) if kls else 0.0
+    return {"name": "kl_ceiling", "ok": mean_kl <= max_kl,
+            "metric": {"mean_kl": round(mean_kl, 6), "max_kl": max_kl}}
+
+
+def kl_divergence(logits_p, logits_q):
+    """KL(p ‖ q) entre dos vectores de logits (estable numéricamente)."""
+    lse_p = float(np.log(np.exp(logits_p - logits_p.max()).sum())) + float(logits_p.max())
+    lse_q = float(np.log(np.exp(logits_q - logits_q.max()).sum())) + float(logits_q.max())
+    log_p = logits_p - lse_p
+    log_q = logits_q - lse_q
+    p = np.exp(log_p)
+    return float(np.sum(p * (log_p - log_q)))
 
 
 def gate_noise_stress():

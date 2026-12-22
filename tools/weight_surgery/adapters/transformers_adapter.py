@@ -220,6 +220,38 @@ class TransformersAdapter(ModelAdapter):
                 ueffs.append((udiff / rms).cpu().numpy())
         return {"h": hs, "u_eff": ueffs, "logit_diff": diffs}
 
+    def mlp_intermediates(self, prompt: str) -> dict[int, np.ndarray]:
+        """Activation intermedia del MLP (input de `down_proj`) por capa, último token.
+
+        Devuelve `{layer_idx: vector[intermediate]}` para las 24 capas. Es la clave para una
+        edición rank-1 de `down_proj` (AlphaEdit).
+        """
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
+        captured: dict[int, np.ndarray] = {}
+        hooks = []
+        for i, layer in enumerate(self._model.model.layers):
+            def _hook(idx):
+                def fn(module, args, output):
+                    captured[idx] = args[0][0, -1].detach().float().cpu().numpy()
+                return fn
+            hooks.append(layer.mlp.down_proj.register_forward_hook(_hook(i)))
+        try:
+            with torch.no_grad():
+                self._model(**inputs)
+        finally:
+            for h in hooks:
+                h.remove()
+        return captured
+
+    def output_logits(self, prompt: str) -> np.ndarray:
+        """Logits (vocab) en el último token del prompt (batch=1), como float32."""
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
+        with torch.no_grad():
+            out = self._model(**inputs)
+        return out.logits[0, -1].detach().float().cpu().numpy()
+
     def router_logits_hook(self):
         return None
 
