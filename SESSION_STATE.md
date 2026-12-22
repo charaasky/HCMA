@@ -12,8 +12,8 @@ _(vacío)_
 ## Estado
 
 - **branch:** `main`
-- **HEAD:** `077110f`
-- **en-vuelo:** **CORTE post-merge PR B** — PR B MERGEADO (PR #270, merge commit `077110f`, sin squash): higiene `dense_retrieval_service` (umask/`_load_index`/`MAX_WORKERS`), `build_rootfs_agent` (loop `AGENT_MODS`), deriva documental (64→66, 17→18, Ed25519→mldsa44, GitLab→GitHub Actions, HMAC→asymmetric, pin fail-closed) + fix de `test_gvisor_probe`. Manifest `f8577224…` (653 archivos), CI 8/8 verde. **Higiene cerrada**; resta la ceremonia **2B** + #231 Parte 2 + #117 + decisión `session_id`.
+- **HEAD:** `3d22ab9`
+- **en-vuelo:** **2B COMPLETADA** — 66/66 ratificaciones firmadas (ML-DSA-44, `mauro`) y persistidas; snapshot `spec/lean/HCMA.ratifications.json` commiteado (`3d22ab9`); manifest re-firmado (654 archivos, `f8577224…`); tag `v0.3.0` (re-bootstrap de atestación); fix `deploy_monitor_lib.sh` (`signature_scheme.py`) + `HCMA_RATIFY_PUBKEYS` en Secrets. **Esperando CI 8/8 (run nuevo).** Resta: #231 Parte 2, #117, decisión `session_id`.
 - **Próximos frentes (issues abiertos en GitHub):**
   · **#179** — auditoría red-team (5 frentes). El **Objetivo 3** (red-team de evasión en `test_vcs_redteam.py`, 10 vectores `CONTAINED`) ya quedó cerrado 2026-12-16; no duplicar al retomar.
   · **#231 Parte 2** — `hcma-vm-test.sh` sin opt-outs en host con `/dev/kvm` + *nested virtualization*.
@@ -271,6 +271,8 @@ YA están implementados. Lo único abierto es la **política de cobertura** y su
 - Semántica formal de `ratify_spec` (en Lean solo está modelada como instancia de política).
 
 -## Historial de ediciones
+
+- `2026-12-21` · agente · **2B CERRADA** (commit `3d22ab9` directo en `main`): ceremonia 2B — 66/66 ratificaciones firmadas (ML-DSA-44, `mauro`) y persistidas vía `ratificar_teorema`; snapshot `spec/lean/HCMA.ratifications.json` exportado + re-verificado (`--check-snapshot`, 0 badsig); `HCMA_RATIFY_PUBKEYS` en Secrets; fix `deploy_monitor_lib.sh` (`signature_scheme.py` en `MODULOS` — dependencia faltante del daemon al ratificar); manifest re-firmado (654 archivos, `f8577224…`); tag `v0.3.0` (re-bootstrap del verificador out-of-tree: el `PINNED` de `ratifications.json` exige tag nuevo). **Freno: CI 8/8 verde (run nuevo).**
 
 - `2026-12-21` · agente · **PR B (pre-merge, higiene)** — en `feature/pr-b-hygiene`: `dense_retrieval_service` (umask en `bind`, `_load_index` fuera del lock con re-chequeo `>= seq`, `HCMA_DENSE_MAX_WORKERS` en `_max_workers_from_env` + test), `build_rootfs_agent` itera `AGENT_MODS` (3 módulos), deriva documental (`explicar_lean` 64→66 + 17→18, `DEPLOYMENT_CHECKLIST` Ed25519→mldsa44 + GitLab→GitHub Actions, `action_governance`/`asymmetric_signature` HMAC→asymmetric + pin fail-closed). Manifest re-firmado (`3e54d96`, `f8577224…`, 653 archivos). **Freno: CI 8/8 verde + revisión del diff.**
 
