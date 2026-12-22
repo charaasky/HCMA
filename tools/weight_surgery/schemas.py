@@ -19,7 +19,7 @@ VERDICT_ORDER = (VERDICT_INCIERTO, VERDICT_NO_OPERABLE, VERDICT_OPERABLE)
 # Umbrales congelados ANTES de operar (Fase 2). Cualquier señal que no alcance el piso fuerza
 # INCIERTO/NO_OPERABLE; OPERABLE recién al final (precedencia fail-closed).
 DEFAULT_THRESHOLDS = {
-    "min_stability": 0.70,              # split-half Spearman piso (estabilidad de la señal)
+    "min_stability": 0.70,              # consistencia split-half de forget_mass (1.0 = mitades idénticas)
     "min_nullspace": 0.05,              # margen ortogonal mínimo (fracción de la norma retenida)
     "max_retain_critic": 0.10,          # criticidad vital sobre Retain (techo)
     "max_router_js_uncertain": 0.50,    # JS divergence del router bajo perturbación (solo MoE)

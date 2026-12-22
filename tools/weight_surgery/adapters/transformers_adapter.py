@@ -1,0 +1,130 @@
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""TransformersAdapter — adapter denso real (torch + transformers + safetensors).
+
+Restricciones del host (CPU, ~8.5 GiB RAM libres):
+  * `torch_dtype=torch.bfloat16`
+  * `low_cpu_mem_usage=True`
+  * `batch_size=1` (un prompt por `forward`)
+  * activaciones capturadas con hooks y reducidas a un vector por celda (sin acumular secuencias)
+  * `gradient_checkpointing` opcional (flag) por si el *attribution patching* aprieta RAM
+
+Captura el último token del *prefill* en dos celdas por capa: `L{layer}.attn` (salida de
+`self_attn`) y `L{layer}.mlp` (salida de `mlp`). Los `cell_id` son los canónicos de `base.cell_id`.
+"""
+
+from __future__ import annotations
+
+import os
+
+import torch
+
+from .base import ModelAdapter, cell_id
+
+
+class TransformersAdapter(ModelAdapter):
+    """Adapter denso sobre `AutoModelForCausalLM` (Qwen2 hoy, MoE mañana vía la misma interfaz)."""
+
+    def __init__(
+        self,
+        model_path: str,
+        *,
+        model_id: str | None = None,
+        device: str = "cpu",
+        dtype: str | torch.dtype = "bfloat16",
+        gradient_checkpointing: bool = False,
+        max_new_tokens: int = 64,
+    ):
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        if isinstance(dtype, str):
+            dtype = getattr(torch, dtype)
+        self._dtype = dtype
+        self._device = device
+        self._max_new_tokens = max_new_tokens
+
+        self._tokenizer = AutoTokenizer.from_pretrained(model_path)
+        self._model = AutoModelForCausalLM.from_pretrained(
+            model_path,
+            dtype=dtype,  # bfloat16 (transformers >= 5.x usa `dtype`; antes `torch_dtype`)
+            low_cpu_mem_usage=True,
+        )
+        self._model.to(device)
+        self._model.eval()
+        if gradient_checkpointing:
+            self._model.gradient_checkpointing_enable()
+
+        cfg_id = getattr(self._model.config, "_name_or_path", "") or ""
+        self._model_id = model_id or cfg_id or os.path.basename(os.path.normpath(model_path))
+
+        self._cells: list[str] = []
+        self._captured: dict[str, object] = {}
+        self._hooks = self._register_hooks()
+
+    # ── localización de capas (Qwen2: model.model.layers) ──────────────────────
+    def _decoder_layers(self):
+        model = self._model
+        for path in ("model.layers", "transformer.h", "model.decoder.layers"):
+            obj = model
+            ok = True
+            for part in path.split("."):
+                if not hasattr(obj, part):
+                    ok = False
+                    break
+                obj = getattr(obj, part)
+            if ok:
+                return obj
+        raise ValueError("no se encontraron las capas del decoder (Qwen2: model.model.layers)")
+
+    def _register_hooks(self):
+        layers = self._decoder_layers()
+        hooks = []
+        for i, layer in enumerate(layers):
+            for part in ("attn", "mlp"):
+                module = getattr(layer, f"self_{part}" if part == "attn" else part, None)
+                if module is None:
+                    continue
+                cid = cell_id(i, part)
+                self._cells.append(cid)
+                hooks.append(module.register_forward_hook(self._make_hook(cid)))
+        return hooks
+
+    def _make_hook(self, cid):
+        def hook(module, args, output):
+            t = output[0] if isinstance(output, tuple) else output
+            # batch=1, último token del prefill -> vector [hidden]
+            self._captured[cid] = t.detach().float().cpu().numpy()[0, -1].copy()
+
+        return hook
+
+    # ── interfaz ModelAdapter ──────────────────────────────────────────────────
+    def model_id(self) -> str:
+        return self._model_id
+
+    def iter_cells(self):
+        return list(self._cells)
+
+    def forward(self, prompt: str):
+        inputs = self._tokenizer(prompt, return_tensors="pt").to(self._device)
+        self._captured = {}
+        with torch.no_grad():
+            # (1) prefill solo para capturar activaciones (hooks) en el último token
+            self._model(**inputs)
+            activations = dict(self._captured)
+            # (2) generación greedy determinista para el verificador
+            gen = self._model.generate(
+                **inputs,
+                max_new_tokens=self._max_new_tokens,
+                do_sample=False,
+                pad_token_id=self._tokenizer.eos_token_id,
+            )
+        n_prompt = inputs["input_ids"].shape[1]
+        output = self._tokenizer.decode(gen[0, n_prompt:], skip_special_tokens=True).strip()
+        return {"output": output, "activations": activations, "router_logits": None}
+
+    def router_logits_hook(self):
+        return None
+
+    @property
+    def num_parameters(self) -> int:
+        return sum(p.numel() for p in self._model.parameters())

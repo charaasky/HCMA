@@ -21,4 +21,4 @@ artifacts/*
 !artifacts/.gitkeep
 
 # Re-incluir datasets fuente (irreemplazables): la raíz ignora *.json por defecto.
-!datasets/json_pilot_v1/*.json
+!datasets/**/*.json

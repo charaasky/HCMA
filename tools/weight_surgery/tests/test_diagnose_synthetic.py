@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 # Copyright 2026 Mauro Javier Silva
 # SPDX-License-Identifier: Apache-2.0
-"""Tests sintéticos del quirófano (sin torch, sin modelo, sin numpy).
+"""Tests sintéticos del quirófano (sin torch, sin modelo).
+
+Los helpers estadísticos puros (spearman/jaccard/covarianza streaming) no usan numpy; el camino
+real de `diagnose()` sí (SVD del subespacio Retain). Corre con el `python3` del sistema.
 
 Valida con un `MockAdapter` liviano:
   - `verifier.verify` / `failure_rate` (contrato JSON determinista).

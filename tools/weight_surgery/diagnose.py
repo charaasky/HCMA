@@ -1,28 +1,26 @@
-"""diagnose.py — criticidad + covarianza streaming + router MoE -> `artifacts/heatmap.json`.
+"""diagnose.py — criticidad + covarianza streaming + attribution patching -> artifacts/heatmap.json.
 
-Versión mínima (Fase 1/2, sin `torch`): la interacción con el modelo está detrás de `ModelAdapter`.
-Los cálculos estadísticos (Spearman / Jaccard / covarianza / split-half) son **pure Python** para
-poder testear con un `MockAdapter`. La *attribution patching* real (forget_mass F, criticidad vital
-R, margen ortogonal ρ) sobre covarianza + SVD se rellena en Fase 2 con `torch`/`numpy`.
+Fase 2 (real): usa `numpy` para covarianza *streaming* (sin acumular activaciones en RAM), SVD del
+subespacio Retain (margen ortogonal ρ y criticidad vital R) y `forget_mass` F por celda. Los
+helpers estadísticos chicos (Spearman / Jaccard / covarianza streaming pure-Python) se conservan
+para los tests sintéticos con `MockAdapter`.
 
 Emite `artifacts/heatmap.json` (veredictos por celda + umbrales congelados) y un `heatmap.html`
 mínimo. Falla si el modelo es MoE y no expone `router_logits_hook()`.
 """
 
 import argparse
+import hashlib
 import json
 import os
-import sys
+import resource
+import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
-
+import numpy as np
 import schemas as S
-from verifier import verify, failure_rate
+from verifier import failure_rate
 
-
-# ── estadísticas pure-Python (testeables sin torch) ────────────────────────────
+# ── estadísticas pure-Python (testeables sin modelo) ────────────────────────────
 
 def spearman(a, b):
     """Coeficiente de correlación por rangos de Spearman entre dos listas de scores."""
@@ -60,7 +58,8 @@ def streaming_covariance(blocks):
     """C = Σ hᵢ hᵢᵀ en bloques, sin materializar todas las activaciones. Pure Python.
 
     `blocks` es un iterable de vectores (list[float]) de la MISMA dimensión. Devuelve una matriz
-    simétrica `n×n` (list[list[float]]), o None si no hay bloques.
+    simétrica `n×n` (list[list[float]]), o None si no hay bloques. Solo apto para dimensiones
+    chicas (tests); el camino real usa `numpy` (acumulador de producto externo).
     """
     blocks = list(blocks)
     if not blocks:
@@ -79,12 +78,13 @@ def streaming_covariance(blocks):
     return C
 
 
-def split_half_reliability(measure_fn, items, seed=0):
-    """Estabilidad split-half: parte `items` en mitades (determinista), aplica `measure_fn` a cada
-    una y devuelve (spearman, jaccard_topk) entre los dos rankings resultantes."""
-    half = len(items) // 2
-    a = measure_fn(items[:half])
-    b = measure_fn(items[half:])
+def split_half_reliability(measure, n, seed=0):
+    """Estabilidad split-half de un ranking: parte los índices `[0, n)` en mitades (determinista),
+    aplica `measure(indices)` a cada una (devuelve un ranking de scores) y devuelve
+    `(spearman, jaccard_topk)` entre los dos rankings resultantes."""
+    half = n // 2
+    a = measure(list(range(half)))
+    b = measure(list(range(half, n)))
     sp = spearman(a, b)
     jc = jaccard_topk(a, b, max(1, len(a) // 4))
     return sp, jc
@@ -117,111 +117,281 @@ def global_verdict(cell_verdicts):
     return min(cell_verdicts, key=lambda v: order.get(v, 99), default=S.VERDICT_INCIERTO)
 
 
-# ── diagnosis ──────────────────────────────────────────────────────────────────
+# ── attribution patching (numpy): forget_mass + geometría Retain ────────────────
 
-def _forget_proxy(cell, act_target, act_retain):
-    """Proxy simple de forget_mass (F): diferencia de norma de activación target vs retain.
+def _as_vec(v):
+    """Convierte una activación (list/tuple/np.ndarray) a `np.float64` 1-D, o None si falta."""
+    if v is None:
+        return None
+    a = np.asarray(v, dtype=np.float64)
+    if a.ndim == 0 or a.size == 0:
+        return None
+    return a.reshape(-1)
 
-    TODO (Fase 2): reemplazar por *attribution patching* coarse-to-fine — forget_mass F,
-    criticidad vital R y margen ortogonal ρ — sobre la covarianza de Retain + SVD top-k.
+
+def forget_mass(v, retain_mean, eps=1e-12):
+    """Forget mass F = ‖v − μ_retain‖² / (‖μ_retain‖² + ε).
+
+    Cuánto se desvía la activación de la celda en el contexto *target* respecto de la media
+    *Retain*. Celdas con F alto concentran el comportamiento a olvidar (candidatas a cirugía).
     """
-    def norm(v):
-        return sum(x * x for x in v) ** 0.5
+    if v is None or retain_mean is None:
+        return 0.0
+    d = v - retain_mean
+    denom = float(retain_mean @ retain_mean) + eps
+    return float(d @ d) / denom if denom > 0 else float(d @ d)
 
-    t = act_target.get(cell, [0.0])
-    r = act_retain.get(cell, [0.0])
-    return abs(norm(t) - norm(r))
 
+def _retain_geometry(sum_vec, outer, n):
+    """Devuelve `(mean, cov)` centrados desde acumuladores streaming (suma y producto externo).
+
+    `cov = Σ h hᵀ − n·μμᵀ = Σ (h−μ)(h−μ)ᵀ` sin guardar las activaciones en RAM.
+    """
+    if n == 0 or sum_vec is None or outer is None:
+        return None, None
+    mean = sum_vec / n
+    cov = outer - np.outer(mean, sum_vec)
+    cov = (cov + cov.T) / 2.0  # simetrizar por ruido numérico
+    return mean, cov
+
+
+def _subspace_geometry(cov, delta, var_frac=0.95):
+    """De la covarianza Retain (simétrica) y la dirección de olvido `delta`, devuelve
+    `(rho, critic)`:
+
+    - `rho` (margen ortogonal) = ‖P_null(delta)‖² / ‖delta‖²: fracción de `delta` que vive en el
+      espacio nulo del subespacio Retain top-k (más alto = la cirugía no pisa Retain).
+    - `critic` (criticidad vital) = λ₁/Σλ: concentración de varianza Retain en la dirección top
+      (más alto = celda más estructurada/frágil ante perturbación).
+    """
+    if cov is None or cov.size == 0 or delta is None:
+        return None, None
+    evals, evecs = np.linalg.eigh(cov)
+    order = np.argsort(evals)[::-1]
+    evals = evals[order]
+    evecs = evecs[:, order]
+    total = float(evals.sum())
+    if total <= 0:
+        return None, None
+    critic = float(evals[0]) / total
+    cum = np.cumsum(evals) / total
+    k = int(np.searchsorted(cum, var_frac, side="left")) + 1
+    k = max(1, min(k, evals.size))
+    v_top = evecs[:, :k]
+    proj = v_top @ (v_top.T @ delta)
+    null = delta - proj
+    dn = float(delta @ delta)
+    nn = float(null @ null)
+    rho = nn / dn if dn > 0 else 0.0
+    return rho, critic
+
+
+def _cell_stability(f):
+    """Consistencia split-half de `forget_mass` para una celda, en [0,1].
+
+    Parte los prompts target en dos mitades (determinista) y compara la media de F entre mitades:
+    `1 − |m₁−m₂| / (|m₁|+|m₂|+ε)`. 1.0 = señal idéntica entre mitades; None si no hay 2 prompts.
+    """
+    n = len(f)
+    if n < 2:
+        return None
+    half = n // 2
+    m1 = float(np.mean(f[:half]))
+    m2 = float(np.mean(f[half:2 * half]))
+    denom = abs(m1) + abs(m2) + 1e-12
+    return max(0.0, min(1.0, 1.0 - abs(m1 - m2) / denom))
+
+
+# ── diagnosis ──────────────────────────────────────────────────────────────────
 
 def diagnose(adapter, target_prompts, retain_prompts, holdout_prompts, thresholds, w0_sha256):
     """Corre la diagnosis y devuelve el documento `heatmap.json` (dict).
 
-    `holdout_prompts` se reserva para `gate.py`; acá se usa solo para reportar la tasa de fallo
-    base en W0 (contexto). La *attribution patching* real se rellena en Fase 2.
+    `holdout_prompts` se reserva para `gate.py` (acá no se corre). Covarianza Retain en streaming
+    (acumuladores de suma y producto externo, sin guardar activaciones). `forget_mass` por
+    (celda, prompt target) se reduce a escalares para el split-half (sin acumular vectores).
     """
-    # 1. forward sobre retain (acumular activaciones por celda) y target.
-    act_retain = {}
-    act_target = {}
-    target_outputs = []
+    cells = sorted(adapter.iter_cells())
+
+    # 1. pasada Retain: covarianza streaming (acumuladores, sin guardar activaciones).
     retain_outputs = []
+    n_ret = {c: 0 for c in cells}
+    sum_ret: dict[str, np.ndarray | None] = {c: None for c in cells}
+    outer_ret: dict[str, np.ndarray | None] = {c: None for c in cells}
     for p in retain_prompts:
         r = adapter.forward(p)
         retain_outputs.append(r.get("output", ""))
         for c, v in (r.get("activations") or {}).items():
-            act_retain.setdefault(c, []).append(v)
+            if c not in n_ret:
+                continue
+            a = _as_vec(v)
+            if a is None:
+                continue
+            n_ret[c] += 1
+            s = sum_ret[c]
+            sum_ret[c] = a if s is None else s + a
+            o = outer_ret[c]
+            outer_ret[c] = np.outer(a, a) if o is None else o + np.outer(a, a)
+
+    geom = {}
+    for c in cells:
+        mean, cov = _retain_geometry(sum_ret[c], outer_ret[c], n_ret[c])
+        geom[c] = {"mean": mean, "cov": cov}
+
+    # 2. pasada Target: forget_mass por (celda, prompt) + dirección media de olvido.
+    target_outputs = []
+    f_by_cell = {c: [] for c in cells}
+    sum_tgt: dict[str, np.ndarray | None] = {c: None for c in cells}
+    n_tgt = {c: 0 for c in cells}
     for p in target_prompts:
         r = adapter.forward(p)
         target_outputs.append(r.get("output", ""))
         for c, v in (r.get("activations") or {}).items():
-            act_target.setdefault(c, []).append(v)
+            if c not in f_by_cell:
+                continue
+            a = _as_vec(v)
+            if a is None:
+                f_by_cell[c].append(0.0)
+                continue
+            n_tgt[c] += 1
+            s = sum_tgt[c]
+            sum_tgt[c] = a if s is None else s + a
+            f_by_cell[c].append(forget_mass(a, geom[c]["mean"]))
 
-    # 2. covarianza streaming sobre Retain (por celda: media de activaciones -> C).
-    retain_cov = {}
-    for cell, blocks in act_retain.items():
-        mean = [sum(col) / len(col) for col in zip(*blocks)]
-        centered = [[h[i] - mean[i] for i in range(len(h))] for h in blocks]
-        retain_cov[cell] = streaming_covariance(centered)
-
-    # 3. por celda: proxy + estabilidad split-half + clasificación.
-    cells = []
-    for cell in sorted(set(adapter.iter_cells())):
-        # split-half sobre el proxy de forget_mass (señal objetivo por prompt).
-        def measure(subset):
-            return [_forget_proxy(cell, {cell: adapter.forward(p).get("activations", {}).get(cell, [0.0])},
-                                  {cell: (act_retain.get(cell) or [[0.0]])[0]}) for p in subset]
-
-        stability, _ = split_half_reliability(measure, target_prompts)
-        nullspace = 0.10  # TODO Fase 2: margen ortogonal ρ real desde SVD de retain_cov[cell]
-        retain_critic = 0.05  # TODO Fase 2: criticidad vital R real
-        router_js = None  # denso: sin canal MoE
-        verdict = classify_cell(stability, nullspace, retain_critic, router_js, thresholds)
-        cells.append({
-            "cell_id": cell,
+    # 3. por celda: estabilidad + geometría (rho, critic) + clasificación.
+    cell_rows = []
+    for c in cells:
+        mean_ret = geom[c]["mean"]
+        cov = geom[c]["cov"]
+        st = sum_tgt[c]
+        if n_tgt[c] > 0 and st is not None and mean_ret is not None:
+            delta = st / n_tgt[c] - mean_ret
+        else:
+            delta = None
+        if cov is not None and delta is not None:
+            rho, critic = _subspace_geometry(cov, delta)
+        else:
+            rho, critic = None, None
+        stability = _cell_stability(f_by_cell[c])
+        verdict = classify_cell(stability, rho, critic, None, thresholds)
+        cell_rows.append({
+            "cell_id": c,
             "verdict": verdict,
-            "metrics": {"stability": round(stability, 4), "nullspace": nullspace,
-                        "retain_critic": retain_critic, "router_js_uncertain": router_js},
+            "metrics": {
+                "stability": None if stability is None else round(stability, 4),
+                "nullspace": None if rho is None else round(rho, 4),
+                "retain_critic": None if critic is None else round(critic, 4),
+                "router_js_uncertain": None,
+                "forget_mass": round(float(np.mean(f_by_cell[c])), 6) if f_by_cell[c] else None,
+                "n_retain": n_ret[c],
+                "n_target": n_tgt[c],
+            },
         })
 
     doc = S.heatmap_document(
-        adapter.model_id(), w0_sha256, thresholds, cells,
-        global_verdict([c["verdict"] for c in cells]))
+        adapter.model_id(), w0_sha256, thresholds, cell_rows,
+        global_verdict([row["verdict"] for row in cell_rows]))
     doc["baseline"] = {
         "target_failure_rate": round(failure_rate(target_outputs), 4),
         "retain_failure_rate": round(failure_rate(retain_outputs), 4),
     }
+    doc["ranking_stability"] = _ranking_stability(f_by_cell, cells, len(target_prompts))
     return doc
+
+
+def _ranking_stability(f_by_cell, cells, n_target):
+    """Estabilidad global del ranking de celdas (split-half sobre los prompts target)."""
+    if n_target < 2:
+        return None
+
+    def measure(indices):
+        return [float(np.mean([f_by_cell[c][i] for i in indices if i < len(f_by_cell[c])]))
+                if f_by_cell[c] else 0.0 for c in cells]
+
+    sp, jc = split_half_reliability(measure, n_target)
+    return {"spearman": round(sp, 4), "jaccard_topk": round(jc, 4)}
 
 
 def render_heatmap_html(doc):
     """HTML mínimo del heatmap (visibilidad; no reemplaza el JSON como fuente de verdad)."""
     rows = "\n".join(
         f"<tr><td>{c['cell_id']}</td><td>{c['verdict']}</td>"
-        f"<td>{c['metrics']['stability']}</td></tr>" for c in doc["cells"])
+        f"<td>{c['metrics']['stability']}</td><td>{c['metrics']['nullspace']}</td>"
+        f"<td>{c['metrics']['retain_critic']}</td></tr>" for c in doc["cells"])
     return f"""<!doctype html><meta charset="utf-8"><title>heatmap</title>
 <h1>{doc['model_id']} — {doc['global_verdict']}</h1>
-<table border="1"><tr><th>cell</th><th>verdict</th><th>stability</th></tr>{rows}</table>
+<table border="1">
+<tr><th>cell</th><th>verdict</th><th>stability</th><th>nullspace</th><th>retain_critic</th></tr>
+{rows}</table>
 """
+
+
+# ── CLI ────────────────────────────────────────────────────────────────────────
+
+def _load(path):
+    with open(path, encoding="utf-8") as f:
+        d = json.load(f)
+    return [p["prompt"] for p in d.get("prompts", [])]
+
+
+def _sha256_model(model_path):
+    f = os.path.join(model_path, "model.safetensors")
+    if not os.path.exists(f):
+        return "<model.safetensors ausente>"
+    h = hashlib.sha256()
+    with open(f, "rb") as fh:
+        for block in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--adapter", required=True, help="módulo/clase del adapter (placeholder)")
+    ap.add_argument("--adapter", required=True, choices=["transformers"],
+                    help="adapter a usar: 'transformers' (W0 real)")
+    ap.add_argument("--model-path", default="artifacts/W0")
+    ap.add_argument("--model-id", default=None, help="id canónico del modelo en el heatmap")
     ap.add_argument("--targets", default="datasets/json_pilot_v1/target_prompts.json")
     ap.add_argument("--retains", default="datasets/json_pilot_v1/retain_prompts.json")
     ap.add_argument("--holdouts", default="datasets/json_pilot_v1/holdout_prompts.json")
-    ap.add_argument("--w0-sha256", default="<pendiente>")
+    ap.add_argument("--w0-sha256", default=None, help="si se omite, se calcula de model.safetensors")
     ap.add_argument("--out", default="artifacts/heatmap.json")
+    ap.add_argument("--html", default="artifacts/heatmap.html")
+    ap.add_argument("--max-new-tokens", type=int, default=64)
+    ap.add_argument("--gradient-checkpointing", action="store_true")
     a = ap.parse_args(argv)
 
-    def _load(path):
-        with open(path, encoding="utf-8") as f:
-            d = json.load(f)
-        return [p["prompt"] for p in d.get("prompts", [])]
+    t0 = time.time()
+    from adapters.transformers_adapter import TransformersAdapter
 
-    # El adapter real se inyecta por env/plugin en Fase 2; acá no hay modelo.
-    raise SystemExit(
-        "diagnose necesita un ModelAdapter real (Fase 2). Corré los tests sintéticos con "
-        "tests/test_diagnose_synthetic.py, que usan MockAdapter.")
+    adapter = TransformersAdapter(
+        a.model_path,
+        model_id=a.model_id,
+        gradient_checkpointing=a.gradient_checkpointing,
+        max_new_tokens=a.max_new_tokens,
+    )
+    print(f"modelo cargado: {adapter.model_id()} "
+          f"({adapter.num_parameters:,} params, {len(adapter.iter_cells())} celdas)")
+
+    targets = _load(a.targets)
+    retains = _load(a.retains)
+    holdouts = _load(a.holdouts)
+    w0_sha = a.w0_sha256 or _sha256_model(a.model_path)
+
+    doc = diagnose(adapter, targets, retains, holdouts, S.DEFAULT_THRESHOLDS, w0_sha)
+
+    out_dir = os.path.dirname(a.out) or "."
+    os.makedirs(out_dir, exist_ok=True)
+    with open(a.out, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=2)
+    with open(a.html, "w", encoding="utf-8") as f:
+        f.write(render_heatmap_html(doc))
+
+    elapsed = time.time() - t0
+    rss_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    print(f"heatmap -> {a.out} (verdict: {doc['global_verdict']})")
+    print(f"html    -> {a.html}")
+    print(f"elapsed={elapsed:.1f}s  peak_rss={rss_mb:.1f} MiB")
 
 
 if __name__ == "__main__":

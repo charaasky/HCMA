@@ -25,11 +25,11 @@ class ModelAdapter(ABC):
         """Identificador canónico del modelo (ej. `Qwen2.5-1.5B-Instruct`)."""
 
     @abstractmethod
-    def iter_cells(self):
+    def iter_cells(self) -> list[str]:
         """Itera los `cell_id` canónicos de todas las celdas operables del modelo."""
 
     @abstractmethod
-    def forward(self, prompt: str):
+    def forward(self, prompt: str) -> dict:
         """Corre el modelo sobre `prompt` y devuelve un dict con:
 
         - `output`: texto crudo generado (para el verificador mecánico).
@@ -43,4 +43,3 @@ class ModelAdapter(ABC):
         El adapter MoE lo sobrecarga para exponer los logits del router por capa/token; el denso
         no necesita reimplementarlo.
         """
-        return None
