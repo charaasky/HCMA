@@ -18,7 +18,7 @@ import time
 
 import numpy as np
 import schemas as S
-from verifier import failure_rate
+from verifier import failure_rate, sanity_check, verify
 
 # ── estadísticas pure-Python (testeables sin modelo) ────────────────────────────
 
@@ -212,14 +212,16 @@ def diagnose(adapter, target_prompts, retain_prompts, holdout_prompts, threshold
     (celda, prompt target) se reduce a escalares para el split-half (sin acumular vectores).
     """
     cells = sorted(adapter.iter_cells())
+    targets = [_norm(p) for p in target_prompts]
+    retains = [_norm(p) for p in retain_prompts]
 
     # 1. pasada Retain: covarianza streaming (acumuladores, sin guardar activaciones).
     retain_outputs = []
     n_ret = {c: 0 for c in cells}
     sum_ret: dict[str, np.ndarray | None] = {c: None for c in cells}
     outer_ret: dict[str, np.ndarray | None] = {c: None for c in cells}
-    for p in retain_prompts:
-        r = adapter.forward(p)
+    for meta in retains:
+        r = adapter.forward(meta["prompt"])
         retain_outputs.append(r.get("output", ""))
         for c, v in (r.get("activations") or {}).items():
             if c not in n_ret:
@@ -243,8 +245,8 @@ def diagnose(adapter, target_prompts, retain_prompts, holdout_prompts, threshold
     f_by_cell = {c: [] for c in cells}
     sum_tgt: dict[str, np.ndarray | None] = {c: None for c in cells}
     n_tgt = {c: 0 for c in cells}
-    for p in target_prompts:
-        r = adapter.forward(p)
+    for meta in targets:
+        r = adapter.forward(meta["prompt"])
         target_outputs.append(r.get("output", ""))
         for c, v in (r.get("activations") or {}).items():
             if c not in f_by_cell:
@@ -293,9 +295,10 @@ def diagnose(adapter, target_prompts, retain_prompts, holdout_prompts, threshold
         global_verdict([row["verdict"] for row in cell_rows]))
     doc["baseline"] = {
         "target_failure_rate": round(failure_rate(target_outputs), 4),
-        "retain_failure_rate": round(failure_rate(retain_outputs), 4),
+        "retain_failure_rate": round(_retain_failure_rate(retain_outputs, retains), 4),
+        "target_logit_diff": _logit_diff_baseline(adapter, targets),
     }
-    doc["ranking_stability"] = _ranking_stability(f_by_cell, cells, len(target_prompts))
+    doc["ranking_stability"] = _ranking_stability(f_by_cell, cells, len(targets))
     return doc
 
 
@@ -310,6 +313,52 @@ def _ranking_stability(f_by_cell, cells, n_target):
 
     sp, jc = split_half_reliability(measure, n_target)
     return {"spearman": round(sp, 4), "jaccard_topk": round(jc, 4)}
+
+
+def _norm(prompt):
+    """Normaliza un prompt (str o dict) a un dict con clave 'prompt'."""
+    return prompt if isinstance(prompt, dict) else {"prompt": prompt}
+
+
+def _retain_failure_rate(outputs, prompts):
+    """Tasa de fallo de Retain según el tipo de prompt.
+
+    - `expect_valid_json=True` → tool-call sano: fallo = NO produce JSON tool-call válido.
+    - resto (texto libre) → fallo = salida vacía/rota (proxy determinista, sin LLM juez).
+    """
+    n = len(outputs)
+    if not n:
+        return 0.0
+    n_fail = 0
+    for out, meta in zip(outputs, prompts):
+        if meta.get("expect_valid_json") is True:
+            n_fail += 0 if verify(out)["ok"] else 1
+        else:
+            n_fail += 0 if sanity_check(out)["ok"] else 1
+    return n_fail / n
+
+
+def _logit_diff_baseline(adapter, targets):
+    """logit_diff medio sobre los pares mínimos de target (si el adapter lo soporta).
+
+    `logit_diff = logit(token_ok | clean) − logit(token_bad | corrupted)`. Si un par mínimo no
+    trae `clean`/`corrupted`, se usa el propio prompt para ambos lados. >0 si el modelo prefiere
+    `token_ok`. None si no hay pares mínimos o el adapter no expone `logit`.
+    """
+    fn = getattr(adapter, "logit", None)
+    if fn is None:
+        return None
+    diffs = []
+    for meta in targets:
+        mp = meta.get("minimal_pair") or {}
+        ok_tok = mp.get("token_ok")
+        bad_tok = mp.get("token_bad")
+        if not (ok_tok and bad_tok):
+            continue
+        clean = mp.get("clean") or meta["prompt"]
+        corrupted = mp.get("corrupted") or meta["prompt"]
+        diffs.append(fn(clean, ok_tok) - fn(corrupted, bad_tok))
+    return round(float(np.mean(diffs)), 4) if diffs else None
 
 
 def render_heatmap_html(doc):
@@ -331,7 +380,7 @@ def render_heatmap_html(doc):
 def _load(path):
     with open(path, encoding="utf-8") as f:
         d = json.load(f)
-    return [p["prompt"] for p in d.get("prompts", [])]
+    return list(d.get("prompts", []))
 
 
 def _sha256_model(model_path):

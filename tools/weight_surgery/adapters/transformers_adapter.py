@@ -122,6 +122,19 @@ class TransformersAdapter(ModelAdapter):
         output = self._tokenizer.decode(gen[0, n_prompt:], skip_special_tokens=True).strip()
         return {"output": output, "activations": activations, "router_logits": None}
 
+    def logit(self, prompt: str, token: str) -> float:
+        """Logit del primer token de `token` en la última posición del prompt (batch=1).
+
+        Primitiva para pares mínimos / trazado causal. `token` debe ser corto (idealmente 1 token);
+        se usa el primer sub-token.
+        """
+        inputs = self._tokenizer(prompt, return_tensors="pt").to(self._device)
+        with torch.no_grad():
+            out = self._model(**inputs)
+        logits = out.logits[0, -1]
+        tid = self._tokenizer.encode(token, add_special_tokens=False)[0]
+        return float(logits[tid])
+
     def router_logits_hook(self):
         return None
 

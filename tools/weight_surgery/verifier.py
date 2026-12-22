@@ -57,3 +57,15 @@ def failure_rate(outputs, schema=None, forbidden_re=None):
         return 0.0
     n_fail = sum(1 for o in outputs if not verify(o, schema=schema, forbidden_re=forbidden_re)["ok"])
     return n_fail / len(outputs)
+
+
+def sanity_check(output_text):
+    """Proxy determinista de salida 'sana' para prompts de texto libre (sin LLM juez).
+
+    `ok=False` solo si el output está vacío o es whitespace (degradación grosera). No exige
+    formato JSON: para Q&A general el output sano es texto libre no vacío.
+    """
+    text = (output_text or "").strip()
+    if not text:
+        return {"ok": False, "reason": "output vacío", "parsed": None}
+    return {"ok": True, "reason": "ok", "parsed": text}
