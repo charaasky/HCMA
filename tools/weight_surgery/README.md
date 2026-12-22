@@ -1,7 +1,7 @@
 # Weight surgery (quirófano) — fuera del TCB de HCMA
 
 Cirugía de pesos para corregir un defecto reproducible de **JSON / tool-calling** en un modelo
-*open-weights* (piloto denso: `Qwen2.5-1.5B-Instruct` o `SmolLM2-1.7B-Instruct`), con veredictos
+*open-weights* (piloto denso: `Qwen2.5-0.5B-Instruct`), con veredictos
 *fail-closed* y empaque inmutable para la VM.
 
 > **Aislamiento:** este directorio **no** importa ni toca `hcma-monitor`, `hcma-dashboard`,
@@ -27,14 +27,24 @@ tools/weight_surgery/
 └── tests/test_diagnose_synthetic.py  # tests sin torch con MockAdapter
 ```
 
-## Estado actual (esqueleto, sin modelo)
+## Estado actual (piloto MVP — W0 = Qwen2.5-0.5B-Instruct)
 
-- **Listo ya (sin `torch`/modelo):** `schemas.py`, `verifier.py`, `adapters/base.py`,
-  `diagnose.py` (stats pure-Python + `classify_cell` + heatmap), `operate.py`/`gate.py` (contrato
-  fail-closed), los 3 datasets (placeholder) y los tests sintéticos.
-- **Pendiente de modelo/cómputo (Fase 2-4):** adapter real (transformers), *attribution patching*
-  (forget_mass F / criticidad R / margen ρ) con SVD, `project_nullspace`, KL/noise/Q4 GGUF y
-  `package_vm.sh`.
+El quirófano corrió end-to-end sobre `Qwen2.5-0.5B-Instruct` (494M params, bf16) en CPU. Resultados
+reales (commit `7c8c376`):
+
+- **Baseline:** `target_failure_rate = 1.0` (defecto JSON estricto), `retain_failure_rate = 0.0417`,
+  margen dinámica = −4.88, `placebo_passed = True`.
+- **Método:** el Logit Lens (gradiente sin backprop) quedaba rotado por L16–L23; se pasó a
+  **backprop real** (`capture_edit_gradients`: `g_L = ∂margin/∂h_L`) + fix de centrado de keys.
+- **Resultado (bf16, α=0.4):** `holdout_fail` 1.000 → **0.750** (KL 0.0184); `target_fail` → 0.53.
+- **Q4 degrada el efecto:** `holdout_fail` 0.750 → 0.850 (pierde 40 % del parche) y **triplica el
+  KL** (0.0184 → 0.0547). El clip `q4-aware` no supera a `bf16-naive`.
+- **Pisos reales (hallazgo):** ~0.02 bf16 / ~0.06 Q4; `max_kl = 0.01` queda como techo estricto de
+  referencia.
+- **Pipeline listo:** `diagnose.py` (heatmap + Fase 1), `operate.py` (AlphaEdit multi-clave con
+  `--alpha`), `gate.py` (A/B de 4 filas). Falta Fase 3-4: `gate.py` noise/GGUF y `package_vm.sh`.
+
+Contrato de gobernanza: [`docs/model_quarantine.md`](../../docs/model_quarantine.md).
 
 ## Verificación ahora (sin modelo)
 
@@ -50,7 +60,7 @@ completo. El CI lo ejecuta como test script-style (`pytest` desde la raíz, `tes
 
 ## Decisiones del piloto (ya fijadas)
 
-- **Modelo `W0`:** `Qwen2.5-1.5B-Instruct` (o `SmolLM2-1.7B-Instruct`) en `safetensors`, denso.
+- **Modelo `W0`:** `Qwen2.5-0.5B-Instruct` (494M params, bf16) en `safetensors`, denso.
 - **Defecto:** JSON / tool-calling determinista (verificador mecánico). El *glitch*/tag centinela
   queda para `W_lab` (Fase 5), sin depender de *jailbreaks*.
 - **`ModelAdapter`:** MoE-ready desde la base (`router_logits_hook()` opcional, `None` en densos).
