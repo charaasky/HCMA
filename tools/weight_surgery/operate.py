@@ -222,12 +222,12 @@ def _down_proj(adapter, layer):
     return adapter._model.model.layers[layer].mlp.down_proj.weight
 
 
-def _apply_edits(adapter, edits, mode):
+def _apply_edits(adapter, edits, mode, alpha=1.0):
     torch = _torch()
     with torch.no_grad():
         for e in edits:
             w = _down_proj(adapter, e["layer"])
-            dw = torch.tensor(e["dw"], dtype=w.dtype)
+            dw = torch.tensor(e["dw"], dtype=w.dtype) * alpha
             if mode == "bf16-naive":
                 w.add_(dw)
             else:  # q4-aware
@@ -277,6 +277,7 @@ def main(argv=None):
     ap.add_argument("--out-manifest", default="artifacts/delta_manifest.json")
     ap.add_argument("--delta-budget", type=float, default=None)
     ap.add_argument("--rank", type=int, default=8, help="rango de la edición multi-clave")
+    ap.add_argument("--alpha", type=float, default=1.0, help="ganancia α sobre ΔW (escala de la edición)")
     ap.add_argument("--mode", choices=["both", "bf16-naive", "q4-aware"], default="both")
     a = ap.parse_args(argv)
 
@@ -319,7 +320,7 @@ def main(argv=None):
     modes = [m for m in ("bf16-naive", "q4-aware") if a.mode in ("both", m)]
     for mode in modes:
         _restore_linears(snapshot)
-        _apply_edits(adapter, edits, mode)
+        _apply_edits(adapter, edits, mode, alpha=a.alpha)
         adapter._cache.clear()
         w1_out = _collect_outputs(adapter, holdouts)
         w1_logits = _collect_logits(adapter, retains)
@@ -335,7 +336,7 @@ def main(argv=None):
     adapter._cache.clear()
 
     # tabla A/B (4 filas).
-    print("\nA/B (4 filas):")
+    print(f"\nA/B (4 filas, alpha={a.alpha}):")
     print(f"{'mode':<12} | {'repr':<5} | {'holdout W0→W1':<16} | {'retain KL':<11} | gate")
     print("-" * 62)
     for r in results:
@@ -349,6 +350,7 @@ def main(argv=None):
         [f"L{e['layer']}.mlp" for e in edits],
         round(float(_np().sqrt(sum(e["delta_norm"] ** 2 for e in edits))), 6), 1)
     manifest["modes"] = results
+    manifest["alpha"] = a.alpha
     out_dir = os.path.dirname(a.out_manifest) or "."
     os.makedirs(out_dir, exist_ok=True)
     with open(a.out_manifest, "w", encoding="utf-8") as f:
