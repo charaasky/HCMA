@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 
+import numpy as np
 import torch
 
 from .base import ModelAdapter, cell_id
@@ -181,6 +182,43 @@ class TransformersAdapter(ModelAdapter):
                 logits = lm_head(final_norm(h[0, -1]))
                 diffs.append(float(logits[tid_ok] - logits[tid_bad]))
         return diffs
+
+    def residual_streams(self, prompt: str) -> list[np.ndarray]:
+        """Residual stream (último token) por capa: embedding + L0..L23 (25 vectores [hidden])."""
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
+        with torch.no_grad():
+            out = self._model(**inputs, output_hidden_states=True)
+        return [h[0, -1].detach().float().cpu().numpy() for h in out.hidden_states]
+
+    def logit_lens_full(self, prompt: str, token_ok: str, token_bad: str) -> dict:
+        """Un forward: residual streams (`h`), `u_eff` y `logit_diff` por capa (25 entradas).
+
+        `u_eff = (u_ok − u_bad) ⊙ γ / RMS(h_L)` es el gradiente local de `logit_diff` respecto del
+        residual stream, en la escala real del residual (incluye el factor RMSNorm final).
+        """
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
+        tid_ok = self._tokenizer.encode(token_ok, add_special_tokens=False)[0]
+        tid_bad = self._tokenizer.encode(token_bad, add_special_tokens=False)[0]
+        norm = self._model.model.norm
+        lm_head = self._model.lm_head
+        gamma = norm.weight.detach().float()
+        eps = getattr(norm, "variance_epsilon", 1e-6)
+        w = lm_head.weight.detach().float()
+        udiff = (w[tid_ok] - w[tid_bad]) * gamma
+        hs, ueffs, diffs = [], [], []
+        with torch.no_grad():
+            out = self._model(**inputs, output_hidden_states=True)
+            for h in out.hidden_states:
+                hlast = h[0, -1]
+                logits = lm_head(norm(hlast))
+                diffs.append(float(logits[tid_ok] - logits[tid_bad]))
+                hf = hlast.detach().float()
+                rms = torch.sqrt(torch.mean(hf * hf) + eps)
+                hs.append(hf.cpu().numpy())
+                ueffs.append((udiff / rms).cpu().numpy())
+        return {"h": hs, "u_eff": ueffs, "logit_diff": diffs}
 
     def router_logits_hook(self):
         return None

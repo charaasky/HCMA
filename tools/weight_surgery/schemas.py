@@ -23,6 +23,8 @@ DEFAULT_THRESHOLDS = {
     "min_nullspace": 0.05,              # margen ortogonal mínimo (fracción de la norma retenida)
     "max_retain_critic": 0.10,          # criticidad vital sobre Retain (techo)
     "max_router_js_uncertain": 0.50,    # JS divergence del router bajo perturbación (solo MoE)
+    "max_kl": 0.01,                     # techo KL global (sincronizado con gate.py)
+    "delta_budget": 3.0,                # cota de norma ‖ΔW‖ de la edición (Fase 1: L15-L19)
 }
 
 

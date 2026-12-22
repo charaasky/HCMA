@@ -67,8 +67,13 @@ def gate_gguf_q4():
     raise NotImplementedError("GGUF Q4 requiere llama.cpp (Fase 3)")
 
 
-def run_gates(w0_outputs, w1_outputs, retain_outputs, min_gain=0.0, max_kl=0.0):
-    """Secuencia early-exit: la primera compuerta que falle define el veredicto."""
+def run_gates(w0_outputs, w1_outputs, retain_outputs, min_gain=0.0, max_kl=None):
+    """Secuencia early-exit: la primera compuerta que falle define el veredicto.
+
+    `max_kl` se sincroniza con `S.DEFAULT_THRESHOLDS["max_kl"]` si no se pasa explícito.
+    """
+    if max_kl is None:
+        max_kl = S.DEFAULT_THRESHOLDS["max_kl"]
     checks = []
     verdict = GATE_PASS
     # 1. holdout floor (determinista, ya implementado)

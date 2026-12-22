@@ -205,6 +205,32 @@ def _subspace_geometry(cov, delta, var_frac=0.95):
     return rho, critic
 
 
+def _nullspace_fraction(cov, vec, var_frac=0.95):
+    """Fracción de `vec` en el espacio nulo del subespacio Retain top-k (var_frac de varianza).
+
+    Reutiliza la SVD de la covarianza Retain (sin gradientes). 1.0 = `vec` íntegro en el nullspace;
+    0.0 = `vec` íntegro en el subespacio Retain.
+    """
+    if cov is None or vec is None or float(np.linalg.norm(vec)) == 0:
+        return None
+    evals, evecs = np.linalg.eigh(cov)
+    order = np.argsort(evals)[::-1]
+    evals = evals[order]
+    evecs = evecs[:, order]
+    total = float(evals.sum())
+    if total <= 0:
+        return 1.0
+    cum = np.cumsum(evals) / total
+    k = int(np.searchsorted(cum, var_frac, side="left")) + 1
+    k = max(1, min(k, evals.size))
+    v_top = evecs[:, :k]
+    proj = v_top @ (v_top.T @ vec)
+    null = vec - proj
+    dn = float(vec @ vec)
+    nn = float(null @ null)
+    return nn / dn if dn > 0 else 0.0
+
+
 def _cell_stability(f):
     """Consistencia split-half de `forget_mass` para una celda, en [0,1].
 
@@ -321,6 +347,7 @@ def diagnose(adapter, target_prompts, retain_prompts, holdout_prompts, threshold
     }
     doc["ranking_stability"] = _ranking_stability(f_by_cell, cells, len(targets))
     doc["logit_lens"] = _logit_lens_report(adapter, targets)
+    doc["fase1"] = _fase1_report(adapter, targets, retains)
     return doc
 
 
@@ -418,6 +445,84 @@ def _logit_lens_report(adapter, targets):
         "top5_error_layers": [{"layer": f"L{int(i)}", "delta": round(float(delta[i]), 4)}
                               for i in order],
     }
+
+
+def _fase1_report(adapter, targets, retains, target_margin=1.0):
+    """Fase 1: cota geométrica de operabilidad por capa (δ_min, δ_min^null, KL_min).
+
+    Sin gradientes: residual streams (Logit Lens) + unembedding + SVD de la covarianza Retain.
+    Por capa Li (L0..L23, índice residual i+1):
+      - `d` = logit_diff medio (curva Logit Lens).
+      - `delta_min` = (τ − d) / ‖u_eff‖ : mínimo ‖Δh_L‖ para llevar logit_diff a τ.
+      - `rho` = fracción de `u_eff` en el nullspace de Retain.
+      - `delta_min_null` = `delta_min / √rho` : cota restringida al nullspace (explosión de norma).
+      - `kl_min` = ½·delta_min²·(1−rho)/σ²_retain : costo KL de la corrección sin restringir.
+    """
+    if not (hasattr(adapter, "residual_streams") and hasattr(adapter, "logit_lens_full")):
+        return None
+
+    # 1. covarianza Retain del residual stream por índice (0=emb, 1..N=L0..L(N-1)).
+    n_idx = None
+    sum_h: dict[int, np.ndarray] = {}
+    outer_h: dict[int, np.ndarray] = {}
+    n_ret = 0
+    for meta in retains:
+        hs = adapter.residual_streams(meta["prompt"])
+        if n_idx is None:
+            n_idx = len(hs)
+        for idx, h in enumerate(hs):
+            h = np.asarray(h, dtype=np.float64)
+            if idx not in sum_h:
+                sum_h[idx] = np.zeros_like(h)
+                outer_h[idx] = np.zeros((h.size, h.size), dtype=np.float64)
+            sum_h[idx] += h
+            outer_h[idx] += np.outer(h, h)
+        n_ret += 1
+    cov = {}
+    for idx in range(n_idx):
+        mu = sum_h[idx] / n_ret
+        c = outer_h[idx] - np.outer(mu, sum_h[idx])
+        c = (c + c.T) / 2.0
+        cov[idx] = c
+
+    # 2. por par mínimo: u_eff + logit_diff por capa.
+    pairs = []
+    for meta in targets:
+        mp = meta.get("minimal_pair") or {}
+        ok_tok = mp.get("token_ok")
+        bad_tok = mp.get("token_bad")
+        if not (ok_tok and bad_tok):
+            continue
+        pairs.append(adapter.logit_lens_full(meta["prompt"], ok_tok, bad_tok))
+    if not pairs:
+        return None
+
+    # 3. agregar por capa L0..L(N-1).
+    rows = []
+    n_layers = n_idx - 1
+    for i in range(n_layers):
+        idx = i + 1
+        d = float(np.mean([p["logit_diff"][idx] for p in pairs]))
+        u_eff = np.mean([p["u_eff"][idx] for p in pairs], axis=0)
+        norm_ue = float(np.linalg.norm(u_eff))
+        rho = _nullspace_fraction(cov[idx], u_eff)
+        delta_min = max(0.0, target_margin - d) / norm_ue if norm_ue > 0 else None
+        delta_min_null = (float(delta_min / np.sqrt(rho))
+                          if (delta_min is not None and rho is not None and rho > 0) else None)
+        u_hat = u_eff / norm_ue if norm_ue > 0 else None
+        sigma2 = float(u_hat @ cov[idx] @ u_hat) if u_hat is not None else None
+        kl_min = (0.5 * delta_min ** 2 * (1 - rho) / sigma2
+                  if (delta_min is not None and rho is not None and sigma2 and sigma2 > 0) else None)
+        rows.append({
+            "layer": f"L{i}",
+            "d": round(d, 4),
+            "delta_min": None if delta_min is None else round(delta_min, 4),
+            "rho": None if rho is None else round(rho, 4),
+            "delta_min_null": None if delta_min_null is None else round(delta_min_null, 4),
+            "kl_min": None if kl_min is None else round(kl_min, 6),
+        })
+    return {"target_margin": target_margin, "n_pairs": len(pairs), "n_retain": n_ret,
+            "rows": rows}
 
 
 def render_heatmap_html(doc):
@@ -523,6 +628,14 @@ def main(argv=None):
     if ll.get("top5_error_layers"):
         top5 = ", ".join(f"{e['layer']}({e['delta']:+.3f})" for e in ll["top5_error_layers"])
         print(f"logit_lens top-5 error: {top5}")
+    f1 = doc.get("fase1") or {}
+    rows = f1.get("rows") or []
+    sel = [r for r in rows if r["layer"] in {f"L{i}" for i in range(15, 22)}]
+    if sel:
+        print("fase1 (L15-L21): layer | d | delta_min | rho | delta_min_null | kl_min")
+        for r in sel:
+            print(f"  {r['layer']}: d={r['d']} delta_min={r['delta_min']} rho={r['rho']} "
+                  f"delta_min_null={r['delta_min_null']} kl_min={r['kl_min']}")
     print(f"elapsed={elapsed:.1f}s  peak_rss={rss_mb:.1f} MiB")
 
 
