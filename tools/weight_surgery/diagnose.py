@@ -211,7 +211,10 @@ def _nullspace_fraction(cov, vec, var_frac=0.95):
     Reutiliza la SVD de la covarianza Retain (sin gradientes). 1.0 = `vec` íntegro en el nullspace;
     0.0 = `vec` íntegro en el subespacio Retain.
     """
-    if cov is None or vec is None or float(np.linalg.norm(vec)) == 0:
+    if cov is None or vec is None:
+        return None
+    np = _np()
+    if float(np.linalg.norm(vec)) == 0:
         return None
     evals, evecs = np.linalg.eigh(cov)
     order = np.argsort(evals)[::-1]
@@ -430,6 +433,7 @@ def _logit_lens_report(adapter, targets):
         curves.append(fn(meta["prompt"])["logit_diff"])
     if not curves:
         return None
+    np = _np()
     curve = np.mean(np.asarray(curves, dtype=np.float64), axis=0)  # (num_layers+1,)
     delta = np.diff(curve)  # (num_layers,)
     order = np.argsort(delta)[:5]  # ascendente: los delta más negativos primero
@@ -456,6 +460,7 @@ def _fase1_report(adapter, targets, retains, target_margin=1.0):
     """
     if not (hasattr(adapter, "residual_streams") and hasattr(adapter, "capture_edit_gradients")):
         return None
+    np = _np()
 
     # 1. covarianza Retain del residual stream por índice (0=emb, 1..N=L0..L(N-1)).
     n_idx = None

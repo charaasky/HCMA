@@ -16,15 +16,28 @@ import json
 import os
 import sys
 
-import numpy as np
-import torch
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import gate as G
 import schemas as S
+
+
+def _np():
+    try:
+        import numpy
+    except ImportError as e:  # pragma: no cover - depende del entorno
+        raise ImportError("operate: el camino real requiere numpy") from e
+    return numpy
+
+
+def _torch():
+    try:
+        import torch
+    except ImportError as e:  # pragma: no cover - depende del entorno
+        raise ImportError("operate: el camino real requiere torch") from e
+    return torch
 
 # ── Q4 simétrica por bloques (grupo 32) ────────────────────────────────────────
 
@@ -33,6 +46,7 @@ GROUP_SIZE = 32
 
 def _quantize_q4_block(w, group_size=GROUP_SIZE):
     """Cuantiza un tensor 1D a Q4 simétrica por bloques. Devuelve (q, scales)."""
+    torch = _torch()
     w = w.reshape(-1).float()
     n = w.numel()
     qs, scales = [], []
@@ -47,12 +61,14 @@ def _quantize_q4_block(w, group_size=GROUP_SIZE):
 
 
 def _dequantize_q4_block(q, scales, group_size=GROUP_SIZE):
+    torch = _torch()
     return torch.cat([q[i * group_size:(i + 1) * group_size] * scales[i]
                       for i in range(scales.numel())])
 
 
 def _q4_aware(w0, dw, group_size=GROUP_SIZE):
     """W1_q = Q4(W0 + ΔW) con ΔW clipeado a la grilla de Q4(W0) (no dispara escalas de bloque)."""
+    torch = _torch()
     w0_flat = w0.detach().reshape(-1).float()
     _, s0 = _quantize_q4_block(w0_flat, group_size)
     w1_flat = (w0_flat + dw.detach().reshape(-1).float()).clone()
@@ -73,6 +89,7 @@ def _project_nullspace_thin(K, k, var_frac=0.95):
     `k_null = k − Vt_rᵀ (Vt_r k)`, donde `Vt_r` son los top-r vectores singulares derechos
     (base del subespacio Retain). No materializa la covarianza d² (≈1,5 MB con 72 prompts).
     """
+    np = _np()
     _, S, Vt = np.linalg.svd(K, full_matrices=False)  # Vt: (n_ret, d)
     var = S ** 2
     cum = np.cumsum(var) / (var.sum() + 1e-30)
@@ -87,6 +104,21 @@ def _project_nullspace_thin(K, k, var_frac=0.95):
 def load_heatmap(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def assert_operable(heatmap, target_cells=None):
+    """Fail-closed: si el veredicto global no es OPERABLE, o alguna celda objetivo no lo es, aborta.
+
+    `target_cells` es la lista de `cell_id` a tocar; si es None, exige que TODAS sean OPERABLE.
+    Lanza ValueError con el detalle (no opera con señal incierta/no operable).
+    """
+    if heatmap.get("global_verdict") != S.VERDICT_OPERABLE:
+        raise ValueError(f"veredicto global {heatmap.get('global_verdict')!r} != OPERABLE")
+    by_cell = {c["cell_id"]: c["verdict"] for c in heatmap.get("cells", [])}
+    cells = target_cells if target_cells is not None else list(by_cell)
+    for cid in cells:
+        if by_cell.get(cid) != S.VERDICT_OPERABLE:
+            raise ValueError(f"celda {cid!r} no OPERABLE ({by_cell.get(cid)!r})")
 
 
 def _load_prompts(path):
@@ -137,6 +169,7 @@ def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, targe
 
     # 3. ediciones por capa.
     edits = []
+    np = _np()
     M = np.asarray(M_tgt, dtype=np.float64)  # (n_tgt,)
     for layer in layers:
         Kr = np.stack(K_retain[layer]).astype(np.float64)  # (n_ret, 4864)
@@ -190,6 +223,7 @@ def _down_proj(adapter, layer):
 
 
 def _apply_edits(adapter, edits, mode):
+    torch = _torch()
     with torch.no_grad():
         for e in edits:
             w = _down_proj(adapter, e["layer"])
@@ -201,11 +235,13 @@ def _apply_edits(adapter, edits, mode):
 
 
 def _snapshot_linears(adapter):
+    torch = _torch()
     return [(m.weight, m.weight.data.detach().clone())
             for m in adapter._model.modules() if isinstance(m, torch.nn.Linear)]
 
 
 def _restore_linears(snapshot):
+    torch = _torch()
     with torch.no_grad():
         for weight, orig in snapshot:
             weight.copy_(orig)
@@ -213,6 +249,7 @@ def _restore_linears(snapshot):
 
 def _quantize_model_q4(adapter, group_size=GROUP_SIZE):
     """Reemplaza los pesos de los `nn.Linear` (salvo `lm_head`/embeddings) por su Q4 dequantizado."""
+    torch = _torch()
     with torch.no_grad():
         for m in adapter._model.modules():
             if isinstance(m, torch.nn.Linear) and m is not adapter._model.lm_head:
@@ -310,7 +347,7 @@ def main(argv=None):
     manifest = S.delta_manifest_document(
         heatmap.get("W0_sha256", "<unknown>"), "<pendiente>", S.DEFAULT_THRESHOLDS,
         [f"L{e['layer']}.mlp" for e in edits],
-        round(float(np.sqrt(sum(e["delta_norm"] ** 2 for e in edits))), 6), 1)
+        round(float(_np().sqrt(sum(e["delta_norm"] ** 2 for e in edits))), 6), 1)
     manifest["modes"] = results
     out_dir = os.path.dirname(a.out_manifest) or "."
     os.makedirs(out_dir, exist_ok=True)

@@ -16,14 +16,20 @@ import argparse
 import json
 import os
 
-import numpy as np
-
 import schemas as S
 from verifier import failure_rate
 
 GATE_PASS = "PASS"
 GATE_FAIL = "FAIL"
 GATE_INCIERTO_QUANT = "INCIERTO_QUANT"
+
+
+def _np():
+    try:
+        import numpy
+    except ImportError as e:  # pragma: no cover - depende del entorno
+        raise ImportError("gate: el cálculo de KL requiere numpy") from e
+    return numpy
 
 
 def _check(result):
@@ -44,13 +50,14 @@ def gate_kl_ceiling(w0_logits, w1_logits, max_kl):
     `w0_logits`/`w1_logits` son listas de vectores de logits (uno por prompt de Retain).
     """
     kls = [kl_divergence(l1, l0) for l0, l1 in zip(w0_logits, w1_logits)]
-    mean_kl = float(np.mean(kls)) if kls else 0.0
+    mean_kl = float(_np().mean(kls)) if kls else 0.0
     return {"name": "kl_ceiling", "ok": mean_kl <= max_kl,
             "metric": {"mean_kl": round(mean_kl, 6), "max_kl": max_kl}}
 
 
 def kl_divergence(logits_p, logits_q):
     """KL(p ‖ q) entre dos vectores de logits (estable numéricamente)."""
+    np = _np()
     lse_p = float(np.log(np.exp(logits_p - logits_p.max()).sum())) + float(logits_p.max())
     lse_q = float(np.log(np.exp(logits_q - logits_q.max()).sum())) + float(logits_q.max())
     log_p = logits_p - lse_p
