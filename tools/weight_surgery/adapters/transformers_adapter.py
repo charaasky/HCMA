@@ -161,6 +161,27 @@ class TransformersAdapter(ModelAdapter):
         tid = self._tokenizer.encode(token, add_special_tokens=False)[0]
         return float(logits[tid])
 
+    def logit_lens(self, prompt: str, token_ok: str, token_bad: str) -> list[float]:
+        """Logit Lens (sin gradientes): proyecta el residual stream de cada capa (embedding +
+        L0..L(N-1)) contra la RMSNorm final y `lm_head`, y devuelve `logit(token_ok) −
+        logit(token_bad)` por capa.
+
+        Devuelve una lista de largo `num_layers + 1`: índice 0 = embedding, 1..N = capa L0..L(N-1).
+        """
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
+        tid_ok = self._tokenizer.encode(token_ok, add_special_tokens=False)[0]
+        tid_bad = self._tokenizer.encode(token_bad, add_special_tokens=False)[0]
+        final_norm = self._model.model.norm
+        lm_head = self._model.lm_head
+        diffs = []
+        with torch.no_grad():
+            out = self._model(**inputs, output_hidden_states=True)
+            for h in out.hidden_states:
+                logits = lm_head(final_norm(h[0, -1]))
+                diffs.append(float(logits[tid_ok] - logits[tid_bad]))
+        return diffs
+
     def router_logits_hook(self):
         return None
 

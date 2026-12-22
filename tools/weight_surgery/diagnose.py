@@ -320,6 +320,7 @@ def diagnose(adapter, target_prompts, retain_prompts, holdout_prompts, threshold
         "target_logit_diff": _logit_diff_baseline(adapter, targets),
     }
     doc["ranking_stability"] = _ranking_stability(f_by_cell, cells, len(targets))
+    doc["logit_lens"] = _logit_lens_report(adapter, targets)
     return doc
 
 
@@ -383,6 +384,40 @@ def _logit_diff_baseline(adapter, targets):
     if not diffs:
         return None
     return round(float(_np().mean(diffs)), 4)
+
+
+def _logit_lens_report(adapter, targets):
+    """Curva Logit Lens media (embedding + L0..L23) sobre los pares mínimos de target.
+
+    `logit_diff[i]` = logit(token_ok) − logit(token_bad) proyectando el residual stream de la capa
+    contra la RMSNorm final + lm_head (índice 0 = embedding, 1..N = capa L0..L(N-1)). `delta[i]` =
+    aporte marginal de la capa Li (`curva[i+1] − curva[i]`). `top5_error_layers` = las 5 capas con
+    mayor delta negativo (donde nace/amplifica el error). None si no hay pares mínimos o el adapter
+    no expone `logit_lens`.
+    """
+    fn = getattr(adapter, "logit_lens", None)
+    if fn is None:
+        return None
+    curves = []
+    for meta in targets:
+        mp = meta.get("minimal_pair") or {}
+        ok_tok = mp.get("token_ok")
+        bad_tok = mp.get("token_bad")
+        if not (ok_tok and bad_tok):
+            continue
+        curves.append(fn(meta["prompt"], ok_tok, bad_tok))
+    if not curves:
+        return None
+    curve = np.mean(np.asarray(curves, dtype=np.float64), axis=0)  # (num_layers+1,)
+    delta = np.diff(curve)  # (num_layers,)
+    order = np.argsort(delta)[:5]  # ascendente: los delta más negativos primero
+    return {
+        "n_pairs": len(curves),
+        "logit_diff": [round(float(v), 4) for v in curve],
+        "delta": [round(float(v), 4) for v in delta],
+        "top5_error_layers": [{"layer": f"L{int(i)}", "delta": round(float(delta[i]), 4)}
+                              for i in order],
+    }
 
 
 def render_heatmap_html(doc):
@@ -484,6 +519,10 @@ def main(argv=None):
     rss_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
     print(f"heatmap -> {a.out} (verdict: {doc['global_verdict']})")
     print(f"html    -> {a.html}")
+    ll = doc.get("logit_lens") or {}
+    if ll.get("top5_error_layers"):
+        top5 = ", ".join(f"{e['layer']}({e['delta']:+.3f})" for e in ll["top5_error_layers"])
+        print(f"logit_lens top-5 error: {top5}")
     print(f"elapsed={elapsed:.1f}s  peak_rss={rss_mb:.1f} MiB")
 
 
