@@ -108,12 +108,19 @@ def select_target_layers(heatmap, delta_budget, layer_range=(15, 20)):
     return sorted(layers)
 
 
-def compute_edits(adapter, targets, retains, layers, delta_budget, target_margin=1.0):
-    """Ediciones rank-1 por capa: ΔW = Δh ⊗ k_null / ‖k_null‖² (`down_proj` del MLP).
+DEFAULT_TOKEN_OK = "{"
+DEFAULT_TOKEN_BAD = "Here"
 
-    - Fix 1: ‖Δh‖ = δ_min = max(0, τ − d)/‖u_eff‖ (no el techo δ_budget).
-    - Fix 2: `k_null` = proyección de `k_target` al nullspace de Retain vía thin SVD de
-      K_retain (72 × 4864), sin materializar la covarianza 4864².
+
+def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, target_margin=1.0):
+    """Edición multi-clave (AlphaEdit) de rango `rank`: ΔW = ΔV @ K_target_null⁺.
+
+    - K_target = intermedias de los prompts target (n_tgt×4864), proyectadas al nullspace de
+      K_retain (thin SVD, sin covarianza 4864²).
+    - ΔV_i = δ_min_i · û_eff_i: desplazamiento deseado del residual de cada target hacia JSON
+      (dirección `u_eff`, magnitud (τ − d_i)/‖u_eff_i‖). Los targets sin `minimal_pair` usan el
+      par `{`/`Here` (el defecto JSON estricto es universal).
+    - ΔW resuelto por mínimos cuadrados (SVD truncada de K_target_null a rango `rank`).
     """
     # 1. intermedias de Retain por capa (K_retain).
     K_retain = {layer: [] for layer in layers}
@@ -122,51 +129,67 @@ def compute_edits(adapter, targets, retains, layers, delta_budget, target_margin
         for layer in layers:
             K_retain[layer].append(im[layer])
 
-    # 2. u_eff + logit_diff por capa (pares mínimos).
-    u_eff = {}
-    d_vals = {}
+    # 2. intermedias + u_eff + logit_diff de Target por capa (un forward por prompt).
+    K_tgt = {layer: [] for layer in layers}
+    U_tgt = {layer: [] for layer in layers}
+    D_tgt = {layer: [] for layer in layers}
     for meta in targets:
         mp = meta.get("minimal_pair") or {}
-        ok_tok = mp.get("token_ok")
-        bad_tok = mp.get("token_bad")
-        if not (ok_tok and bad_tok):
-            continue
-        ll = adapter.logit_lens_full(meta["prompt"], ok_tok, bad_tok)
+        ok_tok = mp.get("token_ok") or DEFAULT_TOKEN_OK
+        bad_tok = mp.get("token_bad") or DEFAULT_TOKEN_BAD
+        feat = adapter.capture_edit_features(meta["prompt"], ok_tok, bad_tok)
         for layer in layers:
-            u_eff.setdefault(layer, []).append(ll["u_eff"][layer + 1])
-            d_vals.setdefault(layer, []).append(ll["logit_diff"][layer + 1])
+            K_tgt[layer].append(feat["intermediates"][layer])
+            U_tgt[layer].append(feat["u_eff"][layer + 1])
+            D_tgt[layer].append(feat["logit_diff"][layer + 1])
 
-    # 3. intermedia media por capa (target).
-    k_tgt = {}
-    n_tgt = {}
-    for meta in targets:
-        im = adapter.mlp_intermediates(meta["prompt"])
-        for layer in layers:
-            k = im[layer]
-            k_tgt[layer] = k if layer not in k_tgt else k_tgt[layer] + k
-            n_tgt[layer] = n_tgt.get(layer, 0) + 1
-
-    # 4. ediciones.
+    # 3. ediciones por capa.
     edits = []
     for layer in layers:
-        d = float(np.mean(d_vals[layer]))
-        ue = np.mean(u_eff[layer], axis=0)
-        norm_ue = float(np.linalg.norm(ue))
-        if norm_ue <= 0:
-            continue
-        delta_min = max(0.0, target_margin - d) / norm_ue  # Fix 1
-        dh = delta_min * ue / norm_ue  # ‖dh‖ = delta_min
+        Kr = np.stack(K_retain[layer]).astype(np.float64)  # (n_ret, 4864)
+        Kt = np.stack(K_tgt[layer]).astype(np.float64)      # (n_tgt, 4864)
+        U = np.stack(U_tgt[layer]).astype(np.float64)       # (n_tgt, 896)
+        D = np.array(D_tgt[layer], dtype=np.float64)        # (n_tgt,)
+        Kr = Kr - Kr.mean(axis=0)
+        Kt = Kt - Kt.mean(axis=0)
 
-        K = np.stack(K_retain[layer]).astype(np.float64)  # (n_ret, 4864)
-        K = K - K.mean(axis=0)
-        k = k_tgt[layer] / n_tgt[layer]
-        k_null = _project_nullspace_thin(K, k)  # Fix 2
-        knorm2 = float(k_null @ k_null)
-        if knorm2 <= 0:
-            continue
-        dw = np.outer(dh, k_null) / knorm2  # [hidden, intermediate]
-        edits.append({"layer": layer, "dw": dw, "delta_min": round(delta_min, 4),
-                      "delta_norm": float(np.linalg.norm(dw))})
+        # ΔV: desplazamiento deseado por prompt hacia JSON (δ_min_i · û_eff_i).
+        delta_mins = []
+        dV_cols = []
+        for i in range(U.shape[0]):
+            ue = U[i]
+            norm_ue = float(np.linalg.norm(ue))
+            if norm_ue <= 0:
+                delta_mins.append(0.0)
+                dV_cols.append(np.zeros_like(ue))
+                continue
+            delta_min_i = max(0.0, target_margin - D[i]) / norm_ue
+            delta_mins.append(delta_min_i)
+            dV_cols.append(delta_min_i * (ue / norm_ue))
+        dV = np.stack(dV_cols, axis=1)  # (896, n_tgt)
+
+        # nullspace de K_retain (thin SVD).
+        _, S, Vt = np.linalg.svd(Kr, full_matrices=False)
+        var = S ** 2
+        cum = np.cumsum(var) / (var.sum() + 1e-30)
+        r_ret = int(np.searchsorted(cum, 0.95, side="left")) + 1
+        r_ret = max(1, min(r_ret, len(S)))
+        Vt_ret = Vt[:r_ret]  # (r_ret, 4864)
+        Kt_null = Kt - (Kt @ Vt_ret.T) @ Vt_ret  # (n_tgt, 4864)
+
+        # SVD truncada de Kt_null a rango `rank`, con umbral absoluto (evita explosión si los
+        # target caen dentro del subespacio Retain).
+        U2, S2, Vt2 = np.linalg.svd(Kt_null, full_matrices=False)
+        r = min(rank, len(S2))
+        thresh = 1e-3 * float(np.linalg.norm(Kt))  # escala absoluta del target original
+        keep = S2[:r] > thresh
+        S2_inv = np.where(keep, 1.0 / np.where(keep, S2[:r], 1.0), 0.0)
+        Kt_pinv = U2[:, :r] @ (S2_inv[:, None] * Vt2[:r])  # (n_tgt, 4864)
+        dW = dV @ Kt_pinv  # (896, n_tgt) @ (n_tgt, 4864) = (896, 4864)
+
+        edits.append({"layer": layer, "dw": dW,
+                      "delta_min": round(float(np.mean(delta_mins)), 4),
+                      "delta_norm": float(np.linalg.norm(dW))})
     return edits
 
 
@@ -226,6 +249,7 @@ def main(argv=None):
     ap.add_argument("--holdouts", default="datasets/json_pilot_v1/holdout_prompts.json")
     ap.add_argument("--out-manifest", default="artifacts/delta_manifest.json")
     ap.add_argument("--delta-budget", type=float, default=None)
+    ap.add_argument("--rank", type=int, default=8, help="rango de la edición multi-clave")
     ap.add_argument("--mode", choices=["both", "bf16-naive", "q4-aware"], default="both")
     a = ap.parse_args(argv)
 
@@ -243,19 +267,27 @@ def main(argv=None):
     layers = select_target_layers(heatmap, delta_budget)
     print(f"capas objetivo: {[f'L{l}' for l in layers]} (delta_budget={delta_budget})")
 
-    edits = compute_edits(adapter, targets, retains, layers, delta_budget)
+    edits = compute_edits(adapter, targets, retains, layers, delta_budget, rank=a.rank)
     if not edits:
         print("sin ediciones (no hay capas operables).")
         return 1
     desc = ", ".join(f"L{e['layer']}.mlp(dW={e['delta_norm']:.3f})" for e in edits)
     print(f"ediciones: {desc}")
 
-    # W0 baseline.
+    # W0 baseline (bf16).
     w0_outputs = _collect_outputs(adapter, holdouts)
     w0_logits = _collect_logits(adapter, retains)
 
-    # A/B: 2 modos × 2 representaciones (bf16, Q4).
+    # Q4(W0) baseline (para aislar el drift de la cirugía del ruido de cuantizar).
     snapshot = _snapshot_linears(adapter)
+    _quantize_model_q4(adapter)
+    adapter._cache.clear()
+    q4_w0_outputs = _collect_outputs(adapter, holdouts)
+    q4_w0_logits = _collect_logits(adapter, retains)
+    _restore_linears(snapshot)
+    adapter._cache.clear()
+
+    # A/B: 2 modos × 2 representaciones (bf16, Q4).
     results = []
     modes = [m for m in ("bf16-naive", "q4-aware") if a.mode in ("both", m)]
     for mode in modes:
@@ -271,7 +303,7 @@ def main(argv=None):
         w1_out_q = _collect_outputs(adapter, holdouts)
         w1_logits_q = _collect_logits(adapter, retains)
         results.append({"mode": mode, "repr": "Q4",
-                        **G.evaluate_w1(w0_outputs, w0_logits, w1_out_q, w1_logits_q, max_kl)})
+                        **G.evaluate_w1(q4_w0_outputs, q4_w0_logits, w1_out_q, w1_logits_q, max_kl)})
     _restore_linears(snapshot)
     adapter._cache.clear()
 

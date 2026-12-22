@@ -252,6 +252,52 @@ class TransformersAdapter(ModelAdapter):
             out = self._model(**inputs)
         return out.logits[0, -1].detach().float().cpu().numpy()
 
+    def capture_edit_features(self, prompt: str, token_ok: str, token_bad: str) -> dict:
+        """Un forward por prompt: intermedias del MLP + `u_eff` + `logit_diff` por capa.
+
+        Combina `mlp_intermediates` (input de `down_proj`, clave para AlphaEdit) con la primitiva
+        Logit Lens de `logit_lens_full` en un solo prefill. Devuelve:
+          - `intermediates`: `{layer_idx: vector[intermediate]}` (24 capas).
+          - `u_eff`: lista de 25 `[hidden]` (`udiff / rms(h)`, gradiente local de logit_diff).
+          - `logit_diff`: lista de 25 floats (índice 0 = embedding, 1..N = capa L0..L(N-1)).
+        """
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
+        tid_ok = self._tokenizer.encode(token_ok, add_special_tokens=False)[0]
+        tid_bad = self._tokenizer.encode(token_bad, add_special_tokens=False)[0]
+        norm = self._model.model.norm
+        lm_head = self._model.lm_head
+        gamma = norm.weight.detach().float()
+        eps = getattr(norm, "variance_epsilon", 1e-6)
+        w = lm_head.weight.detach().float()
+        udiff = (w[tid_ok] - w[tid_bad]) * gamma
+
+        captured: dict[int, np.ndarray] = {}
+        hooks = []
+        for i, layer in enumerate(self._model.model.layers):
+            def _hook(idx):
+                def fn(module, args, output):
+                    captured[idx] = args[0][0, -1].detach().float().cpu().numpy()
+                return fn
+            hooks.append(layer.mlp.down_proj.register_forward_hook(_hook(i)))
+        try:
+            with torch.no_grad():
+                out = self._model(**inputs, output_hidden_states=True)
+        finally:
+            for h in hooks:
+                h.remove()
+
+        ueffs, diffs = [], []
+        with torch.no_grad():
+            for h in out.hidden_states:
+                hlast = h[0, -1]
+                logits = lm_head(norm(hlast))
+                diffs.append(float(logits[tid_ok] - logits[tid_bad]))
+                hf = hlast.detach().float()
+                rms = torch.sqrt(torch.mean(hf * hf) + eps)
+                ueffs.append((udiff / rms).cpu().numpy())
+        return {"intermediates": captured, "u_eff": ueffs, "logit_diff": diffs}
+
     def router_logits_hook(self):
         return None
 
