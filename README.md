@@ -578,6 +578,35 @@ MiniLM **53%** (on its real key+value representation), the naive `sparse`+`dense
 (character n-grams) **92.5%**. See `docs/issue117_format.md` and `docs/issue117_arms.md` for the
 full table and the RRF finding.
 
+**LongMemEval (public, MIT, CPU)** — the honest end-to-end number. `longmemeval-cleaned` (MIT)
+measures the gate on *natural* questions (not author-generated), with **per-question isolation**
+(pool = the needle turn + 100 real distractor turns, so the retriever searches a real haystack):
+
+| Metric | Value |
+|---|---|
+| Sample | 191 questions (200 `question_type`-stratified − 9 abstention) |
+| Indexed haystack | 93,802 real turns (needles + distractors from the evaluated sessions) |
+| Gate `NO_HIT` | **1.000** (20/20 verified with `resolve`; the rest by construction — the key is a stable id) |
+| recall@5 BM25 | 0.859 |
+| recall@5 MiniLM | 0.833 |
+| recall@5 hybrid (RRF) | 0.890 |
+
+The `NO_HIT = 1.000` is **correct, not a failure**: the gate is lexical and the questions are
+natural-language, so none shares the stored key's tokens — the gate **abstains instead of
+hallucinating**. The optional retriever (BM25 / MiniLM / hybrid) closes most of that gap *after* the
+gate decides (hybrid `recall@5 = 0.890`) without touching it. Reproduce:
+`.venv-semantic/bin/python architecture/benchmark/bench_longmemeval.py --dataset
+/tmp/issue117_lme.json --pool 100 --top-k 5` (build the set with
+`architecture/benchmark/import_longmemeval.py`).
+
+Taken together with the benchmark battery, the honest claim is two-fold: HCMA's real strength is
+**integrity** (an injected fact never becomes canonical — the I1–I13 invariants, proven in Lean/TLA+
+and tested), while **recall is honest by design** — the lexical gate returns `NO_HIT` on natural
+questions instead of confabulating, and the optional retriever recovers part of that gap with
+attributed advisory context. The battery's `recall/hcma_full = 1.0000` is scoped to the
+author-generated set (key-covered queries), not a public retrieval benchmark; LongMemEval is the
+public number.
+
 ### Status
 
 Wired into the gateway (`HCMA_SEMANTIC_NOHIT`, off by default). `sparse` and `char` work in-process
