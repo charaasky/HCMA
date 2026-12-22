@@ -113,8 +113,8 @@ def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, targe
 
     - K_target = intermedias de los prompts target (n_tgt×4864), proyectadas al nullspace de
       K_retain (thin SVD, sin covarianza 4864²).
-    - ΔV_i = δ_min_i · û_eff_i: desplazamiento deseado del residual de cada target hacia JSON
-      (eje dinámico por prompt: `ok` = mejor inicio JSON de W0, `bad` = mezcla top-k no-JSON).
+    - ΔV_i = δ_min_i · ĝ_L_i: desplazamiento deseado del residual de cada target hacia JSON
+      (gradiente real `g_L = ∂margin/∂h_L` por backprop, no Logit Lens).
     - ΔW resuelto por mínimos cuadrados (SVD truncada de K_target_null a rango `rank`).
     """
     # 1. intermedias de Retain por capa (K_retain).
@@ -124,40 +124,38 @@ def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, targe
         for layer in layers:
             K_retain[layer].append(im[layer])
 
-    # 2. intermedias + u_eff + logit_diff de Target por capa (un forward por prompt, eje dinámico).
+    # 2. intermedias + gradiente real + margen de Target (un forward+backward por prompt).
     K_tgt = {layer: [] for layer in layers}
-    U_tgt = {layer: [] for layer in layers}
-    D_tgt = {layer: [] for layer in layers}
+    G_tgt = {layer: [] for layer in layers}
+    M_tgt = []
     for meta in targets:
-        feat = adapter.capture_edit_features(meta["prompt"])
+        feat = adapter.capture_edit_gradients(meta["prompt"])
+        M_tgt.append(feat["margin"])
         for layer in layers:
             K_tgt[layer].append(feat["intermediates"][layer])
-            U_tgt[layer].append(feat["u_eff"][layer + 1])
-            D_tgt[layer].append(feat["logit_diff"][layer + 1])
+            G_tgt[layer].append(feat["grads"][layer + 1])
 
     # 3. ediciones por capa.
     edits = []
+    M = np.asarray(M_tgt, dtype=np.float64)  # (n_tgt,)
     for layer in layers:
         Kr = np.stack(K_retain[layer]).astype(np.float64)  # (n_ret, 4864)
         Kt = np.stack(K_tgt[layer]).astype(np.float64)      # (n_tgt, 4864)
-        U = np.stack(U_tgt[layer]).astype(np.float64)       # (n_tgt, 896)
-        D = np.array(D_tgt[layer], dtype=np.float64)        # (n_tgt,)
-        Kr = Kr - Kr.mean(axis=0)
-        Kt = Kt - Kt.mean(axis=0)
+        G = np.stack(G_tgt[layer]).astype(np.float64)       # (n_tgt, 896)
 
-        # ΔV: desplazamiento deseado por prompt hacia JSON (δ_min_i · û_eff_i).
+        # ΔV: desplazamiento deseado por prompt hacia JSON (δ_min_i · ĝ_L_i).
         delta_mins = []
         dV_cols = []
-        for i in range(U.shape[0]):
-            ue = U[i]
-            norm_ue = float(np.linalg.norm(ue))
-            if norm_ue <= 0:
+        for i in range(G.shape[0]):
+            g = G[i]
+            norm_g = float(np.linalg.norm(g))
+            if norm_g <= 0:
                 delta_mins.append(0.0)
-                dV_cols.append(np.zeros_like(ue))
+                dV_cols.append(np.zeros_like(g))
                 continue
-            delta_min_i = max(0.0, target_margin - D[i]) / norm_ue
+            delta_min_i = max(0.0, target_margin - M[i]) / norm_g
             delta_mins.append(delta_min_i)
-            dV_cols.append(delta_min_i * (ue / norm_ue))
+            dV_cols.append(delta_min_i * (g / norm_g))
         dV = np.stack(dV_cols, axis=1)  # (896, n_tgt)
 
         # nullspace de K_retain (thin SVD).

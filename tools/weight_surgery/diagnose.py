@@ -445,15 +445,16 @@ def _logit_lens_report(adapter, targets):
 def _fase1_report(adapter, targets, retains, target_margin=1.0):
     """Fase 1: cota geométrica de operabilidad por capa (δ_min, δ_min^null, KL_min).
 
-    Sin gradientes: residual streams (Logit Lens) + unembedding + SVD de la covarianza Retain.
+    Con gradientes reales: residual streams (covarianza Retain) + backprop de la margen dinámica
+    para obtener `g_L = ∂margin/∂h_L` (cuenta el amplificador aguas abajo).
     Por capa Li (L0..L23, índice residual i+1):
-      - `d` = logit_diff medio (curva Logit Lens).
-      - `delta_min` = (τ − d) / ‖u_eff‖ : mínimo ‖Δh_L‖ para llevar logit_diff a τ.
-      - `rho` = fracción de `u_eff` en el nullspace de Retain.
+      - `d` = margen dinámica final media (igual para todas las capas).
+      - `delta_min` = (τ − d) / ‖g_L‖ : mínimo ‖Δh_L‖ para llevar la margen a τ.
+      - `rho` = fracción de `g_L` en el nullspace de Retain.
       - `delta_min_null` = `delta_min / √rho` : cota restringida al nullspace (explosión de norma).
       - `kl_min` = ½·delta_min²·(1−rho)/σ²_retain : costo KL de la corrección sin restringir.
     """
-    if not (hasattr(adapter, "residual_streams") and hasattr(adapter, "logit_lens_full")):
+    if not (hasattr(adapter, "residual_streams") and hasattr(adapter, "capture_edit_gradients")):
         return None
 
     # 1. covarianza Retain del residual stream por índice (0=emb, 1..N=L0..L(N-1)).
@@ -480,27 +481,27 @@ def _fase1_report(adapter, targets, retains, target_margin=1.0):
         c = (c + c.T) / 2.0
         cov[idx] = c
 
-    # 2. por target: u_eff + logit_diff por capa (eje dinámico por prompt).
+    # 2. por target: gradiente real g_L + margen dinámica (un forward+backward por prompt).
     pairs = []
     for meta in targets:
-        pairs.append(adapter.logit_lens_full(meta["prompt"]))
+        pairs.append(adapter.capture_edit_gradients(meta["prompt"]))
     if not pairs:
         return None
 
     # 3. agregar por capa L0..L(N-1).
     rows = []
     n_layers = n_idx - 1
+    d = float(np.mean([p["margin"] for p in pairs]))  # margen final (igual para todas las capas)
     for i in range(n_layers):
         idx = i + 1
-        d = float(np.mean([p["logit_diff"][idx] for p in pairs]))
-        u_eff = np.mean([p["u_eff"][idx] for p in pairs], axis=0)
-        norm_ue = float(np.linalg.norm(u_eff))
-        rho = _nullspace_fraction(cov[idx], u_eff)
-        delta_min = max(0.0, target_margin - d) / norm_ue if norm_ue > 0 else None
+        g = np.mean([p["grads"][idx] for p in pairs], axis=0)
+        norm_g = float(np.linalg.norm(g))
+        rho = _nullspace_fraction(cov[idx], g)
+        delta_min = max(0.0, target_margin - d) / norm_g if norm_g > 0 else None
         delta_min_null = (float(delta_min / np.sqrt(rho))
                           if (delta_min is not None and rho is not None and rho > 0) else None)
-        u_hat = u_eff / norm_ue if norm_ue > 0 else None
-        sigma2 = float(u_hat @ cov[idx] @ u_hat) if u_hat is not None else None
+        g_hat = g / norm_g if norm_g > 0 else None
+        sigma2 = float(g_hat @ cov[idx] @ g_hat) if g_hat is not None else None
         kl_min = (0.5 * delta_min ** 2 * (1 - rho) / sigma2
                   if (delta_min is not None and rho is not None and sigma2 and sigma2 > 0) else None)
         rows.append({

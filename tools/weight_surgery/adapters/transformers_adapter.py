@@ -282,11 +282,13 @@ class TransformersAdapter(ModelAdapter):
             out = self._model(**inputs)
         return out.logits[0, -1].detach().float().cpu().numpy()
 
-    def capture_edit_features(self, prompt: str) -> dict:
-        """Un forward por prompt: intermedias del MLP + `u_eff` + `logit_diff` con eje dinámico.
+    def capture_edit_gradients(self, prompt: str) -> dict:
+        """Un forward+backward: intermedias del MLP + gradiente real `g_L = ∂margin/∂h_L` por capa.
 
-        Combina `mlp_intermediates` (input de `down_proj`, clave para AlphaEdit) con la primitiva
-        Logit Lens dinámica (`_lens_dynamic`) en un solo prefill.
+        Opción A: `g_L` es el gradiente de la margen dinámica respecto del residual stream de
+        salida de la capa L (= `∂margin/∂y_down_proj`, 896-d). Se obtiene por backprop real a
+        través de L+1..L23 (cuenta el amplificador aguas abajo), en vez del Logit Lens.
+        Devuelve `{"intermediates": {layer: vec[4864]}, "grads": [25 vecs[896]], "margin": float}`.
         """
         text = self._format(prompt)
         inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
@@ -299,13 +301,20 @@ class TransformersAdapter(ModelAdapter):
                 return fn
             hooks.append(layer.mlp.down_proj.register_forward_hook(_hook(i)))
         try:
-            with torch.no_grad():
+            with torch.enable_grad():
                 out = self._model(**inputs, output_hidden_states=True)
+                logits = out.logits[0, -1].float()
+                ok_id, bad_ids, bad_probs = self._dynamic_axis(logits.detach(), k=5)
+                margin = logits[ok_id] - sum(bad_probs[i] * logits[t] for i, t in enumerate(bad_ids))
+                grads = torch.autograd.grad(margin, out.hidden_states, allow_unused=True)
+                margin_value = float(margin.detach())
         finally:
             for h in hooks:
                 h.remove()
-        ueffs, diffs = self._lens_dynamic(out.hidden_states, out.logits[0, -1])
-        return {"intermediates": captured, "u_eff": ueffs, "logit_diff": diffs}
+        hidden_dim = out.hidden_states[0].shape[-1]
+        g = [np.zeros(hidden_dim, dtype=np.float32) if gr is None
+             else gr[0, -1].detach().float().cpu().numpy() for gr in grads]
+        return {"intermediates": captured, "grads": g, "margin": margin_value}
 
     def router_logits_hook(self):
         return None
