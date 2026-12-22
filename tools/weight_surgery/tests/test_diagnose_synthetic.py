@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests sintéticos del quirófano (sin torch, sin modelo).
 
-Los helpers estadísticos puros (spearman/jaccard/covarianza streaming) no usan numpy; el camino
-real de `diagnose()` sí (SVD del subespacio Retain). Corre con el `python3` del sistema.
+Los helpers estadísticos puros (spearman/jaccard/covarianza streaming) no usan numpy y `diagnose`
+lo importa de forma perezosa, así que corre con el `python3` del sistema. El e2e de `diagnose()`
+(camino real: SVD del subespacio Retain) sí requiere numpy: sin él se omite con `SKIP:`.
 
 Valida con un `MockAdapter` liviano:
   - `verifier.verify` / `failure_rate` (contrato JSON determinista).
@@ -115,7 +116,17 @@ def test_classify_cell():
 
 
 # ── heatmap + end-to-end ───────────────────────────────────────────────────────
+def _has_numpy():
+    import importlib.util
+    return importlib.util.find_spec("numpy") is not None
+
+
 def test_diagnose_end_to_end():
+    if not _has_numpy():
+        # Marcador que entiende el collector (conftest.py, allowlist "numpy"): el resto de los
+        # checks ya corrió; solo se omite el e2e, que usa el camino real (covarianza/SVD).
+        print("SKIP: numpy no instalado — se omite diagnose() end-to-end (camino real)")
+        return
     ad = MockAdapter()
     targets = ["Devuelve solo un JSON", "Emití un objeto"]
     retains = ["Resumí esto", "Explicá una lista", "Escribí una función"]

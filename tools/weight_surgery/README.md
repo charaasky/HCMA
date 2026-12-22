@@ -43,6 +43,11 @@ cd tools/weight_surgery
 python3 tests/test_diagnose_synthetic.py
 ```
 
+Corre con el `python3` del sistema (sin `torch` ni `numpy`): `diagnose.py` importa `numpy` de forma
+perezosa. Sin `numpy` se omite solo el e2e de `diagnose()` (línea `SKIP:`); con `numpy` corre
+completo. El CI lo ejecuta como test script-style (`pytest` desde la raíz, `testpaths` en
+`pyproject.toml`), con `numpy` del `requirements.lock`.
+
 ## Decisiones del piloto (ya fijadas)
 
 - **Modelo `W0`:** `Qwen2.5-1.5B-Instruct` (o `SmolLM2-1.7B-Instruct`) en `safetensors`, denso.

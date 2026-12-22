@@ -7,6 +7,11 @@ para los tests sintéticos con `MockAdapter`.
 
 Emite `artifacts/heatmap.json` (veredictos por celda + umbrales congelados) y un `heatmap.html`
 mínimo. Falla si el modelo es MoE y no expone `router_logits_hook()`.
+
+`numpy` se importa de forma PEREZOSA (dentro de las funciones que lo usan, vía `_np()`): importar
+este módulo y usar los helpers pure-Python + `classify_cell` no requiere numpy, así el test
+sintético corre con el `python3` del sistema. El camino real (`diagnose()`) sí lo exige y falla
+con un `ImportError` explícito si no está.
 """
 
 import argparse
@@ -17,9 +22,19 @@ import random
 import resource
 import time
 
-import numpy as np
 import schemas as S
 from verifier import failure_rate, sanity_check, verify
+
+
+def _np():
+    """Import perezoso de numpy (solo el camino real de attribution patching lo necesita)."""
+    try:
+        import numpy
+    except ImportError as e:  # pragma: no cover - depende del entorno
+        raise ImportError(
+            "diagnose: el camino real (covarianza/SVD/forget_mass) requiere numpy; "
+            "los helpers pure-Python y classify_cell no") from e
+    return numpy
 
 # ── estadísticas pure-Python (testeables sin modelo) ────────────────────────────
 
@@ -124,6 +139,7 @@ def _as_vec(v):
     """Convierte una activación (list/tuple/np.ndarray) a `np.float64` 1-D, o None si falta."""
     if v is None:
         return None
+    np = _np()
     a = np.asarray(v, dtype=np.float64)
     if a.ndim == 0 or a.size == 0:
         return None
@@ -150,6 +166,7 @@ def _retain_geometry(sum_vec, outer, n):
     """
     if n == 0 or sum_vec is None or outer is None:
         return None, None
+    np = _np()
     mean = sum_vec / n
     cov = outer - np.outer(mean, sum_vec)
     cov = (cov + cov.T) / 2.0  # simetrizar por ruido numérico
@@ -167,6 +184,7 @@ def _subspace_geometry(cov, delta, var_frac=0.95):
     """
     if cov is None or cov.size == 0 or delta is None:
         return None, None
+    np = _np()
     evals, evecs = np.linalg.eigh(cov)
     order = np.argsort(evals)[::-1]
     evals = evals[order]
@@ -196,6 +214,7 @@ def _cell_stability(f):
     n = len(f)
     if n < 2:
         return None
+    np = _np()
     half = n // 2
     m1 = float(np.mean(f[:half]))
     m2 = float(np.mean(f[half:2 * half]))
@@ -212,6 +231,7 @@ def diagnose(adapter, target_prompts, retain_prompts, holdout_prompts, threshold
     (acumuladores de suma y producto externo, sin guardar activaciones). `forget_mass` por
     (celda, prompt target) se reduce a escalares para el split-half (sin acumular vectores).
     """
+    np = _np()  # falla explícito si no hay numpy (camino real)
     cells = sorted(adapter.iter_cells())
     targets = [_norm(p) for p in target_prompts]
     retains = [_norm(p) for p in retain_prompts]
@@ -307,6 +327,7 @@ def _ranking_stability(f_by_cell, cells, n_target):
     """Estabilidad global del ranking de celdas (split-half sobre los prompts target)."""
     if n_target < 2:
         return None
+    np = _np()
 
     def measure(indices):
         return [float(np.mean([f_by_cell[c][i] for i in indices if i < len(f_by_cell[c])]))
@@ -359,7 +380,9 @@ def _logit_diff_baseline(adapter, targets):
         clean = mp.get("clean") or meta["prompt"]
         corrupted = mp.get("corrupted") or meta["prompt"]
         diffs.append(fn(clean, ok_tok) - fn(corrupted, bad_tok))
-    return round(float(np.mean(diffs)), 4) if diffs else None
+    if not diffs:
+        return None
+    return round(float(_np().mean(diffs)), 4)
 
 
 def render_heatmap_html(doc):
