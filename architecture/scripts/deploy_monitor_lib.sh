@@ -47,6 +47,7 @@ proxy_client.py
 public_anchor.py
 execution_ledger.py
 multisignatures.py
+signature_scheme.py
 incident_lifecycle.py
 tool_lifecycle.py
 security_scan.py

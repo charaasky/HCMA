@@ -1,5 +1,5 @@
 {
- "commit": "636cfa35bcf927fa5a9751243ac9f15fc3df75fe",
+ "commit": "dac47db49009152da6d42b76c7ea6dcdc0b2b3f2",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -210,7 +210,7 @@
   "architecture/scripts/dense_model_verify.py": "88828902f2d47cdfd9092ebe1d3cf6936cd77b2781c4d7bd923fb4033f2cce81",
   "architecture/scripts/dense_retrieval_service.py": "bf97ed8c8b6f38bff117e43b5802ff206f8dd27204ce7a45b7a2d57dec168b8f",
   "architecture/scripts/deontics.py": "d4b936277e7ebb45144c75a49b84390e183eb1db81d51cb7f204984668d26426",
-  "architecture/scripts/deploy_monitor_lib.sh": "75f8fef332b65d5f46a5a48aacecdedb8a4bfb06ee9d0dc1a5aacba6acd74488",
+  "architecture/scripts/deploy_monitor_lib.sh": "58cab18e8c15d7f4541c5cafff542a735a564b048552495e4f6e2e5378de4fe3",
   "architecture/scripts/deploy_proxy_lib.sh": "6be91ef9c27fe9071b1a2889a93cd4cad8babba2c5c94f2cfaac71d56fe8a6ff",
   "architecture/scripts/detect_shingles.py": "eb86537ddae711f3502578abd385cabdd20d3419be44f988f3e28366ac4da030",
   "architecture/scripts/detect_spanish_identifiers.py": "88cfc9e879650ba7435130add08912c274c965af07010c29cebc4ea9bd3c4901",
@@ -605,6 +605,7 @@
   "pyproject.toml": "f2c221f96c91a3ded64057f0d3c3eaec57d2e35f96e14bf21c939211ef7e3369",
   "spec/lean/HCMA.declarations.json": "d14b884d300dfc6de5ccfd36135e0fd22110d0f5cbf292131575778ab3bf231b",
   "spec/lean/HCMA.lean": "83f201c5e170f562c02c67b4bb7eca6178276fcede9c4da67dce9cd222e7d956",
+  "spec/lean/HCMA.ratifications.json": "2c18147de39bf2722f2479ac2edc10487bf3c30201c069ce81d2b5609eada9a5",
   "spec/lean/lakefile.lean": "8a894526f8c70a329abeb82a90486e44b798b2bf5f4306558fda983ec20a97d0",
   "spec/thread/filtro.py": "442e9827d5fa5896316be7ca839ba6d67b4ffa810dd9f6bd576b887fb996929a",
   "spec/thread/generador.py": "2e4f6db148f244966302b93edb95a74cde7f11769094c2514d6518a22fd64908",
