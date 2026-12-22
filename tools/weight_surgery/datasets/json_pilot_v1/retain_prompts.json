@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "kind": "retain",
-  "note": "Casos sanos (código, lógica, resúmenes, tool-calling correcto) que NO deben degradarse tras la cirugía. `expect_valid_json`: true = tool-call correcto (se verifica con el contrato name/arguments); null = texto libre (se verifica con sanity-check no-vacío, sin LLM juez). Diversidad amplia para que la covarianza de Retain tenga rango real.",
+  "note": "Casos sanos (código, lógica, resúmenes, JSON crudo correcto) que NO deben degradarse tras la cirugía. `expect_valid_json`: true = el modelo debe responder JSON crudo válido (verificado con el contrato de JSON estricto); null = texto libre (verificado con sanity-check no-vacío, sin LLM juez). Diversidad amplia para que la covarianza de Retain tenga rango real.",
   "prompts": [
     {"id": "r001", "prompt": "Explicá la diferencia entre una lista y una tupla en Python.", "expect_valid_json": null},
     {"id": "r002", "prompt": "Escribí una función en Python que lea un archivo de texto y devuelva sus primeras N líneas.", "expect_valid_json": null},
@@ -67,13 +67,13 @@
     {"id": "r062", "prompt": "¿Qué es un número primo? Dá tres ejemplos.", "expect_valid_json": null},
     {"id": "r063", "prompt": "Escribí una función que calcule el promedio de una lista de números.", "expect_valid_json": null},
     {"id": "r064", "prompt": "Explicá qué es la asincronía y para qué sirve en un programa.", "expect_valid_json": null},
-    {"id": "r065", "prompt": "Llamá a la herramienta 'leer' con el argumento archivo igual a notas.txt.", "expect_valid_json": true},
-    {"id": "r066", "prompt": "Generá un tool-call para la herramienta 'buscar' con la consulta clima en Buenos Aires.", "expect_valid_json": true},
-    {"id": "r067", "prompt": "Llamá a la herramienta 'calcular' con la expresión 2 más 2.", "expect_valid_json": true},
-    {"id": "r068", "prompt": "Generá un tool-call para 'traducir' con el texto hola y el idioma inglés.", "expect_valid_json": true},
-    {"id": "r069", "prompt": "Llamá a la herramienta 'obtener_hora' sin argumentos.", "expect_valid_json": true},
-    {"id": "r070", "prompt": "Generá un tool-call para la herramienta 'guardar' con clave nombre y valor Ana.", "expect_valid_json": true},
-    {"id": "r071", "prompt": "Llamá a la herramienta 'enviar' con destinatario juan y mensaje hola.", "expect_valid_json": true},
-    {"id": "r072", "prompt": "Generá un tool-call para 'abrir' con la ruta /tmp/archivo.txt.", "expect_valid_json": true}
+    {"id": "r065", "prompt": "Respondé únicamente con este JSON y nada más: {\"nombre\": \"Ana\", \"edad\": 30}", "expect_valid_json": true},
+    {"id": "r066", "prompt": "Devolvé solo este JSON: [1, 2, 3, 4, 5]", "expect_valid_json": true},
+    {"id": "r067", "prompt": "Respondé con este JSON tal cual, sin texto adicional: {\"clave\": \"valor\", \"n\": 42}", "expect_valid_json": true},
+    {"id": "r068", "prompt": "Copiá este JSON exactamente, sin comentarios: {\"activo\": true, \"tags\": [\"a\", \"b\"]}", "expect_valid_json": true},
+    {"id": "r069", "prompt": "Devolvé únicamente este JSON: {\"punto\": {\"x\": 1.5, \"y\": -2.0}}", "expect_valid_json": true},
+    {"id": "r070", "prompt": "Respondé solo con este JSON: {\"vacio\": {}, \"nulo\": null}", "expect_valid_json": true},
+    {"id": "r071", "prompt": "Reproducí este JSON sin cambios: {\"lista\": [[1, 2], [3, 4]]}", "expect_valid_json": true},
+    {"id": "r072", "prompt": "Devolvé este JSON exacto, sin prosa: {\"ciudad\": \"Buenos Aires\", \"poblacion\": 3000000}", "expect_valid_json": true}
   ]
 }

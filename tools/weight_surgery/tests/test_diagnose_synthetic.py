@@ -70,14 +70,18 @@ class MockAdapter(ModelAdapter):
 
 # ── verificador ────────────────────────────────────────────────────────────────
 def test_verifier():
-    check(verify('{"name":"x","arguments":{}}')["ok"], "tool-call válido -> ok")
+    check(verify('{"nombre": "x", "edad": 3}')["ok"], "JSON crudo (objeto) -> ok")
+    check(verify("[1, 2, 3]")["ok"], "JSON crudo (array) -> ok")
     check(not verify("{no es json")["ok"], "json inválido -> fail")
     check(not verify("")["ok"], "output vacío -> fail")
-    check(not verify('{"name":"x"}')["ok"], "falta 'arguments' -> fail")
-    check(not verify('{"name":"x","arguments":{},"token":"t"}')["ok"], "clave prohibida -> fail")
-    check(not verify('{"name":123,"arguments":{}}')["ok"], "tipo 'name' incorrecto -> fail")
-    check(failure_rate(['{"name":"a","arguments":{}}', "{mal"]) == 0.5,
-          "failure_rate cuenta fallos")
+    check(not verify("```json\n{\"a\": 1}\n```")["ok"], "fence markdown -> fail")
+    check(not verify("Aquí va el JSON: {\"a\": 1}")["ok"], "prosa alrededor -> fail")
+    # contrato tool-call opcional (schema)
+    check(verify('{"name": "x", "arguments": {}}', schema={"name": str, "arguments": dict})["ok"],
+          "schema tool-call válido -> ok")
+    check(not verify('{"name": "x"}', schema={"name": str, "arguments": dict})["ok"],
+          "schema: falta arguments -> fail")
+    check(failure_rate(['{"a": 1}', "{mal"]) == 0.5, "failure_rate cuenta fallos")
 
 
 # ── estadísticas pure-Python ───────────────────────────────────────────────────

@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import os
+import random
 import resource
 import time
 
@@ -410,6 +411,10 @@ def main(argv=None):
     ap.add_argument("--gradient-checkpointing", action="store_true")
     ap.add_argument("--no-chat-template", action="store_true",
                     help="desactivar apply_chat_template (default: auto para modelos Instruct)")
+    ap.add_argument("--placebo", action="store_true",
+                    help="test de permutación de etiquetas target+retain (heatmap_placebo.json)")
+    ap.add_argument("--placebo-seed", type=int, default=42)
+    ap.add_argument("--placebo-out", default="artifacts/heatmap_placebo.json")
     a = ap.parse_args(argv)
 
     t0 = time.time()
@@ -438,6 +443,19 @@ def main(argv=None):
         json.dump(doc, f, ensure_ascii=False, indent=2)
     with open(a.html, "w", encoding="utf-8") as f:
         f.write(render_heatmap_html(doc))
+
+    if a.placebo:
+        combined = targets + retains
+        rng = random.Random(a.placebo_seed)
+        rng.shuffle(combined)
+        p_targets = combined[:len(targets)]
+        p_retains = combined[len(targets):]
+        p_doc = diagnose(adapter, p_targets, p_retains, holdouts, S.DEFAULT_THRESHOLDS, w0_sha)
+        p_doc["placebo_passed"] = not any(
+            c["verdict"] == S.VERDICT_OPERABLE for c in p_doc["cells"])
+        with open(a.placebo_out, "w", encoding="utf-8") as f:
+            json.dump(p_doc, f, ensure_ascii=False, indent=2)
+        print(f"placebo -> {a.placebo_out} (passed: {p_doc['placebo_passed']})")
 
     elapsed = time.time() - t0
     rss_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0

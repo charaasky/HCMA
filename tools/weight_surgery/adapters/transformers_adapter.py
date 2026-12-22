@@ -67,6 +67,8 @@ class TransformersAdapter(ModelAdapter):
 
         self._cells: list[str] = []
         self._captured: dict[str, object] = {}
+        # Memoización por prompt (forward determinista en eval): evita re-forward en placebo/iteraciones.
+        self._cache: dict[str, dict] = {}
         self._hooks = self._register_hooks()
 
     # ── localización de capas (Qwen2: model.model.layers) ──────────────────────
@@ -123,6 +125,8 @@ class TransformersAdapter(ModelAdapter):
         return prompt
 
     def forward(self, prompt: str):
+        if prompt in self._cache:
+            return self._cache[prompt]
         text = self._format(prompt)
         inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
         self._captured = {}
@@ -139,7 +143,9 @@ class TransformersAdapter(ModelAdapter):
             )
         n_prompt = inputs["input_ids"].shape[1]
         output = self._tokenizer.decode(gen[0, n_prompt:], skip_special_tokens=True).strip()
-        return {"output": output, "activations": activations, "router_logits": None}
+        result = {"output": output, "activations": activations, "router_logits": None}
+        self._cache[prompt] = result
+        return result
 
     def logit(self, prompt: str, token: str) -> float:
         """Logit del primer token de `token` en la última posición del prompt (batch=1).
