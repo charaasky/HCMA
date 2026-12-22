@@ -65,22 +65,21 @@ def _q4_aware(w0, dw, group_size=GROUP_SIZE):
     return _dequantize_q4_block(q1, s1, group_size).reshape(w0.shape)
 
 
-# ── geometría (nullspace del residual stream) ─────────────────────────────────
+# ── geometría (nullspace de la intermedia de Retain, thin SVD) ─────────────────
 
-def _nullspace_projector(cov, var_frac=0.95):
-    """P_null = I − V_topk V_topkᵀ (proyector al espacio nulo del subespacio Retain top-k)."""
-    evals, evecs = np.linalg.eigh(cov)
-    order = np.argsort(evals)[::-1]
-    evals = evals[order]
-    evecs = evecs[:, order]
-    total = float(evals.sum())
-    if total <= 0:
-        return np.eye(cov.shape[0])
-    cum = np.cumsum(evals) / total
-    k = int(np.searchsorted(cum, var_frac, side="left")) + 1
-    k = max(1, min(k, evals.size))
-    v_top = evecs[:, :k]
-    return np.eye(cov.shape[0]) - (v_top @ v_top.T)
+def _project_nullspace_thin(K, k, var_frac=0.95):
+    """Proyecta `k` al nullspace de Retain vía thin SVD de `K` (n_ret × d_intermediate).
+
+    `k_null = k − Vt_rᵀ (Vt_r k)`, donde `Vt_r` son los top-r vectores singulares derechos
+    (base del subespacio Retain). No materializa la covarianza d² (≈1,5 MB con 72 prompts).
+    """
+    _, S, Vt = np.linalg.svd(K, full_matrices=False)  # Vt: (n_ret, d)
+    var = S ** 2
+    cum = np.cumsum(var) / (var.sum() + 1e-30)
+    r = int(np.searchsorted(cum, var_frac, side="left")) + 1
+    r = max(1, min(r, len(S)))
+    Vt_r = Vt[:r]  # (r, d)
+    return k - Vt_r.T @ (Vt_r @ k)
 
 
 # ── selección + edición ────────────────────────────────────────────────────────
@@ -109,26 +108,23 @@ def select_target_layers(heatmap, delta_budget, layer_range=(15, 20)):
     return sorted(layers)
 
 
-def compute_edits(adapter, targets, retains, layers, delta_budget):
-    """Ediciones rank-1 por capa: ΔW = Δh_null ⊗ k_target / ‖k_target‖² (`down_proj` del MLP)."""
-    # 1. covarianza Retain del residual stream (índice capa+1).
-    n_ret = 0
-    sum_h = {}
-    outer_h = {}
-    for meta in retains:
-        hs = adapter.residual_streams(meta["prompt"])
-        for layer in layers:
-            idx = layer + 1
-            h = np.asarray(hs[idx], dtype=np.float64)
-            if idx not in sum_h:
-                sum_h[idx] = np.zeros_like(h)
-                outer_h[idx] = np.zeros((h.size, h.size), dtype=np.float64)
-            sum_h[idx] += h
-            outer_h[idx] += np.outer(h, h)
-        n_ret += 1
+def compute_edits(adapter, targets, retains, layers, delta_budget, target_margin=1.0):
+    """Ediciones rank-1 por capa: ΔW = Δh ⊗ k_null / ‖k_null‖² (`down_proj` del MLP).
 
-    # 2. u_eff medio por capa (pares mínimos).
+    - Fix 1: ‖Δh‖ = δ_min = max(0, τ − d)/‖u_eff‖ (no el techo δ_budget).
+    - Fix 2: `k_null` = proyección de `k_target` al nullspace de Retain vía thin SVD de
+      K_retain (72 × 4864), sin materializar la covarianza 4864².
+    """
+    # 1. intermedias de Retain por capa (K_retain).
+    K_retain = {layer: [] for layer in layers}
+    for meta in retains:
+        im = adapter.mlp_intermediates(meta["prompt"])
+        for layer in layers:
+            K_retain[layer].append(im[layer])
+
+    # 2. u_eff + logit_diff por capa (pares mínimos).
     u_eff = {}
+    d_vals = {}
     for meta in targets:
         mp = meta.get("minimal_pair") or {}
         ok_tok = mp.get("token_ok")
@@ -138,6 +134,7 @@ def compute_edits(adapter, targets, retains, layers, delta_budget):
         ll = adapter.logit_lens_full(meta["prompt"], ok_tok, bad_tok)
         for layer in layers:
             u_eff.setdefault(layer, []).append(ll["u_eff"][layer + 1])
+            d_vals.setdefault(layer, []).append(ll["logit_diff"][layer + 1])
 
     # 3. intermedia media por capa (target).
     k_tgt = {}
@@ -152,22 +149,24 @@ def compute_edits(adapter, targets, retains, layers, delta_budget):
     # 4. ediciones.
     edits = []
     for layer in layers:
-        idx = layer + 1
-        mu = sum_h[idx] / n_ret
-        cov = outer_h[idx] - np.outer(mu, sum_h[idx])
-        cov = (cov + cov.T) / 2.0
+        d = float(np.mean(d_vals[layer]))
         ue = np.mean(u_eff[layer], axis=0)
         norm_ue = float(np.linalg.norm(ue))
         if norm_ue <= 0:
             continue
-        dh = delta_budget * ue / norm_ue
-        dh_null = _nullspace_projector(cov) @ dh
+        delta_min = max(0.0, target_margin - d) / norm_ue  # Fix 1
+        dh = delta_min * ue / norm_ue  # ‖dh‖ = delta_min
+
+        K = np.stack(K_retain[layer]).astype(np.float64)  # (n_ret, 4864)
+        K = K - K.mean(axis=0)
         k = k_tgt[layer] / n_tgt[layer]
-        knorm2 = float(k @ k)
+        k_null = _project_nullspace_thin(K, k)  # Fix 2
+        knorm2 = float(k_null @ k_null)
         if knorm2 <= 0:
             continue
-        dw = np.outer(dh_null, k) / knorm2  # [hidden, intermediate]
-        edits.append({"layer": layer, "dw": dw, "delta_norm": float(np.linalg.norm(dw))})
+        dw = np.outer(dh, k_null) / knorm2  # [hidden, intermediate]
+        edits.append({"layer": layer, "dw": dw, "delta_min": round(delta_min, 4),
+                      "delta_norm": float(np.linalg.norm(dw))})
     return edits
 
 
@@ -188,14 +187,26 @@ def _apply_edits(adapter, edits, mode):
                 w.copy_(_q4_aware(w, dw).to(w.dtype))
 
 
-def _save_originals(adapter, edits):
-    return [(e["layer"], _down_proj(adapter, e["layer"]).detach().clone()) for e in edits]
+def _snapshot_linears(adapter):
+    return [(m.weight, m.weight.data.detach().clone())
+            for m in adapter._model.modules() if isinstance(m, torch.nn.Linear)]
 
 
-def _restore(adapter, originals):
+def _restore_linears(snapshot):
     with torch.no_grad():
-        for layer, orig in originals:
-            _down_proj(adapter, layer).copy_(orig)
+        for weight, orig in snapshot:
+            weight.copy_(orig)
+
+
+def _quantize_model_q4(adapter, group_size=GROUP_SIZE):
+    """Reemplaza los pesos de los `nn.Linear` (salvo `lm_head`/embeddings) por su Q4 dequantizado."""
+    with torch.no_grad():
+        for m in adapter._model.modules():
+            if isinstance(m, torch.nn.Linear) and m is not adapter._model.lm_head:
+                w = m.weight.data
+                wf = w.reshape(-1).float()
+                q, s = _quantize_q4_block(wf, group_size)
+                m.weight.data = _dequantize_q4_block(q, s, group_size).reshape(w.shape).to(w.dtype)
 
 
 def _collect_outputs(adapter, prompts):
@@ -243,32 +254,35 @@ def main(argv=None):
     w0_outputs = _collect_outputs(adapter, holdouts)
     w0_logits = _collect_logits(adapter, retains)
 
-    # A/B.
-    results = {}
+    # A/B: 2 modos × 2 representaciones (bf16, Q4).
+    snapshot = _snapshot_linears(adapter)
+    results = []
     modes = [m for m in ("bf16-naive", "q4-aware") if a.mode in ("both", m)]
     for mode in modes:
-        originals = _save_originals(adapter, edits)
+        _restore_linears(snapshot)
         _apply_edits(adapter, edits, mode)
-        adapter._cache.clear()  # invalidar forward memoizado (pesos cambiaron)
-        w1_outputs = _collect_outputs(adapter, holdouts)
-        w1_logits = _collect_logits(adapter, retains)
-        _restore(adapter, originals)
         adapter._cache.clear()
-        holdout = G.gate_holdout_floor(w0_outputs, w1_outputs)
-        kl = G.gate_kl_ceiling(w0_logits, w1_logits, max_kl)
-        results[mode] = {
-            "holdout_w0_fail": holdout["metric"]["w0_fail"],
-            "holdout_w1_fail": holdout["metric"]["w1_fail"],
-            "retain_kl": kl["metric"]["mean_kl"],
-        }
+        w1_out = _collect_outputs(adapter, holdouts)
+        w1_logits = _collect_logits(adapter, retains)
+        results.append({"mode": mode, "repr": "bf16",
+                        **G.evaluate_w1(w0_outputs, w0_logits, w1_out, w1_logits, max_kl)})
+        _quantize_model_q4(adapter)
+        adapter._cache.clear()
+        w1_out_q = _collect_outputs(adapter, holdouts)
+        w1_logits_q = _collect_logits(adapter, retains)
+        results.append({"mode": mode, "repr": "Q4",
+                        **G.evaluate_w1(w0_outputs, w0_logits, w1_out_q, w1_logits_q, max_kl)})
+    _restore_linears(snapshot)
+    adapter._cache.clear()
 
-    # tabla A/B.
-    print("\nA/B comparativa:")
-    print(f"{'mode':<12} | {'holdout W0→W1 fail':<22} | {'retain KL':<10}")
-    print("-" * 50)
-    for mode, r in results.items():
-        print(f"{mode:<12} | {r['holdout_w0_fail']:.3f} → {r['holdout_w1_fail']:<18.3f} "
-              f"| {r['retain_kl']:.6f}")
+    # tabla A/B (4 filas).
+    print("\nA/B (4 filas):")
+    print(f"{'mode':<12} | {'repr':<5} | {'holdout W0→W1':<16} | {'retain KL':<11} | gate")
+    print("-" * 62)
+    for r in results:
+        gate = "PASS" if r["gate_pass"] else "FAIL"
+        print(f"{r['mode']:<12} | {r['repr']:<5} | {r['holdout_w0_fail']:.3f}→{r['holdout_w1_fail']:<10.3f} "
+              f"| {r['retain_kl']:<10.6f} | {gate}")
 
     # manifest.
     manifest = S.delta_manifest_document(

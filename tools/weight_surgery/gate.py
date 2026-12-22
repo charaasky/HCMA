@@ -58,6 +58,18 @@ def kl_divergence(logits_p, logits_q):
     return float(np.sum(p * (log_p - log_q)))
 
 
+def evaluate_w1(w0_outputs, w0_logits, w1_outputs, w1_logits, max_kl):
+    """Evalúa un W1 contra W0: piso de holdout + KL + veredicto de gate (`max_kl`)."""
+    holdout = gate_holdout_floor(w0_outputs, w1_outputs)
+    kl = gate_kl_ceiling(w0_logits, w1_logits, max_kl)
+    return {
+        "holdout_w0_fail": holdout["metric"]["w0_fail"],
+        "holdout_w1_fail": holdout["metric"]["w1_fail"],
+        "retain_kl": kl["metric"]["mean_kl"],
+        "gate_pass": kl["ok"],
+    }
+
+
 def gate_noise_stress():
     """Prueba de estrés con ruido leve sobre los pesos modificados.
 
