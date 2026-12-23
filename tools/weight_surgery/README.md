@@ -30,17 +30,24 @@ tools/weight_surgery/
 ## Estado actual (piloto MVP — W0 = Qwen2.5-0.5B-Instruct)
 
 El quirófano corrió end-to-end sobre `Qwen2.5-0.5B-Instruct` (494M params, bf16) en CPU. Resultados
-reales (commit `7c8c376`):
+reales (commits `7c8c376`, `082fbb0`):
 
 - **Baseline:** `target_failure_rate = 1.0` (defecto JSON estricto), `retain_failure_rate = 0.0417`,
   margen dinámica = −4.88, `placebo_passed = True`.
 - **Método:** el Logit Lens (gradiente sin backprop) quedaba rotado por L16–L23; se pasó a
   **backprop real** (`capture_edit_gradients`: `g_L = ∂margin/∂h_L`) + fix de centrado de keys.
 - **Resultado (bf16, α=0.4):** `holdout_fail` 1.000 → **0.750** (KL 0.0184); `target_fail` → 0.53.
-- **Q4 degrada el efecto:** `holdout_fail` 0.750 → 0.850 (pierde 40 % del parche) y **triplica el
-  KL** (0.0184 → 0.0547). El clip `q4-aware` no supera a `bf16-naive`.
-- **Pisos reales (hallazgo):** ~0.02 bf16 / ~0.06 Q4; `max_kl = 0.01` queda como techo estricto de
-  referencia.
+- **Q4 degrada el efecto (α=0.4):** `holdout_fail` 0.750 → 0.850 y **KL 0.0184 → 0.0547** en
+  `bf16-naive`; el clip `q4-aware` daba 0.900/0.0519. Con **proyección alternada anclada a la grilla
+  de `Q4(W0)`** (`082fbb0`) el `q4-iter` recupera el holdout al nivel naive (0.850) con el **menor
+  KL (0.0496)** y reduce `retain_leak` 2.6× (clip 0.26 → iter 0.10).
+- **Diagnóstico de drift (α=0.4):** `KL(W1_bf16‖W0_bf16)=0.0184`, `KL(Q4(W0)‖W0_bf16)=0.4238`,
+  `KL(Q4(W1)‖Q4(W0))=0.0496`, `KL(mixed_W1‖mixed_W0)=0.0549`. Hallazgo clave: la **precisión mixta
+  empeora** (0.0549 > 0.0496) porque el nullspace se proyecta contra `K_retain` capturado en **bf16**,
+  no contra las activaciones reales de `Q4(W0)`; al cuantizar las capas aguas abajo el edit queda
+  desalineado y fuga más.
+- **Pisos reales (hallazgo):** ~0.02 bf16 / ~0.05 Q4 (drift Q4 de base 0.42); `max_kl = 0.01` queda
+  como techo estricto de referencia (inalcanzable en α=0.4: el KL intrínseco del edit ya es 0.0184).
 - **Pipeline listo:** `diagnose.py` (heatmap + Fase 1), `operate.py` (AlphaEdit multi-clave con
   `--alpha`), `gate.py` (A/B de 4 filas). Falta Fase 3-4: `gate.py` noise/GGUF y `package_vm.sh`.
 
