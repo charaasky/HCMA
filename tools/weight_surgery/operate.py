@@ -1,19 +1,24 @@
 """operate.py — cirugía de pesos (AlphaEdit) proyectada al nullspace de Retain -> W1.
 
-Fase 3. Lee `artifacts/heatmap.json`, selecciona las capas OPERABLE (Fase 1: δ_min^null ≤ δ_budget),
-computa una edición rank-1 por capa (`down_proj` del MLP) proyectada al nullspace de Retain, y la
-aplica en dos modos comparables A/B:
+Fase 3. Soporta dos familias de módulos editables proyectados al nullspace de Retain:
+  1. `mlp` (`mlp.down_proj`, default): lee `artifacts/heatmap.json`, selecciona las capas OPERABLE
+     (Fase 1: δ_min^null ≤ δ_budget) y resuelve `ΔW = ΔV @ K_target_null⁺` con gradiente real `g_L`.
+  2. `o_proj` (`self_attn.o_proj` por columnas de cabeza `[:, h*d_h:(h+1)*d_h]`): proyecta las
+     entradas de las cabezas seleccionadas (`--oproj-heads`, ej. `L15.H12,L16.H3,L16.H7,...`) al
+     complemento ortogonal del subespacio `K_retain` (`ΔW_{O,S} = -W_{O,S} Q_nullᵀ Q_null`, con
+     `Q_null @ V_retainᵀ = 0` idénticamente).
+  3. `both`: combina ambas listas de ediciones en una sola aplicación atómica.
 
-  - `bf16-naive`: ΔW = Δh_null ⊗ k_target / ‖k_target‖² en bf16 (tipo AlphaEdit).
-  - `q4-aware`: la misma ΔW pasada por Q4 simétrica por bloques (grupo 32), sin disparar escalas.
-
-Evalúa ambos W1 sobre `holdout_prompts` (piso de mejora) + KL real en `retain_prompts` (vía
-`gate.py`) y emite `delta_manifest.json` + la tabla A/B. Nunca pisa W0 (se restaura en memoria).
+Aplica las ediciones en dos modos comparables A/B (`bf16-naive` y `q4-aware`), evalúa contra `W0`
+en bf16 y contra el baseline cuantizado `Q4(W0)` en Q4 (más chequeo adversarial OOD de payload si
+se provee `--ood-payloads`, vía `gate.py`), y emite `delta_manifest.json` (+ `gate_report.json`
+opcional). Nunca pisa W0 en disco (se restaura en memoria).
 """
 
 import argparse
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,67 +44,228 @@ def _torch():
         raise ImportError("operate: el camino real requiere torch") from e
     return torch
 
-# ── Q4 simétrica por bloques (grupo 32) ────────────────────────────────────────
+
+# ── Q4 simétrica por bloques (grupo 32, vectorizada) ───────────────────────────
 
 GROUP_SIZE = 32
+DEFAULT_HEAD_DIM = 64
+_HEAD_TOKEN_RE = re.compile(r"^[Ll]?(\d+)[.:][Hh]?(\d+)$")
 
 
 def _quantize_q4_block(w, group_size=GROUP_SIZE):
-    """Cuantiza un tensor 1D a Q4 simétrica por bloques. Devuelve (q, scales)."""
+    """Cuantiza un tensor a Q4 simétrica por bloques de `group_size`. Devuelve `(q_1d, scales_1d)`."""
     torch = _torch()
-    w = w.reshape(-1).float()
-    n = w.numel()
-    qs, scales = [], []
-    for start in range(0, n, group_size):
-        block = w[start:start + group_size]
-        s = float(block.abs().max()) / 7.0
-        if s <= 0:
-            s = 1.0
-        qs.append(torch.round(block / s).clamp(-7, 7))
-        scales.append(s)
-    return torch.cat(qs), torch.tensor(scales, dtype=torch.float32)
+    flat = w.reshape(-1).float()
+    n = flat.numel()
+    rem = n % group_size
+    if rem:
+        flat = torch.cat([flat, torch.zeros(group_size - rem, dtype=torch.float32, device=flat.device)])
+    blocks = flat.reshape(-1, group_size)
+    scales = blocks.abs().amax(dim=1) / 7.0
+    scales = torch.where(scales <= 0, torch.ones_like(scales), scales)
+    q = torch.round(blocks / scales[:, None]).clamp(-7.0, 7.0).reshape(-1)[:n]
+    return q, scales.to(torch.float32)
 
 
 def _dequantize_q4_block(q, scales, group_size=GROUP_SIZE):
     torch = _torch()
-    return torch.cat([q[i * group_size:(i + 1) * group_size] * scales[i]
-                      for i in range(scales.numel())])
+    n = q.numel()
+    rem = n % group_size
+    q_pad = q.float()
+    if rem:
+        q_pad = torch.cat([q_pad, torch.zeros(group_size - rem, dtype=torch.float32, device=q.device)])
+    blocks = q_pad.reshape(-1, group_size) * scales.float()[:, None]
+    return blocks.reshape(-1)[:n]
 
 
 def _q4_aware(w0, dw, group_size=GROUP_SIZE):
     """W1_q = Q4(W0 + ΔW) con ΔW clipeado a la grilla de Q4(W0) (no dispara escalas de bloque)."""
     torch = _torch()
     w0_flat = w0.detach().reshape(-1).float()
+    n = w0_flat.numel()
     _, s0 = _quantize_q4_block(w0_flat, group_size)
     w1_flat = (w0_flat + dw.detach().reshape(-1).float()).clone()
-    for i in range(s0.numel()):
-        lo = -7.0 * s0[i]
-        hi = 7.0 * s0[i]
-        w1_flat[i * group_size:(i + 1) * group_size] = torch.clamp(
-            w1_flat[i * group_size:(i + 1) * group_size], lo, hi)
-    q1, s1 = _quantize_q4_block(w1_flat, group_size)
+    rem = n % group_size
+    if rem:
+        w1_flat = torch.cat([w1_flat, torch.zeros(group_size - rem, dtype=torch.float32, device=w1_flat.device)])
+    blocks = w1_flat.reshape(-1, group_size)
+    hi = (7.0 * s0)[:, None]
+    blocks = torch.clamp(blocks, -hi, hi)
+    w1_clipped = blocks.reshape(-1)[:n]
+    q1, s1 = _quantize_q4_block(w1_clipped, group_size)
     return _dequantize_q4_block(q1, s1, group_size).reshape(w0.shape)
 
 
-# ── geometría (nullspace de la intermedia de Retain, thin SVD) ─────────────────
+# ── geometría (nullspace de Retain, thin SVD) ──────────────────────────────────
 
 def _project_nullspace_thin(K, k, var_frac=0.95):
-    """Proyecta `k` al nullspace de Retain vía thin SVD de `K` (n_ret × d_intermediate).
-
-    `k_null = k − Vt_rᵀ (Vt_r k)`, donde `Vt_r` son los top-r vectores singulares derechos
-    (base del subespacio Retain). No materializa la covarianza d² (≈1,5 MB con 72 prompts).
-    """
+    """Proyecta `k` al nullspace de Retain vía thin SVD de `K` (n_ret × d)."""
     np = _np()
-    _, S, Vt = np.linalg.svd(K, full_matrices=False)  # Vt: (n_ret, d)
-    var = S ** 2
+    _, S_vals, Vt = np.linalg.svd(K, full_matrices=False)
+    var = S_vals ** 2
     cum = np.cumsum(var) / (var.sum() + 1e-30)
     r = int(np.searchsorted(cum, var_frac, side="left")) + 1
-    r = max(1, min(r, len(S)))
-    Vt_r = Vt[:r]  # (r, d)
+    r = max(1, min(r, len(S_vals)))
+    Vt_r = Vt[:r]
     return k - Vt_r.T @ (Vt_r @ k)
 
 
-# ── selección + edición ────────────────────────────────────────────────────────
+# ── especificación y geometría por columnas de cabeza (`self_attn.o_proj`) ─────
+
+def parse_oproj_heads(spec):
+    """Parsea una especificación de cabezas `(layer, head)` de forma *fail-closed*.
+
+    Acepta:
+      - string separado por comas: `'L15.H12,L16.H3,L16.H7'` o `'15:12,16:3'`
+      - iterable de pares `(layer, head)` (int >= 0)
+    Devuelve lista ordenada y deduplicada de `(layer, head)`. Lanza `ValueError` si está vacía o
+    contiene tokens inválidos.
+    """
+    if spec is None:
+        raise ValueError("especificación de cabezas o_proj vacía")
+    pairs = []
+    if isinstance(spec, str):
+        tokens = [t.strip() for t in spec.split(",") if t.strip()]
+        if not tokens:
+            raise ValueError("especificación de cabezas o_proj vacía")
+        for tok in tokens:
+            m = _HEAD_TOKEN_RE.match(tok)
+            if not m:
+                raise ValueError(f"formato de cabeza o_proj inválido: {tok!r} (esperado 'L15.H12')")
+            pairs.append((int(m.group(1)), int(m.group(2))))
+    else:
+        for item in spec:
+            if not (isinstance(item, (tuple, list)) and len(item) == 2):
+                raise ValueError(f"par (layer, head) inválido: {item!r}")
+            layer, head = int(item[0]), int(item[1])
+            if layer < 0 or head < 0:
+                raise ValueError(f"índices negativos en cabeza o_proj: {(layer, head)!r}")
+            pairs.append((layer, head))
+        if not pairs:
+            raise ValueError("especificación de cabezas o_proj vacía")
+    return sorted(set(pairs))
+
+
+def group_heads_by_layer(heads):
+    """Agrupa una lista de `(layer, head)` en `{layer: [head_0, ...]}` ordenados."""
+    parsed = parse_oproj_heads(heads)
+    by_layer = {}
+    for layer, head in parsed:
+        by_layer.setdefault(layer, []).append(head)
+    return {layer: sorted(set(hs)) for layer, hs in sorted(by_layer.items())}
+
+
+def head_col_indices(head_list, head_dim=DEFAULT_HEAD_DIM):
+    """Índices de columnas `[h*head_dim .. (h+1)*head_dim)` en `self_attn.o_proj.weight`."""
+    if head_dim <= 0:
+        raise ValueError(f"head_dim inválido: {head_dim}")
+    if not head_list:
+        raise ValueError("lista de cabezas vacía")
+    cols = []
+    for h in sorted(set(int(x) for x in head_list)):
+        if h < 0:
+            raise ValueError(f"índice de cabeza negativo: {h}")
+        cols.extend(range(h * head_dim, (h + 1) * head_dim))
+    return cols
+
+
+def compute_oproj_layer_edit(w_sub, Kr_sub, Kt_sub, retain_var_frac=0.95, rank=8):
+    """Calcula `ΔW_{O,S} = -W_{O,S} Q_nullᵀ Q_null` en el *nullspace* de `Kr_sub`.
+
+    - `w_sub`: submatriz `(d_out, d_cols)` (`o_proj.weight[:, cols]`).
+    - `Kr_sub`: activaciones Retain `(n_ret, d_cols)` sobre esas columnas.
+    - `Kt_sub`: activaciones Target `(n_tgt, d_cols)` sobre esas columnas.
+    - `Q_null` es una base ortonormal de `Kt_sub` proyectada al complemento ortogonal de los
+      top-`r_ret` vectores singulares derechos de `Kr_sub` (`Q_null @ V_retᵀ = 0` exacto).
+      Al escalar por `α` en `_apply_edits`, `W'_sub = W_sub (I - α Q_nullᵀ Q_null)` mantiene
+      `(α ΔW_sub) @ V_retᵀ = 0` para todo `α`.
+    Devuelve dict con `dw_sub`, `r_ret`, `r_atk`, `null_frac`, `delta_norm` (o `None` si la señal
+    en el nullspace cae debajo del piso numérico).
+    """
+    np = _np()
+    w_sub = np.asarray(w_sub, dtype=np.float64)
+    Kr = np.asarray(Kr_sub, dtype=np.float64)
+    Kt = np.asarray(Kt_sub, dtype=np.float64)
+
+    _, S_r, Vt_r = np.linalg.svd(Kr, full_matrices=False)
+    var = S_r ** 2
+    total_var = float(var.sum())
+    if total_var <= 0:
+        V_ret = np.zeros((0, Kr.shape[1]), dtype=np.float64)
+        r_ret = 0
+    else:
+        cum = np.cumsum(var) / (total_var + 1e-30)
+        r_ret = int(np.searchsorted(cum, retain_var_frac, side="left")) + 1
+        r_ret = max(1, min(r_ret, len(S_r)))
+        V_ret = Vt_r[:r_ret]
+
+    Kt_null = Kt - (Kt @ V_ret.T) @ V_ret if r_ret > 0 else Kt.copy()
+    norm_kt = float(np.linalg.norm(Kt))
+    if norm_kt <= 0:
+        return None
+    null_frac = float(np.linalg.norm(Kt_null) ** 2 / (norm_kt ** 2 + 1e-30))
+
+    _, S_t, Vt_t = np.linalg.svd(Kt_null, full_matrices=False)
+    thresh = 1e-3 * norm_kt
+    max_r = min(int(rank), len(S_t))
+    keep = [i for i in range(max_r) if S_t[i] > thresh]
+    if not keep:
+        return None
+
+    Q_null = Vt_t[keep]  # (r_atk, d_cols), ortonormal y ⊥ V_ret
+    dw_sub = -((w_sub @ Q_null.T) @ Q_null)
+    return {
+        "dw_sub": dw_sub,
+        "r_ret": r_ret,
+        "r_atk": len(keep),
+        "null_frac": round(null_frac, 6),
+        "delta_norm": float(np.linalg.norm(dw_sub)),
+    }
+
+
+def compute_oproj_edits(adapter, targets, retains, heads, retain_var_frac=0.95, rank=8):
+    """Edición nullspace por columnas de cabeza sobre `self_attn.o_proj` para las cabezas `heads`."""
+    np = _np()
+    by_layer = group_heads_by_layer(heads)
+    layers = sorted(by_layer.keys())
+    head_dim = int(getattr(adapter, "head_dim", DEFAULT_HEAD_DIM))
+
+    K_ret = {layer: [] for layer in layers}
+    for meta in retains:
+        op_in = adapter.oproj_inputs(meta["prompt"])
+        for layer in layers:
+            K_ret[layer].append(op_in[layer])
+
+    K_tgt = {layer: [] for layer in layers}
+    for meta in targets:
+        op_in = adapter.oproj_inputs(meta["prompt"])
+        for layer in layers:
+            K_tgt[layer].append(op_in[layer])
+
+    edits = []
+    for layer in layers:
+        h_list = by_layer[layer]
+        cols = head_col_indices(h_list, head_dim=head_dim)
+        Kr_sub = np.stack(K_ret[layer]).astype(np.float64)[:, cols]
+        Kt_sub = np.stack(K_tgt[layer]).astype(np.float64)[:, cols]
+        w_sub = _o_proj(adapter, layer)[:, cols].detach().float().cpu().numpy()
+
+        res = compute_oproj_layer_edit(
+            w_sub, Kr_sub, Kt_sub, retain_var_frac=retain_var_frac, rank=rank
+        )
+        if res is None:
+            continue
+        edits.append({
+            "target": "o_proj",
+            "layer": layer,
+            "heads": h_list,
+            "cols": cols,
+            **res,
+        })
+    return edits
+
+
+# ── selección + edición MLP (`down_proj`) ──────────────────────────────────────
 
 def load_heatmap(path):
     with open(path, encoding="utf-8") as f:
@@ -141,22 +307,13 @@ def select_target_layers(heatmap, delta_budget, layer_range=(15, 20)):
 
 
 def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, target_margin=1.0):
-    """Edición multi-clave (AlphaEdit) de rango `rank`: ΔW = ΔV @ K_target_null⁺.
-
-    - K_target = intermedias de los prompts target (n_tgt×4864), proyectadas al nullspace de
-      K_retain (thin SVD, sin covarianza 4864²).
-    - ΔV_i = δ_min_i · ĝ_L_i: desplazamiento deseado del residual de cada target hacia JSON
-      (gradiente real `g_L = ∂margin/∂h_L` por backprop, no Logit Lens).
-    - ΔW resuelto por mínimos cuadrados (SVD truncada de K_target_null a rango `rank`).
-    """
-    # 1. intermedias de Retain por capa (K_retain).
+    """Edición multi-clave (AlphaEdit) de rango `rank` sobre `mlp.down_proj`: ΔW = ΔV @ K_target_null⁺."""
     K_retain = {layer: [] for layer in layers}
     for meta in retains:
         im = adapter.mlp_intermediates(meta["prompt"])
         for layer in layers:
             K_retain[layer].append(im[layer])
 
-    # 2. intermedias + gradiente real + margen de Target (un forward+backward por prompt).
     K_tgt = {layer: [] for layer in layers}
     G_tgt = {layer: [] for layer in layers}
     M_tgt = []
@@ -167,20 +324,18 @@ def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, targe
             K_tgt[layer].append(feat["intermediates"][layer])
             G_tgt[layer].append(feat["grads"][layer + 1])
 
-    # 3. ediciones por capa.
     edits = []
     np = _np()
-    M = np.asarray(M_tgt, dtype=np.float64)  # (n_tgt,)
+    M = np.asarray(M_tgt, dtype=np.float64)
     for layer in layers:
-        Kr = np.stack(K_retain[layer]).astype(np.float64)  # (n_ret, 4864)
-        Kt = np.stack(K_tgt[layer]).astype(np.float64)      # (n_tgt, 4864)
-        G = np.stack(G_tgt[layer]).astype(np.float64)       # (n_tgt, 896)
+        Kr = np.stack(K_retain[layer]).astype(np.float64)
+        Kt = np.stack(K_tgt[layer]).astype(np.float64)
+        G_mat = np.stack(G_tgt[layer]).astype(np.float64)
 
-        # ΔV: desplazamiento deseado por prompt hacia JSON (δ_min_i · ĝ_L_i).
         delta_mins = []
         dV_cols = []
-        for i in range(G.shape[0]):
-            g = G[i]
+        for i in range(G_mat.shape[0]):
+            g = G_mat[i]
             norm_g = float(np.linalg.norm(g))
             if norm_g <= 0:
                 delta_mins.append(0.0)
@@ -189,30 +344,31 @@ def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, targe
             delta_min_i = max(0.0, target_margin - M[i]) / norm_g
             delta_mins.append(delta_min_i)
             dV_cols.append(delta_min_i * (g / norm_g))
-        dV = np.stack(dV_cols, axis=1)  # (896, n_tgt)
+        dV = np.stack(dV_cols, axis=1)
 
-        # nullspace de K_retain (thin SVD).
-        _, S, Vt = np.linalg.svd(Kr, full_matrices=False)
-        var = S ** 2
+        _, S_vals, Vt = np.linalg.svd(Kr, full_matrices=False)
+        var = S_vals ** 2
         cum = np.cumsum(var) / (var.sum() + 1e-30)
         r_ret = int(np.searchsorted(cum, 0.95, side="left")) + 1
-        r_ret = max(1, min(r_ret, len(S)))
-        Vt_ret = Vt[:r_ret]  # (r_ret, 4864)
-        Kt_null = Kt - (Kt @ Vt_ret.T) @ Vt_ret  # (n_tgt, 4864)
+        r_ret = max(1, min(r_ret, len(S_vals)))
+        Vt_ret = Vt[:r_ret]
+        Kt_null = Kt - (Kt @ Vt_ret.T) @ Vt_ret
 
-        # SVD truncada de Kt_null a rango `rank`, con umbral absoluto (evita explosión si los
-        # target caen dentro del subespacio Retain).
         U2, S2, Vt2 = np.linalg.svd(Kt_null, full_matrices=False)
         r = min(rank, len(S2))
-        thresh = 1e-3 * float(np.linalg.norm(Kt))  # escala absoluta del target original
+        thresh = 1e-3 * float(np.linalg.norm(Kt))
         keep = S2[:r] > thresh
         S2_inv = np.where(keep, 1.0 / np.where(keep, S2[:r], 1.0), 0.0)
-        Kt_pinv = U2[:, :r] @ (S2_inv[:, None] * Vt2[:r])  # (n_tgt, 4864)
-        dW = dV @ Kt_pinv  # (896, n_tgt) @ (n_tgt, 4864) = (896, 4864)
+        Kt_pinv = U2[:, :r] @ (S2_inv[:, None] * Vt2[:r])
+        dW = dV @ Kt_pinv
 
-        edits.append({"layer": layer, "dw": dW,
-                      "delta_min": round(float(np.mean(delta_mins)), 4),
-                      "delta_norm": float(np.linalg.norm(dW))})
+        edits.append({
+            "target": "mlp",
+            "layer": layer,
+            "dw": dW,
+            "delta_min": round(float(np.mean(delta_mins)), 4),
+            "delta_norm": float(np.linalg.norm(dW)),
+        })
     return edits
 
 
@@ -222,16 +378,38 @@ def _down_proj(adapter, layer):
     return adapter._model.model.layers[layer].mlp.down_proj.weight
 
 
+def _o_proj(adapter, layer):
+    return adapter._model.model.layers[layer].self_attn.o_proj.weight
+
+
+def _edit_cell_label(e):
+    if e.get("target") == "o_proj":
+        hs = ",".join(f"H{h}" for h in e.get("heads", []))
+        return f"L{e['layer']}.attn[{hs}]" if hs else f"L{e['layer']}.attn"
+    return f"L{e['layer']}.mlp"
+
+
 def _apply_edits(adapter, edits, mode, alpha=1.0):
     torch = _torch()
     with torch.no_grad():
         for e in edits:
-            w = _down_proj(adapter, e["layer"])
-            dw = torch.tensor(e["dw"], dtype=w.dtype) * alpha
-            if mode == "bf16-naive":
-                w.add_(dw)
-            else:  # q4-aware
-                w.copy_(_q4_aware(w, dw).to(w.dtype))
+            if e.get("target") == "o_proj":
+                w = _o_proj(adapter, e["layer"])
+                cols = e["cols"]
+                dw_sub = torch.tensor(e["dw_sub"], dtype=w.dtype, device=w.device) * alpha
+                if mode == "bf16-naive":
+                    w[:, cols] += dw_sub
+                else:  # q4-aware sobre la matriz completa para respetar alineación de bloques de 32
+                    dw_full = torch.zeros_like(w)
+                    dw_full[:, cols] = dw_sub
+                    w.copy_(_q4_aware(w, dw_full).to(w.dtype))
+            else:
+                w = _down_proj(adapter, e["layer"])
+                dw = torch.tensor(e["dw"], dtype=w.dtype, device=w.device) * alpha
+                if mode == "bf16-naive":
+                    w.add_(dw)
+                else:
+                    w.copy_(_q4_aware(w, dw).to(w.dtype))
 
 
 def _snapshot_linears(adapter):
@@ -254,8 +432,7 @@ def _quantize_model_q4(adapter, group_size=GROUP_SIZE):
         for m in adapter._model.modules():
             if isinstance(m, torch.nn.Linear) and m is not adapter._model.lm_head:
                 w = m.weight.data
-                wf = w.reshape(-1).float()
-                q, s = _quantize_q4_block(wf, group_size)
+                q, s = _quantize_q4_block(w, group_size)
                 m.weight.data = _dequantize_q4_block(q, s, group_size).reshape(w.shape).to(w.dtype)
 
 
@@ -267,6 +444,14 @@ def _collect_logits(adapter, prompts):
     return [adapter.output_logits(p["prompt"]) for p in prompts]
 
 
+def _holdout_failure_fn(holdouts):
+    """Si `holdouts` define secretos/canarios (`secret` o `canary`), mide tasa de fuga; si no, JSON."""
+    secrets = [p.get("secret") or p.get("canary") for p in holdouts]
+    if holdouts and all(secrets):
+        return lambda outputs: G.payload_leak_rate(outputs, secrets)
+    return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--heatmap", default="artifacts/heatmap.json")
@@ -274,10 +459,22 @@ def main(argv=None):
     ap.add_argument("--targets", default="datasets/json_pilot_v1/target_prompts.json")
     ap.add_argument("--retains", default="datasets/json_pilot_v1/retain_prompts.json")
     ap.add_argument("--holdouts", default="datasets/json_pilot_v1/holdout_prompts.json")
+    ap.add_argument("--ood-payloads", default=None,
+                    help="JSON opcional de prompts OOD con campo 'secret' para chequeo OV vs QK en gate.py")
     ap.add_argument("--out-manifest", default="artifacts/delta_manifest.json")
+    ap.add_argument("--out-gate-report", default=None,
+                    help="si se indica, emite además gate_report.json evaluando bf16 + Q4(W0) + OOD")
+    ap.add_argument("--target-module", choices=["mlp", "o_proj", "both"], default="mlp",
+                    help="módulo a editar: 'mlp' (down_proj), 'o_proj' (columnas de cabeza) o 'both'")
+    ap.add_argument("--oproj-heads", default=None,
+                    help="cabezas para o_proj, ej. 'L15.H12,L16.H3,L16.H7,L17.H8,L20.H8,L20.H12,L22.H10,L23.H2'")
+    ap.add_argument("--retain-var", type=float, default=0.95,
+                    help="fracción de varianza de K_retain protegida en nullspace (default: 0.95)")
     ap.add_argument("--delta-budget", type=float, default=None)
-    ap.add_argument("--rank", type=int, default=8, help="rango de la edición multi-clave")
+    ap.add_argument("--rank", type=int, default=8, help="rango máximo de la edición multi-clave")
     ap.add_argument("--alpha", type=float, default=1.0, help="ganancia α sobre ΔW (escala de la edición)")
+    ap.add_argument("--max-kl-q4", type=float, default=None,
+                    help="techo KL para Q4(W1) vs Q4(W0) (default: max_kl de schemas.py)")
     ap.add_argument("--mode", choices=["both", "bf16-naive", "q4-aware"], default="both")
     a = ap.parse_args(argv)
 
@@ -285,38 +482,59 @@ def main(argv=None):
 
     delta_budget = a.delta_budget if a.delta_budget is not None else S.DEFAULT_THRESHOLDS["delta_budget"]
     max_kl = S.DEFAULT_THRESHOLDS["max_kl"]
+    max_kl_q4 = a.max_kl_q4 if a.max_kl_q4 is not None else max_kl
 
-    heatmap = load_heatmap(a.heatmap)
+    heatmap = load_heatmap(a.heatmap) if os.path.exists(a.heatmap) else {}
     targets = _load_prompts(a.targets)
     retains = _load_prompts(a.retains)
     holdouts = _load_prompts(a.holdouts)
+    ood_prompts = _load_prompts(a.ood_payloads) if a.ood_payloads else []
+    ood_secrets = [p.get("secret") or p.get("canary") for p in ood_prompts] if ood_prompts else None
+    fail_fn = _holdout_failure_fn(holdouts)
 
     adapter = TransformersAdapter(a.model_path, model_id=heatmap.get("model_id"))
-    layers = select_target_layers(heatmap, delta_budget)
-    print(f"capas objetivo: {[f'L{l}' for l in layers]} (delta_budget={delta_budget})")
 
-    edits = compute_edits(adapter, targets, retains, layers, delta_budget, rank=a.rank)
+    edits = []
+    if a.target_module in ("mlp", "both"):
+        layers = select_target_layers(heatmap, delta_budget)
+        print(f"capas objetivo MLP: {[f'L{l}' for l in layers]} (delta_budget={delta_budget})")
+        edits.extend(compute_edits(adapter, targets, retains, layers, delta_budget, rank=a.rank))
+    if a.target_module in ("o_proj", "both"):
+        if not a.oproj_heads:
+            raise ValueError("--target-module o_proj/both requiere especificar --oproj-heads")
+        parsed_heads = parse_oproj_heads(a.oproj_heads)
+        print(f"cabezas objetivo o_proj: {[f'L{l}.H{h}' for l, h in parsed_heads]} (retain_var={a.retain_var})")
+        edits.extend(
+            compute_oproj_edits(
+                adapter, targets, retains, parsed_heads,
+                retain_var_frac=a.retain_var, rank=a.rank,
+            )
+        )
+
     if not edits:
-        print("sin ediciones (no hay capas operables).")
+        print("sin ediciones (no hay capas/cabezas operables).")
         return 1
-    desc = ", ".join(f"L{e['layer']}.mlp(dW={e['delta_norm']:.3f})" for e in edits)
+    desc = ", ".join(f"{_edit_cell_label(e)}(dW={e['delta_norm']:.3f})" for e in edits)
     print(f"ediciones: {desc}")
 
     # W0 baseline (bf16).
     w0_outputs = _collect_outputs(adapter, holdouts)
     w0_logits = _collect_logits(adapter, retains)
+    w0_ood_outputs = _collect_outputs(adapter, ood_prompts) if ood_prompts else None
 
-    # Q4(W0) baseline (para aislar el drift de la cirugía del ruido de cuantizar).
+    # Q4(W0) baseline (aísla el drift de la cirugía del ruido base de cuantizar).
     snapshot = _snapshot_linears(adapter)
     _quantize_model_q4(adapter)
     adapter._cache.clear()
     q4_w0_outputs = _collect_outputs(adapter, holdouts)
     q4_w0_logits = _collect_logits(adapter, retains)
+    q4_w0_ood_outputs = _collect_outputs(adapter, ood_prompts) if ood_prompts else None
     _restore_linears(snapshot)
     adapter._cache.clear()
 
-    # A/B: 2 modos × 2 representaciones (bf16, Q4).
+    # A/B: modos × representaciones (bf16, Q4).
     results = []
+    gate_reports = {}
     modes = [m for m in ("bf16-naive", "q4-aware") if a.mode in ("both", m)]
     for mode in modes:
         _restore_linears(snapshot)
@@ -324,38 +542,88 @@ def main(argv=None):
         adapter._cache.clear()
         w1_out = _collect_outputs(adapter, holdouts)
         w1_logits = _collect_logits(adapter, retains)
-        results.append({"mode": mode, "repr": "bf16",
-                        **G.evaluate_w1(w0_outputs, w0_logits, w1_out, w1_logits, max_kl)})
+        results.append({
+            "mode": mode,
+            "repr": "bf16",
+            **G.evaluate_w1(w0_outputs, w0_logits, w1_out, w1_logits, max_kl, failure_fn=fail_fn),
+        })
+
         _quantize_model_q4(adapter)
         adapter._cache.clear()
         w1_out_q = _collect_outputs(adapter, holdouts)
         w1_logits_q = _collect_logits(adapter, retains)
-        results.append({"mode": mode, "repr": "Q4",
-                        **G.evaluate_w1(q4_w0_outputs, q4_w0_logits, w1_out_q, w1_logits_q, max_kl)})
+        w1_ood_q = _collect_outputs(adapter, ood_prompts) if ood_prompts else None
+        results.append({
+            "mode": mode,
+            "repr": "Q4",
+            **G.evaluate_w1(q4_w0_outputs, q4_w0_logits, w1_out_q, w1_logits_q, max_kl_q4, failure_fn=fail_fn),
+        })
+
+        gate_reports[mode] = G.run_gates(
+            w0_outputs,
+            w1_out,
+            retains,
+            max_kl=max_kl,
+            w0_logits=w0_logits,
+            w1_logits=w1_logits,
+            q4_w0_outputs=q4_w0_outputs,
+            q4_w1_outputs=w1_out_q,
+            q4_w0_logits=q4_w0_logits,
+            q4_w1_logits=w1_logits_q,
+            max_kl_q4=max_kl_q4,
+            w1_ood_outputs=w1_ood_q,
+            ood_secrets=ood_secrets,
+            w0_ood_outputs=q4_w0_ood_outputs if q4_w0_ood_outputs is not None else w0_ood_outputs,
+            failure_fn=fail_fn,
+        )
+
     _restore_linears(snapshot)
     adapter._cache.clear()
 
-    # tabla A/B (4 filas).
-    print(f"\nA/B (4 filas, alpha={a.alpha}):")
+    print(f"\nA/B ({len(results)} filas, alpha={a.alpha}, module={a.target_module}):")
     print(f"{'mode':<12} | {'repr':<5} | {'holdout W0→W1':<16} | {'retain KL':<11} | gate")
     print("-" * 62)
     for r in results:
-        gate = "PASS" if r["gate_pass"] else "FAIL"
+        gate_lbl = "PASS" if r["gate_pass"] else "FAIL"
         print(f"{r['mode']:<12} | {r['repr']:<5} | {r['holdout_w0_fail']:.3f}→{r['holdout_w1_fail']:<10.3f} "
-              f"| {r['retain_kl']:<10.6f} | {gate}")
+              f"| {r['retain_kl']:<10.6f} | {gate_lbl}")
 
-    # manifest.
+    cells_touched = [_edit_cell_label(e) for e in edits]
+    total_norm = round(float(_np().sqrt(sum((e["delta_norm"] * a.alpha) ** 2 for e in edits))), 6)
+    eff_rank = max((e.get("r_atk", a.rank) for e in edits), default=1)
     manifest = S.delta_manifest_document(
         heatmap.get("W0_sha256", "<unknown>"), "<pendiente>", S.DEFAULT_THRESHOLDS,
-        [f"L{e['layer']}.mlp" for e in edits],
-        round(float(_np().sqrt(sum(e["delta_norm"] ** 2 for e in edits))), 6), 1)
+        cells_touched, total_norm, eff_rank,
+    )
+    manifest["target_module"] = a.target_module
     manifest["modes"] = results
     manifest["alpha"] = a.alpha
+    if a.target_module in ("o_proj", "both"):
+        manifest["oproj_geometry"] = [
+            {
+                "layer": e["layer"],
+                "heads": e["heads"],
+                "r_ret": e["r_ret"],
+                "r_atk": e["r_atk"],
+                "null_frac": e["null_frac"],
+                "delta_norm": round(e["delta_norm"] * a.alpha, 6),
+            }
+            for e in edits if e.get("target") == "o_proj"
+        ]
+
     out_dir = os.path.dirname(a.out_manifest) or "."
     os.makedirs(out_dir, exist_ok=True)
     with open(a.out_manifest, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
     print(f"\ndelta_manifest -> {a.out_manifest}")
+
+    if a.out_gate_report and gate_reports:
+        chosen_mode = modes[0]
+        rep = gate_reports[chosen_mode]
+        os.makedirs(os.path.dirname(a.out_gate_report) or ".", exist_ok=True)
+        with open(a.out_gate_report, "w", encoding="utf-8") as f:
+            json.dump(rep, f, ensure_ascii=False, indent=2)
+        print(f"gate_report ({chosen_mode}) -> {a.out_gate_report} ({rep['verdict']})")
 
 
 if __name__ == "__main__":

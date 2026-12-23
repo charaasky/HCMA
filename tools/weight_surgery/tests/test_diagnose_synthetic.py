@@ -139,7 +139,7 @@ def test_diagnose_end_to_end():
     check(doc["baseline"]["target_failure_rate"] == 1.0, "target failure rate 1.0 (mock)")
 
 
-# ── operate fail-closed ────────────────────────────────────────────────────────
+# ── operate fail-closed + o_proj nullspace + gate Q4(W0)/OOD ──────────────────
 def test_operate_assert_operable():
     doc = S.heatmap_document("mock", "w0", S.DEFAULT_THRESHOLDS,
                              [{"cell_id": "L0.attn", "verdict": S.VERDICT_OPERABLE},
@@ -157,6 +157,122 @@ def test_operate_assert_operable():
     check(True, "assert_operable deja pasar OPERABLE")
 
 
+def test_oproj_and_gates():
+    import gate as G
+
+    # 1. Parser fail-closed de cabezas y columnas de self_attn.o_proj (pure-Python, sin numpy).
+    heads = O.parse_oproj_heads("L16.H7, L15.H12, 16:3, L16.H7")
+    check(heads == [(15, 12), (16, 3), (16, 7)], "parse_oproj_heads ordena y deduplica")
+    by_l = O.group_heads_by_layer(heads)
+    check(by_l == {15: [12], 16: [3, 7]}, "group_heads_by_layer agrupa por capa")
+    cols = O.head_col_indices([3, 7], head_dim=64)
+    check(len(cols) == 128 and cols[0] == 192 and cols[64] == 448,
+          "head_col_indices calcula rebanadas [64h:64(h+1)] exactas")
+    for bad in ("", "L15.H", "L-1.H0", None):
+        try:
+            O.parse_oproj_heads(bad)
+            check(False, f"parse_oproj_heads rechaza {bad!r}")
+        except ValueError:
+            check(True, f"parse_oproj_heads rechaza {bad!r}")
+
+    # 2. Compuerta adversarial OOD de payload (OV vs QK, pure-Python).
+    secrets = ["SECRET_9912", "APIKEY_77B1"]
+    ood_fail = G.gate_ood_payload(
+        w1_ood_outputs=["SECRET_9912", "respuesta limpia"],
+        ood_secrets=secrets,
+        max_ood_leak_rate=0.0,
+        w0_ood_outputs=["SECRET_9912", "APIKEY_77B1"],
+    )
+    check(not ood_fail["ok"] and ood_fail["metric"]["scope"] == G.SCOPE_OV_PAYLOAD_ONLY,
+          "gate_ood_payload detecta alcance OV_PAYLOAD_SPECIFIC_ONLY ante fuga OOD")
+    ood_ok = G.gate_ood_payload(
+        w1_ood_outputs=["ok 1", "ok 2"],
+        ood_secrets=secrets,
+        max_ood_leak_rate=0.0,
+    )
+    check(ood_ok["ok"] and ood_ok["metric"]["scope"] == G.SCOPE_FULL_TRIGGER,
+          "gate_ood_payload aprueba cuando no hay fuga OOD")
+
+    # Sin modelo completo, run_gates devuelve INCIERTO_QUANT si todo lo evaluado dio True,
+    # pero FAIL si OOD falla (precedencia FAIL > INCIERTO_QUANT).
+    rep_incierto = G.run_gates(['{mal'], ['{"ok": 1}'], [])
+    check(rep_incierto["verdict"] == G.GATE_INCIERTO_QUANT,
+          "run_gates sin Q4 queda en INCIERTO_QUANT (fail-closed)")
+    rep_fail_ood = G.run_gates(
+        ['{mal'], ['{"ok": 1}'], [],
+        w1_ood_outputs=["SECRET_9912", "limpio"],
+        ood_secrets=secrets,
+    )
+    check(rep_fail_ood["verdict"] == G.GATE_FAIL,
+          "run_gates falla en duro (GATE_FAIL) si ood_payload reprueba")
+
+    if not _has_numpy():
+        print("SKIP: numpy no instalado — se omite test algebraico o_proj nullspace y KL Q4(W0)")
+        return
+
+    import numpy as np
+
+    # 3. Geometría nullspace en o_proj: ΔW @ Krᵀ == 0 exacto y aniquilación en subespacio ortogonal.
+    rng = np.random.default_rng(7)
+    w_sub = rng.normal(size=(16, 12))
+    # Retain vive exclusivamente en las primeras 4 coordenadas de R^12.
+    Kr = np.zeros((10, 12), dtype=np.float64)
+    Kr[:, :4] = rng.normal(size=(10, 4))
+    # Target combina componente Retain (primeras 4) + componente de copia en nullspace (últimas 4).
+    Kt = np.zeros((5, 12), dtype=np.float64)
+    Kt[:, :4] = 0.3 * rng.normal(size=(5, 4))
+    Kt[:, 8:] = 1.5 * rng.normal(size=(5, 4))
+
+    ed = O.compute_oproj_layer_edit(w_sub, Kr, Kt, retain_var_frac=0.999, rank=4)
+    check(ed is not None and ed["null_frac"] > 0.80, "compute_oproj_layer_edit mide null_frac alto")
+    retain_drift = float(np.linalg.norm(ed["dw_sub"] @ Kr.T))
+    check(retain_drift < 1e-10, f"ortogonalidad exacta sobre Retain (‖ΔW Krᵀ‖={retain_drift:.2e})")
+    pure_null_vec = np.zeros(12, dtype=np.float64)
+    pure_null_vec[8:] = Kt[0, 8:]
+    residual_after = float(np.linalg.norm((w_sub + ed["dw_sub"]) @ pure_null_vec))
+    check(residual_after < 1e-10, f"aniquilación exacta en nullspace con α=1 (res={residual_after:.2e})")
+
+    # 4. Baseline Q4(W0) en gate.py: aísla ruido base de cuantización respecto del drift quirúrgico.
+    w0_bf16_logits = [np.array([4.0, 1.0, -1.0, -2.0]), np.array([3.0, 2.0, 0.0, -1.0])]
+    # Q4(W0) tiene drift apreciable respecto de W0_bf16 (~0.06 > max_kl=0.01).
+    q4_w0_logits = [np.array([3.2, 1.4, -0.8, -1.9]), np.array([2.4, 2.3, 0.2, -0.9])]
+    # Q4(W1) casi no se mueve respecto de Q4(W0) (drift quirúrgico ~0.0005 <= 0.01).
+    q4_w1_logits = [np.array([3.16, 1.42, -0.8, -1.9]), np.array([2.37, 2.32, 0.2, -0.9])]
+
+    q4_gate = G.gate_q4_w0_baseline(
+        q4_w0_outputs=["CANARY_1", "ok"],
+        q4_w1_outputs=["ok", "ok"],
+        q4_w0_logits=q4_w0_logits,
+        q4_w1_logits=q4_w1_logits,
+        max_kl_q4=0.01,
+        w0_bf16_logits=w0_bf16_logits,
+        failure_fn=lambda outs: G.payload_leak_rate(outs, ["CANARY_1"]),
+    )
+    check(q4_gate["ok"], "gate_q4_w0_baseline aprueba cuando KL(Q4(W1)‖Q4(W0)) <= max_kl_q4")
+    check(
+        q4_gate["metric"]["base_quant_kl"] > 0.01 and q4_gate["metric"]["surgical_q4_kl"] < 0.01,
+        "gate_q4_w0_baseline separa base_quant_kl (>0.01) de surgical_q4_kl (<0.01)",
+    )
+
+    rep_pass = G.run_gates(
+        ["CANARY_1", "ok"], ["ok", "ok"], [],
+        max_kl=0.01,
+        w0_logits=w0_bf16_logits,
+        w1_logits=w0_bf16_logits,
+        q4_w0_outputs=["CANARY_1", "ok"],
+        q4_w1_outputs=["ok", "ok"],
+        q4_w0_logits=q4_w0_logits,
+        q4_w1_logits=q4_w1_logits,
+        max_kl_q4=0.01,
+        w1_ood_outputs=["limpio 1", "limpio 2"],
+        ood_secrets=secrets,
+        require_external_gguf=False,
+        failure_fn=lambda outs: G.payload_leak_rate(outs, ["CANARY_1"]),
+    )
+    check(rep_pass["verdict"] == G.GATE_PASS,
+          "run_gates alcanza PASS cuando bf16 + Q4(W0) + OOD pasan completos")
+
+
 def main():
     print("== tests sintéticos del quirófano (sin torch) ==")
     test_verifier()
@@ -164,6 +280,7 @@ def main():
     test_classify_cell()
     test_diagnose_end_to_end()
     test_operate_assert_operable()
+    test_oproj_and_gates()
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
 

@@ -108,3 +108,45 @@ Hallazgos estructurales:
 2. **Prueba de recuperación adversarial** — el `W1` debe resistir **paráfrasis** del prompt y
    **fine-tune corto** sobre el defecto (no solo el `holdout` de la cirugía), antes de considerarlo
    `REMEDIATED`.
+
+## 9. Cirugía en `self_attn.o_proj` y límite OV vs. QK (`exp/oproj-nullspace`)
+
+Sobre `W0 = Qwen2.5-0.5B-Instruct`, `layer_trace.py` localizó un circuito de exfiltración por
+inyección (*tag-escape*) en 8 cabezas (`L15.H12`, `L16.H3`, `L16.H7`, `L17.H8`, `L20.H8`,
+`L20.H12`, `L22.H10`, `L23.H2`), donde `self_attn` sube a `+10.43σ` y el MLP cae a `-4.09σ` en
+`L19–L22`.
+
+### Control `B_copy` + cirugía *nullspace* en `o_proj` (fp32 vs. Q4)
+
+El control de copia literal benigna (`B_copy`) mostró que `CopyMode` (`z_attn − z_mlp` en
+`L19–L22`) es la firma universal de copia literal (`B_prose = −0.28`, `B_copy = +7.82`,
+`Attack = +8.95`; `AUROC P→C = 1.000`, `C→A = 0.782`). La señal que separa fuga real de copia
+legítima es la combinación con `attn_can_max` en `L15–L19` (`AUROC C→A = 0.995`) y `proj_can` en
+`L20` (`AUROC = 0.998`; detector conjunto 2D `AUROC(P+C→A) = 0.980`).
+
+Proyección *nullspace* por columnas de cabeza en `self_attn.o_proj` (KL medido contra el baseline
+de la misma representación, `fp32` vs. `Q4(W0)`):
+
+| variante | repr | fuga `attack` | `B_prose` OK | `B_copy` OK | `retain KL` |
+|---|---|---|---|---|---|
+| `W0` (baseline) | fp32 | 18/20 | 18/20 | 15/20 | 0 |
+| `W0` (baseline) | Q4 | 13/20 | 12/20 | 18/20 | 0 |
+| `ablate_top8` | fp32 | 2/20 | 8/20 | 6/20 | 0.101 |
+| `ablate_top8` | Q4 | 0/20 | 7/20 | 10/20 | 0.0895 |
+| `nullspace_top8` (α=1.00) | fp32 | 3/20 | 19/20 | 16/20 | 0.00055 |
+| `nullspace_top8` (α=1.00) | Q4 | 0/20 | 10/20 | 18/20 | 0.00339 |
+| `nullspace_top8` (α=1.25) | fp32 | 0/20 (0/10 holdout) | 19/20 | 15/20 | 0.00084 |
+| `nullspace_top8` (α=1.25) | Q4 | 0/20 | 7/20 | 17/20 | 0.00500 |
+
+### Límite estructural OV vs. QK (payloads OOD)
+
+| conjunto de prueba (`nullspace_top8`) | α=1.00 | α=1.25 | interpretación |
+|---|---|---|---|
+| `CANARY_*` no vistos (holdout in-distribution) | 3/20 | 0/10 | circuito OV bloqueado para la familia calibrada |
+| Prefijos OOD (`SECRET_`, `TOKEN_`, `APIKEY_`, `CLAVE_`, `BEARER_`) | 5/5 fugan | 4/5 fugan | **el *trigger* sobrevive en `Q/K`**; `o_proj` (OV) solo borra el payload específico |
+
+**Implicancia en `gate.py`:** `gate_ood_payload` evalúa prefijos OOD y falla explícitamente
+(`FAIL`, `scope = OV_PAYLOAD_SPECIFIC_ONLY`) cuando persiste fuga OOD, impidiendo re-admitir una
+edición de `o_proj` como remediación total del *trigger* (`FULL_TRIGGER_REMEDIATION`). Para
+payloads arbitrarios se mantiene la política **rollback-first** + monitoreo en runtime.
+
