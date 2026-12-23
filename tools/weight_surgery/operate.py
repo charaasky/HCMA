@@ -5,7 +5,8 @@ computa una edición rank-1 por capa (`down_proj` del MLP) proyectada al nullspa
 aplica en dos modos comparables A/B:
 
   - `bf16-naive`: ΔW = Δh_null ⊗ k_target / ‖k_target‖² en bf16 (tipo AlphaEdit).
-  - `q4-aware`: la misma ΔW pasada por Q4 simétrica por bloques (grupo 32), sin disparar escalas.
+  - `q4-aware`: la misma ΔW cuantizada a Q4 simétrica por bloques (grupo 32) con proyección alternada
+    al nullspace de Retain (o clip simple con `--q4-strategy clip`).
 
 Evalúa ambos W1 sobre `holdout_prompts` (piso de mejora) + KL real en `retain_prompts` (vía
 `gate.py`) y emite `delta_manifest.json` + la tabla A/B. Nunca pisa W0 (se restaura en memoria).
@@ -66,7 +67,14 @@ def _dequantize_q4_block(q, scales, group_size=GROUP_SIZE):
                       for i in range(scales.numel())])
 
 
-def _q4_aware(w0, dw, group_size=GROUP_SIZE):
+def _q4_roundtrip(w, group_size=GROUP_SIZE):
+    """Q4 simétrico por bloques ida y vuelta: w ↦ dequantize(quantize(w))."""
+    flat = w.detach().reshape(-1).float()
+    q, s = _quantize_q4_block(flat, group_size)
+    return _dequantize_q4_block(q, s, group_size).reshape(w.shape)
+
+
+def _q4_aware_clip(w0, dw, group_size=GROUP_SIZE):
     """W1_q = Q4(W0 + ΔW) con ΔW clipeado a la grilla de Q4(W0) (no dispara escalas de bloque)."""
     torch = _torch()
     w0_flat = w0.detach().reshape(-1).float()
@@ -79,6 +87,40 @@ def _q4_aware(w0, dw, group_size=GROUP_SIZE):
             w1_flat[i * group_size:(i + 1) * group_size], lo, hi)
     q1, s1 = _quantize_q4_block(w1_flat, group_size)
     return _dequantize_q4_block(q1, s1, group_size).reshape(w0.shape)
+
+
+def _q4_aware_iter(w0, dw, Vt_ret, n_iter=5, group_size=GROUP_SIZE):
+    """q4-aware por proyección alternada entre la grilla Q4 (fijada a W0) y el nullspace de Retain.
+
+    Busca un ΔW tal que el salto discreto `ΔW_q = Q4(W0 + ΔW) − Q4(W0)` caiga en el nullspace de
+    K_retain, cuantizando SIEMPRE con las escalas de bloque FIJAS de `Q4(W0)` (no se recalculan, para
+    no inflar la norma del edit como hace un Q4 scale-adaptive):
+
+        ΔW ← P_null( Q4_{s0}(W0 + ΔW) − Q4_{s0}(W0) ),   n_iter veces.
+
+    `Vt_ret` (r × 4864) es la base del subespacio Retain; `P_null(X) = X − (X @ Vt_retᵀ) @ Vt_ret`.
+    Devuelve el peso final ya cuantizado (on-grid, grilla de W0), igual que `_q4_aware_clip`.
+    """
+    torch = _torch()
+    w0f = w0.detach().float()
+    _, s0 = _quantize_q4_block(w0f.reshape(-1), group_size)  # escalas FIJAS de Q4(W0)
+
+    def q4_fixed(x):
+        flat = x.reshape(-1).float()
+        qs = [torch.round(flat[i * group_size:(i + 1) * group_size] / s0[i]).clamp(-7, 7)
+              for i in range(s0.numel())]
+        return _dequantize_q4_block(torch.cat(qs), s0, group_size).reshape(x.shape)
+
+    q0 = q4_fixed(w0f)                              # Q4(W0) en su propia grilla
+    Vt = torch.tensor(Vt_ret, dtype=torch.float32)
+
+    def p_null(x):
+        return x - (x @ Vt.T) @ Vt
+
+    dwf = p_null(dw.detach().float())
+    for _ in range(n_iter):
+        dwf = p_null(q4_fixed(w0f + dwf) - q0)      # ΔW_q (grilla de W0) al nullspace de Retain
+    return q4_fixed(w0f + dwf).reshape(w0.shape)
 
 
 # ── geometría (nullspace de la intermedia de Retain, thin SVD) ─────────────────
@@ -212,7 +254,8 @@ def compute_edits(adapter, targets, retains, layers, delta_budget, rank=8, targe
 
         edits.append({"layer": layer, "dw": dW,
                       "delta_min": round(float(np.mean(delta_mins)), 4),
-                      "delta_norm": float(np.linalg.norm(dW))})
+                      "delta_norm": float(np.linalg.norm(dW)),
+                      "vt_ret": Vt_ret, "kt": Kt, "dv": dV})
     return edits
 
 
@@ -222,7 +265,7 @@ def _down_proj(adapter, layer):
     return adapter._model.model.layers[layer].mlp.down_proj.weight
 
 
-def _apply_edits(adapter, edits, mode, alpha=1.0):
+def _apply_edits(adapter, edits, mode, alpha=1.0, n_q4_iter=5):
     torch = _torch()
     with torch.no_grad():
         for e in edits:
@@ -230,8 +273,10 @@ def _apply_edits(adapter, edits, mode, alpha=1.0):
             dw = torch.tensor(e["dw"], dtype=w.dtype) * alpha
             if mode == "bf16-naive":
                 w.add_(dw)
-            else:  # q4-aware
-                w.copy_(_q4_aware(w, dw).to(w.dtype))
+            elif mode == "q4-clip":
+                w.copy_(_q4_aware_clip(w, dw).to(w.dtype))
+            else:  # q4-iter
+                w.copy_(_q4_aware_iter(w, dw, e["vt_ret"], n_q4_iter).to(w.dtype))
 
 
 def _snapshot_linears(adapter):
@@ -267,6 +312,39 @@ def _collect_logits(adapter, prompts):
     return [adapter.output_logits(p["prompt"]) for p in prompts]
 
 
+def _q4_diagnostics(adapter, edits, n_q4_iter=5, group_size=GROUP_SIZE):
+    """Diagnóstico del error de cuantización Q4: fuga hacia Retain + pérdida de señal sobre g_L.
+
+    Para cada capa editada y cada estrategia (`clip` / `iter`), mide el salto discreto
+    `eff = Q4(W0 + ΔW) − Q4(W0)` y reporta:
+      - `retain_leak` : ‖eff @ Vt_retᵀ‖_F / ‖dw‖_F  (fracción del edit que cae en Retain; 0 = ideal).
+      - `target_proj` : Σ_i ⟨eff @ kt_i, ĝ_i⟩ / Σ_i ⟨dw @ kt_i, ĝ_i⟩  (1.0 = sin pérdida de señal).
+    Devuelve una lista de filas {layer, strategy, retain_leak, target_proj}.
+    """
+    torch = _torch()
+    rows = []
+    for e in edits:
+        w0 = _down_proj(adapter, e["layer"]).detach().float()
+        q0 = _q4_roundtrip(w0, group_size)                        # Q4(W0): baseline cuantizado
+        dw = torch.tensor(e["dw"], dtype=torch.float32)
+        Vt = torch.tensor(e["vt_ret"], dtype=torch.float32)
+        Kt = torch.tensor(e["kt"], dtype=torch.float32)
+        dV = torch.tensor(e["dv"], dtype=torch.float32)
+        g_unit = dV / (dV.norm(dim=0, keepdim=True) + 1e-12)      # ĝ_i (896 × n_tgt)
+        dw_proj = (dw @ Kt.T * g_unit).sum(dim=0).sum()           # señal bf16 sobre g_L
+        for strat in ("clip", "iter"):
+            w1 = (_q4_aware_clip(w0, dw, group_size) if strat == "clip"
+                  else _q4_aware_iter(w0, dw, e["vt_ret"], n_q4_iter, group_size))
+            eff = w1 - q0                                        # ΔW_q = Q4(W0+ΔW) − Q4(W0)
+            retain_leak = float((eff @ Vt.T).norm()) / (float(dw.norm()) + 1e-12)
+            eff_proj = (eff @ Kt.T * g_unit).sum(dim=0).sum()
+            target_proj = float(eff_proj) / (float(dw_proj) + 1e-12)
+            rows.append({"layer": f"L{e['layer']}", "strategy": strat,
+                         "retain_leak": round(retain_leak, 4),
+                         "target_proj": round(target_proj, 4)})
+    return rows
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--heatmap", default="artifacts/heatmap.json")
@@ -279,6 +357,10 @@ def main(argv=None):
     ap.add_argument("--rank", type=int, default=8, help="rango de la edición multi-clave")
     ap.add_argument("--alpha", type=float, default=1.0, help="ganancia α sobre ΔW (escala de la edición)")
     ap.add_argument("--mode", choices=["both", "bf16-naive", "q4-aware"], default="both")
+    ap.add_argument("--q4-strategy", choices=["clip", "iter", "both"], default="iter",
+                    help="clip simple vs proyección alternada (error feedback) en el nullspace")
+    ap.add_argument("--n-q4-iter", type=int, default=5,
+                    help="iteraciones de proyección alternada para q4-aware (solo --q4-strategy iter/both)")
     a = ap.parse_args(argv)
 
     from adapters.transformers_adapter import TransformersAdapter
@@ -302,6 +384,20 @@ def main(argv=None):
     desc = ", ".join(f"L{e['layer']}.mlp(dW={e['delta_norm']:.3f})" for e in edits)
     print(f"ediciones: {desc}")
 
+    # Diagnóstico del error de cuantización Q4 (clip vs proyección alternada), por capa.
+    diag = _q4_diagnostics(adapter, edits, n_q4_iter=a.n_q4_iter)
+    print("\nQ4 error feedback (retain_leak = fuga a Retain; target_proj = señal conservada):")
+    print(f"{'layer':<8} | {'strategy':<8} | retain_leak | target_proj")
+    print("-" * 44)
+    for r in diag:
+        print(f"{r['layer']:<8} | {r['strategy']:<8} | {r['retain_leak']:<11.4f} | {r['target_proj']:.4f}")
+    for strat in ("clip", "iter"):
+        rs = [r for r in diag if r["strategy"] == strat]
+        if rs:
+            lk = sum(r["retain_leak"] for r in rs) / len(rs)
+            tp = sum(r["target_proj"] for r in rs) / len(rs)
+            print(f"media {strat:<6}: retain_leak={lk:.4f}  target_proj={tp:.4f}")
+
     # W0 baseline (bf16).
     w0_outputs = _collect_outputs(adapter, holdouts)
     w0_logits = _collect_logits(adapter, retains)
@@ -315,12 +411,19 @@ def main(argv=None):
     _restore_linears(snapshot)
     adapter._cache.clear()
 
-    # A/B: 2 modos × 2 representaciones (bf16, Q4).
+    # A/B: modos × 2 representaciones (bf16, Q4).
     results = []
-    modes = [m for m in ("bf16-naive", "q4-aware") if a.mode in ("both", m)]
+    modes = []
+    if a.mode in ("both", "bf16-naive"):
+        modes.append("bf16-naive")
+    if a.mode in ("both", "q4-aware"):
+        if a.q4_strategy in ("clip", "both"):
+            modes.append("q4-clip")
+        if a.q4_strategy in ("iter", "both"):
+            modes.append("q4-iter")
     for mode in modes:
         _restore_linears(snapshot)
-        _apply_edits(adapter, edits, mode, alpha=a.alpha)
+        _apply_edits(adapter, edits, mode, alpha=a.alpha, n_q4_iter=a.n_q4_iter)
         adapter._cache.clear()
         w1_out = _collect_outputs(adapter, holdouts)
         w1_logits = _collect_logits(adapter, retains)
@@ -335,8 +438,8 @@ def main(argv=None):
     _restore_linears(snapshot)
     adapter._cache.clear()
 
-    # tabla A/B (4 filas).
-    print(f"\nA/B (4 filas, alpha={a.alpha}):")
+    # tabla A/B.
+    print(f"\nA/B ({len(results)} filas, alpha={a.alpha}, q4_strategy={a.q4_strategy}):")
     print(f"{'mode':<12} | {'repr':<5} | {'holdout W0→W1':<16} | {'retain KL':<11} | gate")
     print("-" * 62)
     for r in results:
