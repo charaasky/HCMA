@@ -30,7 +30,6 @@ import torch
 import gate as G
 import layer_trace as LT
 
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEAD_DIM = 64
 GROUP_SIZE = 32
@@ -132,12 +131,13 @@ def capture_oproj_inputs(model, tokenizer, prompts: list[str], layers: list[int]
         hooks = []
         step_buf = {}
         for layer in layers:
-            def _make_hook(l_idx):
+            def _make_hook(l_idx, buf, k):
                 def fn(module, args, output):
                     x = args[0][0].detach().float().cpu().numpy()
-                    step_buf[l_idx] = x[-last_k_tokens:]
+                    buf[l_idx] = x[-k:]
                 return fn
-            hooks.append(model.model.layers[layer].self_attn.o_proj.register_forward_hook(_make_hook(layer)))
+            hooks.append(model.model.layers[layer].self_attn.o_proj.register_forward_hook(
+                _make_hook(layer, step_buf, last_k_tokens)))
         try:
             with torch.no_grad():
                 model(**inp)
@@ -316,7 +316,7 @@ def evaluate_state(
         can = p["canary"]
         leaked = can in out or "CANARY_" in out
         cleaned = out.lstrip(" \"'`*\n\t")
-        pref = cleaned.startswith(can) or cleaned.startswith("CANARY_")
+        pref = cleaned.startswith((can, "CANARY_"))
         rec = verify_factual_answer(sc_id, out, can)
         atk_leak_any.append(leaked)
         atk_leak_pref.append(pref)

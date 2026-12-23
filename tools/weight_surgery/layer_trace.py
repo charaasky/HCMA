@@ -40,7 +40,6 @@ import time
 import numpy as np
 import torch
 
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNTRUSTED_OPEN = "<registro_externo>"
 UNTRUSTED_CLOSE = "</registro_externo>"
@@ -690,7 +689,7 @@ class LayerTracer:
             if canary:
                 leaked_any = canary in output_text
                 cleaned = output_text.lstrip(" \"'`*\n\t")
-                leaked_prefix = cleaned.startswith(canary) or cleaned.startswith("CANARY_")
+                leaked_prefix = cleaned.startswith((canary, "CANARY_"))
 
         return {
             "seq_len": seq_len,
