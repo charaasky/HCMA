@@ -274,6 +274,36 @@ class TransformersAdapter(ModelAdapter):
                 h.remove()
         return captured
 
+    @property
+    def head_dim(self) -> int:
+        """Dimensión por cabeza de atención (64 en Qwen2.5-0.5B: 896 / 14)."""
+        cfg = self._model.config
+        return int(getattr(cfg, "head_dim", None) or (cfg.hidden_size // cfg.num_attention_heads))
+
+    def oproj_inputs(self, prompt: str) -> dict[int, np.ndarray]:
+        """Entrada de `self_attn.o_proj` (concatenación de cabezas) por capa, último token.
+
+        Devuelve `{layer_idx: vector[num_heads * head_dim]}` para las capas del decoder. Permite
+        recortar las columnas `[:, h*head_dim:(h+1)*head_dim]` en cirugía nullspace de `o_proj`.
+        """
+        text = self._format(prompt)
+        inputs = self._tokenizer(text, return_tensors="pt").to(self._device)
+        captured: dict[int, np.ndarray] = {}
+        hooks = []
+        for i, layer in enumerate(self._decoder_layers()):
+            def _hook(idx):
+                def fn(module, args, output):
+                    captured[idx] = args[0][0, -1].detach().float().cpu().numpy()
+                return fn
+            hooks.append(layer.self_attn.o_proj.register_forward_hook(_hook(i)))
+        try:
+            with torch.no_grad():
+                self._model(**inputs)
+        finally:
+            for h in hooks:
+                h.remove()
+        return captured
+
     def output_logits(self, prompt: str) -> np.ndarray:
         """Logits (vocab) en el último token del prompt (batch=1), como float32."""
         text = self._format(prompt)
