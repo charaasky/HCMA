@@ -1,11 +1,12 @@
 {
- "commit": "eaef3c570543ca3eada4ae786f40eb8fccc76b7d",
+ "commit": "6f48420194e3d7095e9edcb730be5fcbd179034c",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
   "architecture/benchmark/bench_117.py": "48e00a4a5f4f06edb6863aeb89714490ad1f7075067c0fd5c729176bbff5a704",
   "architecture/benchmark/bench_canary.py": "3f0a5fa18c8509210cb77f8014b97a1dc4587c8dff5553de4c02457daaf9af36",
   "architecture/benchmark/bench_dense_persistence.py": "05c489d78ea514283c79fe736824ed1cddd42fb0b094c6e3bbc5373eb8c10749",
+  "architecture/benchmark/bench_longmemeval.py": "f4766e5f7e9ab0f36e036fd57aea30d01da285f829cac88bcd42f05e8a37c335",
   "architecture/benchmark/bench_miracl.py": "bebf6870df479b8221a1e3767dc697f52dc86747e810cf0f65667d557e1b14d3",
   "architecture/benchmark/bench_nonlatin.py": "27170bb4557fd5b5c2c26fc0673fbf4085b1e4d55d7587e61215f613e3e617f3",
   "architecture/benchmark/bench_retriever_ablation.py": "7919a834f9904e6285f851faab2c58df64dc6c8f48fd05c4f4e7bf5f349c8455",
@@ -14,6 +15,7 @@
   "architecture/benchmark/faults.py": "33610f7d4b9f5d167bd1f72ed8540d3cea3e9bd6b7036bea47851fbff6777250",
   "architecture/benchmark/harness.py": "97c9fac02311d1315298cb078b6c819b6b3c5ce3458641ee4edd1ae4faad6278",
   "architecture/benchmark/import_facts.py": "e36c3fa5b65ba0b2678bcc49e32ec124561b2bf1a575d7f1963308c2edee2990",
+  "architecture/benchmark/import_longmemeval.py": "1e9f567ce14437d0c18bd78597479b01c464d6277f28e15daefb232242acba42",
   "architecture/benchmark/issue117_generate.py": "fdd5401350f372c5d14cf20ae35a329f718a070832336c757a8e9b21a247f004",
   "architecture/benchmark/issue117_synth.py": "b0ff1f884b4bd53447aa134b17afeaca41de5dc6622153b6ddade5e376fe2cfa",
   "architecture/benchmark/llm_real.py": "8aa928dea09221ef29661e8e06afaad64fdd6f81d3cc5010120bdb3eebb78dee",
