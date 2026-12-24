@@ -25,6 +25,7 @@ testpaths = [
     "architecture/px-motor",
     "architecture/deploy",
     "tests",
+    "tools/weight_surgery/tests",
 ]
 norecursedirs = [
     "linux-*",

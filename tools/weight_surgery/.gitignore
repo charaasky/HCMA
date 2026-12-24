@@ -1,0 +1,27 @@
+# Quirófano (tools/weight_surgery) — nunca versionar pesos ni artefactos pesados.
+
+# Pesos / imágenes / checkpoints
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.ext4
+
+# Entorno virtual
+.venv/
+
+# Caché de Python
+__pycache__/
+*.pyc
+
+# Artefactos generados (solo se versiona el .gitkeep)
+artifacts/*
+!artifacts/.gitkeep
+
+# Re-incluir datasets fuente (irreemplazables): la raíz ignora *.json por defecto.
+!datasets/**/*.json
+
+# Re-incluir resultados de experimentos versionados (registro del piloto).
+!experiments/backdoor_cycle/results_pareto_qwen05b.json
