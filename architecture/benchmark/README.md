@@ -51,10 +51,46 @@ verify/hcma_full          : 1.0000
 verify/no_gating          : 1.0000
 ```
 
+**Alcance de ese `1.0000`**: es sobre el set propio (escenarios autor-generados con cobertura léxica
+de la key en la consulta), no un benchmark público. Mide que el gate determinista no degrada la
+precisión en su caso de uso; no dice que HCMA recupere hechos en preguntas naturales. En la sección
+LongMemEval (más abajo) el gate léxico da `NO_HIT = 1.000` por construcción.
+
 Con `HCMA_BENCH_SIM=1` se usa `llm_sim.py` (simulador determinista, sin red/secretos) para tests de
 regresión. El simulador modela el fallo del LLM (hallucination/entity-confusion) y da B1/B2≈0.63;
 el LLM real no lo reproduce (B1/B2=1.0). El hallazgo **H2 (accuracy) es nulo**: el gate no gana en
 precisión a un LLM bueno; gana en **costo y cero alucinación** (H4).
+
+## LongMemEval (público, MIT, CPU)
+
+`longmemeval-cleaned` (MIT) mide el comportamiento honesto del gate sobre preguntas NATURALES (no
+autor-generadas) y cuánto del hueco `NO_HIT` cierra un RAG convencional:
+
+- `import_longmemeval.py` — adaptador `longmemeval_s_cleaned` → set #117 v2 (hecho = turno,
+  `value` = texto crudo del `content`, nunca `answer`; indexa needles y distractores).
+- `bench_longmemeval.py` — runner con aislamiento POR PREGUNTA (pool = needle + 100 distractores
+  reales) que mide el gate y recall@5 de BM25 / MiniLM / hybrid (RRF).
+
+```sh
+python3 architecture/benchmark/import_longmemeval.py \
+    --input /tmp/longmemeval_s_cleaned.json --out /tmp/issue117_lme.json --n 200 --seed 42
+.venv-semantic/bin/python architecture/benchmark/bench_longmemeval.py \
+    --dataset /tmp/issue117_lme.json --pool 100 --top-k 5
+```
+
+| Métrica | Valor |
+|---|---|
+| Muestra | 191 preguntas (200 estratificadas por `question_type` − 9 abstention) |
+| Haystack indexado | 93.802 turnos reales (needles + distractores de las sesiones evaluadas) |
+| Gate `NO_HIT` | 1.000 (20/20 verificados con `resolve`; resto por construcción: la key es un id estable) |
+| recall@5 BM25 | 0.859 |
+| recall@5 MiniLM | 0.833 |
+| recall@5 hybrid (RRF) | 0.890 |
+
+El `NO_HIT = 1.000` es **correcto y esperado**: el gate es léxico y las preguntas son naturales
+(estratificadas por `question_type`), así que ninguna comparte los tokens de la key almacenada — el
+gate **se abstiene** en lugar de alucinar. El retriever opcional (BM25 / MiniLM / hybrid) cierra la
+mayor parte del hueco *después* de la decisión del gate, sin tocarlo.
 
 ## Set #117 (retriever semántico + no-latino)
 
@@ -101,6 +137,8 @@ python3 architecture/benchmark/bench_nonlatin.py
 - `bench_117.py` — set #117: invariante del gate + utilidad del retriever (modos sparse/char/hybrid).
 - `bench_retriever_ablation.py` — ablación reproducible de retrievers (sparse/char/dense + RRF); fija el hallazgo char>>sparse y la dilución del RRF.
 - `bench_nonlatin.py` — smoke de cobertura no-latina (5 scripts) del gate y el retriever.
+- `import_longmemeval.py` — adaptador `longmemeval_s_cleaned` (MIT) → set #117 v2 (hecho = turno, `value` = `content`, sin leakage).
+- `bench_longmemeval.py` — gate `NO_HIT` + recall@5 (BM25/MiniLM/hybrid) con aislamiento por pregunta.
 - `issue117_generate.py` — partes MECÁNICAS del set #117 (`make-prompt`/`process`/`check-facts`/`assign-facts`).
 - `issue117_synth.py` — síntesis DETERMINISTA de consultas (categorías `lexical_cover`/`paraphrase_no_hit`/`cross_lingual`/`typo`/`adversarial_*`/`revoked`).
 - `import_facts.py` — hechos externos congelados (Wikidata vía SPARQL).
