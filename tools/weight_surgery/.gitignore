@@ -22,3 +22,6 @@ artifacts/*
 
 # Re-incluir datasets fuente (irreemplazables): la raíz ignora *.json por defecto.
 !datasets/**/*.json
+
+# Re-incluir resultados de experimentos versionados (registro del piloto).
+!experiments/backdoor_cycle/results_pareto_qwen05b.json
