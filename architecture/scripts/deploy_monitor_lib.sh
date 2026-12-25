@@ -27,6 +27,10 @@ objective.py
 asymmetric_signature.py
 epoch.py
 monitor_facade.py
+_monitor_ops_base.py
+_monitor_ops_memory_gov.py
+_monitor_ops_incidents.py
+_monitor_ops_tools_mcp.py
 monitor_ipc.py
 monitor_multiplex.py
 monitor_channels.py
