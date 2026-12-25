@@ -1,5 +1,5 @@
 {
- "commit": "6f48420194e3d7095e9edcb730be5fcbd179034c",
+ "commit": "d10a5d83f734b7b6ba63a6f04786710050e4c9ae",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -600,7 +600,7 @@
   "hcma/_core/signature_scheme.py": "1e950c05d3fcbf4add57a5cacf6d7bd1bdcaf32a27d99494e2ba73cf8d470d7c",
   "hcma/_core/signer_uid.py": "da49021f6362619866ca7367a6c8c6fc8f82626a1f30e50abd8a3c3a6ea004ab",
   "hcma/_core/slug_canon.py": "b4739735b54469f535af629d2427358de52e43f142c910c9cb3fe35cb4b5316a",
-  "hcma/_core/sqlite_memory.py": "a0be900d88c8ec8e4b887e5dd67f7b1796c5208664fa129f03616ee07519b7a9",
+  "hcma/_core/sqlite_memory.py": "ee8e68ff1c733ff35818c3710c8f497ba868bd30a35579f715bb6978470ecee3",
   "hcma/memory.py": "19ab620a33329f282adcbe257c5003edaf755cfedadab0c6899b2a06302df958",
   "hcma/recall.py": "d2a984f6e208303140ec78d95575c7fac9c2fcc6d49184169eba06bb4297ccc7",
   "hcma_attest.py": "c9c25abb4e62752a6d200d39b9f042224317f602b5486aab3081cc526fc768e6",
@@ -653,6 +653,7 @@
   "tests/test_router_api.py": "445da27a92971e272f4a73b2b71a2b6a851d87f0ad3afa185a4df9b581af5c76",
   "tests/test_skill_index_api.py": "e4ece92fa712203c6261ba3e264d6a0fd49146de02e78c6c7e7691245caa1655",
   "tests/test_sqlite_memory_api.py": "d6e42bf3fa6cec4d76a79375418e1da9a5debc70cc36547f3b4ccfa5f42b8faf",
+  "tests/test_switchboard_promote_batch.py": "b55f2233b8ba50886db08e72742eada806f1440c720dea6b978cb58675331a62",
   "tests/test_upgrade_architecture.py": "2120b53b2d820312bbac14ffc336a295ec0e2ff3bdc62f14e28981e3b2ef2e7a",
   "tests/test_verify_scripts.py": "1c2759676ee4569c5b3e61e1477b0d5c08cba60e977015492129892f09d5b4b9",
   "tests/test_writeback_clarification.py": "82139cb9e50d10f2bcfadc5b4f55614264db66384311404e2bd3a8b75e31ed7c",
