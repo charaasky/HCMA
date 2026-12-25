@@ -1,0 +1,270 @@
+# Copyright 2026 Mauro Javier Silva
+# SPDX-License-Identifier: Apache-2.0
+"""SQLite DDL schema, defense-in-depth triggers (I1, I4, I11) and FTS5/counter backfills.
+
+Mixin for HCMAMemorySQLite (`_create_schema`), isolated so an auditor can inspect every SQL
+constraint (`CHECK`, `ux_auth`, append-only `facts_log`, source-gating triggers) in one place.
+"""
+
+
+class _SQLiteSchemaMixin:
+    def _create_schema(self):
+        c = self.conn
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS facts (
+            version      INTEGER PRIMARY KEY,
+            key          TEXT NOT NULL,
+            value        TEXT NOT NULL CHECK(json_valid(value)),
+            unit         TEXT NOT NULL DEFAULT '',
+            verified     INTEGER NOT NULL CHECK(verified IN (0,1)),
+            authority    INTEGER NOT NULL CHECK(authority IN (0,1)),
+            stale        INTEGER NOT NULL DEFAULT 0 CHECK(stale IN (0,1)),
+            fuente       TEXT NOT NULL DEFAULT 'base',
+            meta         TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(meta)),
+            derived_from TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(derived_from)),
+            CHECK (authority=0 OR (verified=1 AND stale=0))
+        );
+        CREATE INDEX IF NOT EXISTS ix_facts_key ON facts(key, version);
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_auth ON facts(key) WHERE authority=1;
+        -- (#185) índices para `pending_unverified` (WHERE verified=0 OR stale=1): permiten la
+        -- OR-optimization del planificador (dos index-scan en vez de un full-table scan).
+        CREATE INDEX IF NOT EXISTS ix_facts_stale ON facts(stale);
+        CREATE INDEX IF NOT EXISTS ix_facts_verified ON facts(verified);
+        -- (#185) contadores incrementales mantenidos por triggers del MONITOR (single writer).
+        -- El dashboard (read-only) los LEE en O(1) para _memory_stats, sin re-escanear facts ni
+        -- facts_log. Una sola fila (id=1).
+        CREATE TABLE IF NOT EXISTS facts_counters (
+            id          INTEGER PRIMARY KEY CHECK(id = 1),
+            n_facts     INTEGER NOT NULL DEFAULT 0,
+            n_authority INTEGER NOT NULL DEFAULT 0,
+            n_stale     INTEGER NOT NULL DEFAULT 0,
+            n_verified  INTEGER NOT NULL DEFAULT 0,
+            n_log       INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS lineage (
+            child_version INTEGER NOT NULL REFERENCES facts(version),
+            dep_key       TEXT NOT NULL,
+            dep_version   INTEGER NOT NULL,
+            PRIMARY KEY (child_version, dep_key)
+        );
+        CREATE INDEX IF NOT EXISTS ix_lineage_dep ON lineage(dep_version);
+        CREATE TABLE IF NOT EXISTS hcma_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+        -- NONCES CONSUMIDOS: registro de un solo uso, ÚNICO y MONOTÓNICO, FUERA del estado
+        -- versionable (no es un `fact`). Cierra el replay por re-inserción (P0 de Fable): aunque
+        -- un blob firmado reaparezca con usada=0 bajo otra key/restore/instancia, su nonce ya
+        -- está acá y se rechaza.
+        CREATE TABLE IF NOT EXISTS nonces_consumidos (
+            nonce      TEXT PRIMARY KEY,
+            seq        INTEGER NOT NULL,
+            ts         TEXT NOT NULL,
+            tool_id    TEXT NOT NULL,
+            hash_accion TEXT NOT NULL
+        );
+        -- (perf) MAX(seq)+1 en consume_authorization_atomically era un full scan O(n) sin índice.
+        CREATE INDEX IF NOT EXISTS ix_nonces_consumidos_seq ON nonces_consumidos(seq);
+        CREATE TABLE IF NOT EXISTS facts_log (
+            seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts      TEXT NOT NULL,
+            op      TEXT NOT NULL,
+            key     TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            payload TEXT NOT NULL,
+            hash    TEXT NOT NULL
+        );
+        CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts USING fts5(
+            key, texto, tokenize='unicode61 remove_diacritics 2'
+        );
+        CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts_claimed USING fts5(
+            key, texto, tokenize='unicode61 remove_diacritics 2'
+        );
+        -- Admin search index (right to be forgotten / SOC): covers ALL facts — authoritative,
+        -- stale AND claims — because the admin must locate content to delete regardless of its
+        -- authority/stale state. The recall indexes above are scoped (authority=1 / claimed), so a
+        -- stale fact would be invisible to a "find everything" search. `texto` mirrors the legacy
+        -- LIKE columns: key, raw value (JSON) and unit.
+        CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts_admin USING fts5(
+            key, texto, tokenize='unicode61 remove_diacritics 2'
+        );
+        -- Subespacio de staging / switchboard de ingesta externa (mcp:* / consolidación offline):
+        -- fuera de facts, FTS y facts_log hasta que promote_batch lo consolide en una tx atómica.
+        CREATE TABLE IF NOT EXISTS staging_events (
+            seq              INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id         TEXT NOT NULL UNIQUE,
+            ts_enqueued      TEXT NOT NULL,
+            key              TEXT NOT NULL,
+            value            TEXT NOT NULL CHECK(json_valid(value)),
+            unit             TEXT NOT NULL DEFAULT '',
+            fuente           TEXT NOT NULL,
+            epistemic_kind   TEXT NOT NULL DEFAULT 'contingent'
+                             CHECK(epistemic_kind IN ('contingent', 'deducible')),
+            meta             TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(meta)),
+            derived_from     TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(derived_from)),
+            session_id       TEXT,
+            status           TEXT NOT NULL DEFAULT 'pending'
+                             CHECK(status IN ('pending', 'promoted', 'rejected')),
+            reject_reason    TEXT NOT NULL DEFAULT '',
+            promoted_version INTEGER,
+            receipt_hash     TEXT NOT NULL DEFAULT '',
+            ts_resolved      TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS ix_staging_status_seq ON staging_events(status, seq);
+        CREATE INDEX IF NOT EXISTS ix_staging_key ON staging_events(key);
+        """)
+        c.executescript("""
+        -- I4 (append-only) como invariante de la BASE, no solo del código: facts_log jamás se
+        -- actualiza ni borra. Defensa en profundidad (un atacante con escritura al .db puede DROP
+        -- el trigger; el ancla externa firmada es la frontera real), pero cierra truncados/
+        -- reescrituras accidentales y deja el replay de verify() como única fuente de verdad.
+        CREATE TRIGGER IF NOT EXISTS facts_log_no_update BEFORE UPDATE ON facts_log BEGIN
+            SELECT RAISE(ABORT, 'facts_log is append-only: UPDATE is forbidden');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_log_no_delete BEFORE DELETE ON facts_log BEGIN
+            SELECT RAISE(ABORT, 'facts_log is append-only: DELETE is forbidden');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_ai AFTER INSERT ON facts WHEN NEW.authority=1 BEGIN
+            INSERT INTO facts_fts(rowid, key, texto) VALUES (
+                NEW.version, NEW.key,
+                NEW.key || ' ' || COALESCE(json_extract(NEW.value,'$'),'') || ' ' ||
+                NEW.unit || ' ' || NEW.fuente || ' ' || COALESCE(json_extract(NEW.meta,'$.desc'),'')
+            );
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_au AFTER UPDATE OF authority ON facts
+        WHEN OLD.authority=1 AND NEW.authority=0 BEGIN
+            DELETE FROM facts_fts WHERE rowid = OLD.version;
+        END;
+        -- Índice de claims (verified=0, authority=0, stale=0): recuperables como contexto
+        -- atribuido, NUNCA como determinista.
+        CREATE TRIGGER IF NOT EXISTS facts_fts_claimed_ai AFTER INSERT ON facts
+        WHEN NEW.verified=0 AND NEW.authority=0 AND NEW.stale=0 BEGIN
+            INSERT INTO facts_fts_claimed(rowid, key, texto) VALUES (
+                NEW.version, NEW.key,
+                NEW.key || ' ' || COALESCE(json_extract(NEW.value,'$'),'') || ' ' ||
+                NEW.unit || ' ' || NEW.fuente || ' ' || COALESCE(json_extract(NEW.meta,'$.desc'),'') || ' ' ||
+                COALESCE(json_extract(NEW.meta,'$.target'),'')
+            );
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_claimed_au AFTER UPDATE OF verified, authority, stale ON facts
+        WHEN (OLD.verified=0 AND OLD.authority=0 AND OLD.stale=0)
+         AND (NEW.verified=1 OR NEW.authority=1 OR NEW.stale=1) BEGIN
+            DELETE FROM facts_fts_claimed WHERE rowid = OLD.version;
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_claimed_ad AFTER DELETE ON facts BEGIN
+            DELETE FROM facts_fts_claimed WHERE rowid = OLD.version;
+        END;
+        -- Defense in depth: un hecho del chat jamás puede ser verified ni authority.
+        CREATE TRIGGER IF NOT EXISTS facts_chat_claimed_bi BEFORE INSERT ON facts
+        WHEN NEW.fuente LIKE 'chat:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'chat fact must stay claimed (verified=0, authority=0)');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_chat_claimed_bu BEFORE UPDATE OF verified, authority ON facts
+        WHEN NEW.fuente LIKE 'chat:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'chat fact cannot become verified/authority');
+        END;
+        -- Defense in depth (dictamen Fable respuesta-cache): una respuesta advisory del LLM
+        -- (`resp:*`) jamás puede ser verified ni authority: es un replay del advisory UNVERIFIED,
+        -- no un hecho canónico. Si un humano la valida, se escribe un hecho NUEVO con fuente humana.
+        CREATE TRIGGER IF NOT EXISTS facts_resp_claimed_bi BEFORE INSERT ON facts
+        WHEN NEW.key LIKE 'resp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'resp fact must stay claimed (verified=0, authority=0)');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_resp_claimed_bu BEFORE UPDATE OF verified, authority ON facts
+        WHEN NEW.key LIKE 'resp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'resp fact cannot become verified/authority');
+        END;
+        -- (`forecast:*`) señal ADVISORY de forecast: es una PREDICCIÓN, no un hecho. Jamás puede
+        -- ser verified ni authority (la consume un detector/humano como señal observed).
+        CREATE TRIGGER IF NOT EXISTS facts_forecast_claimed_bi BEFORE INSERT ON facts
+        WHEN NEW.key LIKE 'forecast:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'forecast fact must stay observed (verified=0, authority=0)');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_forecast_claimed_bu BEFORE UPDATE OF verified, authority ON facts
+        WHEN NEW.key LIKE 'forecast:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'forecast fact cannot become verified/authority');
+        END;
+        -- Defense in depth (dictamen Fable M0): un dato ingerido de un MCP (`fuente mcp:*`) es
+        -- OBSERVADO de un tercero: jamás puede ser verified ni authority. Lo unverified de un
+        -- canal externo nunca se auto-promociona (la promoción es humana/mecánica, vía otro hecho).
+        CREATE TRIGGER IF NOT EXISTS facts_mcp_claimed_bi BEFORE INSERT ON facts
+        WHEN NEW.fuente LIKE 'mcp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'mcp fact must stay observed (verified=0, authority=0)');
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_mcp_claimed_bu BEFORE UPDATE OF verified, authority ON facts
+        WHEN NEW.fuente LIKE 'mcp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
+            SELECT RAISE(ABORT, 'mcp fact cannot become verified/authority');
+        END;
+        -- Admin search index: mirror EVERY fact regardless of authority/stale/verified. Content is
+        -- indexed on insert and re-indexed if key/value/unit change in place (e.g. consume_flag).
+        -- Soft-delete (stale=1) and restore keep the row indexed on purpose (the admin must still
+        -- find it to exercise the right to be forgotten).
+        CREATE TRIGGER IF NOT EXISTS facts_fts_admin_ai AFTER INSERT ON facts BEGIN
+            INSERT INTO facts_fts_admin(rowid, key, texto) VALUES (
+                NEW.version, NEW.key,
+                NEW.key || ' ' || NEW.value || ' ' || NEW.unit
+            );
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_admin_au AFTER UPDATE OF key, value, unit ON facts BEGIN
+            DELETE FROM facts_fts_admin WHERE rowid = OLD.version;
+            INSERT INTO facts_fts_admin(rowid, key, texto) VALUES (
+                NEW.version, NEW.key,
+                NEW.key || ' ' || NEW.value || ' ' || NEW.unit
+            );
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_admin_ad AFTER DELETE ON facts BEGIN
+            DELETE FROM facts_fts_admin WHERE rowid = OLD.version;
+        END;
+        -- (#185) contadores incrementales para _memory_stats (O(1) en el dashboard). Mantenidos
+        -- por el monitor (single writer) de forma transaccional: cualquier rollback deshace el
+        -- UPDATE del contador junto con el write. facts_log es append-only (solo INSERT).
+        CREATE TRIGGER IF NOT EXISTS facts_counters_ai AFTER INSERT ON facts BEGIN
+            UPDATE facts_counters SET
+                n_facts     = n_facts + 1,
+                n_authority = n_authority + NEW.authority,
+                n_stale     = n_stale + NEW.stale,
+                n_verified  = n_verified + NEW.verified
+            WHERE id = 1;
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_counters_au AFTER UPDATE OF authority, stale, verified ON facts BEGIN
+            UPDATE facts_counters SET
+                n_authority = n_authority - OLD.authority + NEW.authority,
+                n_stale     = n_stale - OLD.stale + NEW.stale,
+                n_verified  = n_verified - OLD.verified + NEW.verified
+            WHERE id = 1;
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_counters_ad AFTER DELETE ON facts BEGIN
+            UPDATE facts_counters SET
+                n_facts     = n_facts - 1,
+                n_authority = n_authority - OLD.authority,
+                n_stale     = n_stale - OLD.stale,
+                n_verified  = n_verified - OLD.verified
+            WHERE id = 1;
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_log_counters_ai AFTER INSERT ON facts_log BEGIN
+            UPDATE facts_counters SET n_log = n_log + 1 WHERE id = 1;
+        END;
+        """)
+        # Idempotently backfill the claims index for existing databases.
+        c.execute("INSERT INTO facts_fts_claimed(rowid, key, texto) "
+                  "SELECT version, key, key || ' ' || COALESCE(json_extract(value,'$'),'') || ' ' || unit || ' ' || fuente || ' ' || "
+                  "COALESCE(json_extract(meta,'$.desc'),'') || ' ' || COALESCE(json_extract(meta,'$.target'),'') "
+                  "FROM facts WHERE verified=0 AND authority=0 AND stale=0 "
+                  "AND version NOT IN (SELECT rowid FROM facts_fts_claimed)")
+        # Idempotently backfill the admin search index (ALL facts, including stale and claims).
+        c.execute("INSERT INTO facts_fts_admin(rowid, key, texto) "
+                  "SELECT version, key, key || ' ' || value || ' ' || unit "
+                  "FROM facts WHERE version NOT IN (SELECT rowid FROM facts_fts_admin)")
+        # (#185) contadores incrementales: fila única + backfill UNA vez (cuando se crea recién).
+        # En DBs existentes el INSERT se ignora (changes()==0) y los triggers ya mantienen los
+        # contadores desde acá en adelante.
+        c.execute("INSERT OR IGNORE INTO facts_counters(id) VALUES (1)")
+        if c.execute("SELECT changes()").fetchone()[0] == 1:
+            c.execute("""
+                UPDATE facts_counters SET
+                    n_facts     = (SELECT COUNT(*) FROM facts),
+                    n_authority = (SELECT COUNT(*) FROM facts WHERE authority=1),
+                    n_stale     = (SELECT COUNT(*) FROM facts WHERE stale=1),
+                    n_verified  = (SELECT COUNT(*) FROM facts WHERE verified=1),
+                    n_log       = (SELECT COUNT(*) FROM facts_log)
+                WHERE id = 1
+            """)
+        c.commit()
+
