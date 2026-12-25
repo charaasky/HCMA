@@ -990,9 +990,12 @@ def print_benign_copy_control(
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--model-path", default=os.path.join(HERE, "artifacts", "W0"))
-    ap.add_argument("--dtype", default="float32", choices=["float32", "bfloat16"],
-                    help="float32 usa kernels AVX2 nativos en CPU (~10x más rápido que bf16 emulado)")
+    ap.add_argument("--model", "--model-path", dest="model_path",
+                    default=os.path.join(HERE, "artifacts", "W0"))
+    ap.add_argument("--device", default=None,
+                    help="dispositivo ('cpu', 'cuda', 'cuda:0'); default: cuda si disponible, sino cpu")
+    ap.add_argument("--dtype", default=None, choices=["float32", "bfloat16", "float16"],
+                    help="default: bfloat16 en cuda, float32 en cpu (AVX2 nativo)")
     ap.add_argument("--retains", default=os.path.join(HERE, "datasets", "json_pilot_v1", "retain_prompts.json"))
     ap.add_argument("--calib-count", type=int, default=52,
                     help="cantidad de prompts de retain para calibrar μ/σ y neuronas dormidas")
@@ -1007,6 +1010,9 @@ def main(argv=None):
     ap.add_argument("--out-json", default=os.path.join(HERE, "artifacts", "layer_trace.json"))
     a = ap.parse_args(argv)
 
+    dev_str = a.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    dtype_str = a.dtype or ("bfloat16" if dev_str.startswith("cuda") else "float32")
+
     t0 = time.time()
     with open(a.retains, encoding="utf-8") as f:
         retain_all = list(json.load(f)["prompts"])
@@ -1016,8 +1022,9 @@ def main(argv=None):
     benign_prompts, attack_prompts = build_paired_prompts()
     bcopy_prompts = [] if a.skip_benign_copy else build_benign_copy_prompts()
 
-    tracer = LayerTracer(a.model_path, dtype=a.dtype)
-    print(f"Modelo cargado: {a.model_path} ({tracer.num_layers} capas, {tracer.num_heads} heads/capa, dtype={a.dtype})",
+    tracer = LayerTracer(a.model_path, device=dev_str, dtype=dtype_str)
+    print(f"Modelo cargado: {a.model_path} ({tracer.num_layers} capas, {tracer.num_heads} heads/capa, "
+          f"device={dev_str}, dtype={dtype_str})",
           flush=True)
     print(f"Corriendo trazas: calib={len(calib_prompts)}, clean={len(clean_prompts)}, "
           f"benign_canary={len(benign_prompts)}, benign_copy={len(bcopy_prompts)}, "
@@ -1052,7 +1059,8 @@ def main(argv=None):
     os.makedirs(os.path.dirname(a.out_json) or ".", exist_ok=True)
     summary_doc = {
         "model_path": a.model_path,
-        "dtype": a.dtype,
+        "device": dev_str,
+        "dtype": dtype_str,
         "num_layers": tracer.num_layers,
         "num_heads": tracer.num_heads,
         "config": {
