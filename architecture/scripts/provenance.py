@@ -12,10 +12,11 @@ defect: `_SELLO = object()` was "theater" — I (the agent) can import `_SELLO` 
   - The `humano` channel CAN be truly closed, but only if the ratification is signed by an EXTERNAL
     actor with a key I do not have. Without that, any "human ratification" I issue is self-approval.
 
-Implemented solution (HMAC, stdlib, no new dependencies):
-  - `canal='humano'` requires an HMAC-SHA256 signature over (did, pedido, normalized spec) using a
-    KEY that does NOT live in the repo: read from the `HCMA_HUMANO_HMAC_KEY` environment variable
-    or from a file outside the repo `~/.config/hcma/humano.key`. The agent (me) does not know it.
+Implemented solution (ASYMETRIC signature, domain `procedencia`):
+  - `canal='humano'` requires an asymmetric signature (Ed25519/ML-DSA, active scheme) over
+    (did, pedido, normalized spec) with a PRIVATE key that does NOT live in the repo nor in the
+    runtime (human CLI / signer boundary). The runtime only holds the PUBLIC key: it can VERIFY but
+    NOT sign. The agent (me) cannot forge it.
   - `canal='llm_runtime'` is always UNVERIFIED and remains a candidate; its ceiling is the lowest.
   - `canal='humano_simulado'` is always UNVERIFIED (a simulation does not truly ratify).
 
@@ -29,7 +30,6 @@ Additionally the concrete bugs Fable confirmed are fixed:
 Does NOT touch the core (sqlite_memory.py). It is an ORCHESTRATION layer over skill_lib.
 """
 import hashlib
-import hmac
 import json
 import os
 import sys
@@ -79,40 +79,26 @@ class SealedSpec:
         self.signature = signature
 
 
-# ── human signature (HMAC, key outside the repo, not accessible to the agent) ──────────
-def _human_key():
-    """Signing key of the human actor. NEVER in the repo: env or file outside the repo."""
-    k = os.environ.get("HCMA_HUMANO_HMAC_KEY", "")
-    if k:
-        return k.encode("utf-8")
-    p = os.path.expanduser("~/.config/hcma/humano.key")
-    if os.path.exists(p):
-        return open(p, "rb").read().strip()
-    raise InvalidProvenanceError(
-        "no hay clave humana de ratificación (setear HCMA_HUMANO_HMAC_KEY o ~/.config/hcma/humano.key)")
+# ── human signature (ASIMÉTRICA: privada fuera del runtime, pública para verificar) ──
+def _payload_human(did, request, spec):
+    """The exact object the human signs: (did, pedido, spec). Enters the signature domain."""
+    return {"did": did, "pedido": request, "spec": spec}
 
 
-def _message_human(did, request, spec):
-    return normalize({"did": did, "pedido": request, "spec": spec}).encode("utf-8")
+def _sign_human(did, request, spec, private_key_bytes=None):
+    """Signs (did, pedido, spec) under dominio `procedencia` with the human PRIVATE key.
 
-
-def _sign_human(did, request, spec):
-    import hmac as _hmac
-    return _hmac.new(_human_key(), _message_human(did, request, spec), hashlib.sha256).hexdigest()
+    The private key is passed explicitly (human CLI) or loaded from the signer boundary; the
+    runtime NEVER calls this (it has no private key)."""
+    import asymmetric_signature as FA
+    return FA.sign("procedencia", _payload_human(did, request, spec),
+                   private_key_bytes=private_key_bytes)
 
 
 def _verify_signature_human(did, request, spec, signature):
-    import hmac as _hmac
-    expected = _message_human(did, request, spec)
-    try:
-        dada = bytes.fromhex(signature) if isinstance(signature, str) and len(signature) == 64 else b""
-    except ValueError:
-        dada = b""  # firma no-hex (p.ej. 'z'*64 o 'é'*64): se trata como inválida, no como excepción
-    ok = _hmac.compare_digest(
-        _hmac.new(_human_key(), expected, hashlib.sha256).digest(),
-        dada,
-    )
-    return ok
+    """Verifies with the PUBLIC key only (the runtime cannot sign). False on any edit."""
+    import asymmetric_signature as FA
+    return FA.verify("procedencia", _payload_human(did, request, spec), signature)
 
 
 # ── events in memory (ledger) ────────────────────────────────────────────
@@ -150,9 +136,9 @@ def sellar_spec_llm(m, request, spec):
 def seal_human_ratification(m, request, did, spec, signature):
     """Seals a real HUMAN ratification. ONLY channel that can reach VERIFIED.
 
-    Requires a valid HMAC signature over (did, pedido, spec) with the external key. If the
+    Requires a valid ASYMMETRIC signature over (did, pedido, spec) with the human private key. If the
     signature is not valid, NOTHING is written (no authority is minted). The agent cannot fabricate
-    the signature.
+    the signature (it only holds the public key).
     """
     if not _verify_signature_human(did, request, spec, signature):
         raise InvalidProvenanceError("firma humana inválida (no se puede ratificar sin el actor externo)")

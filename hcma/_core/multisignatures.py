@@ -49,12 +49,12 @@ def generate_key_pair():
     return priv_pem, pub.hex()
 
 
-def pubkey_valid(pub_hex):
-    """Is `pub_hex` a well-formed public key for the ACTIVE scheme (hex)?"""
-    if not isinstance(pub_hex, str) or len(pub_hex) != SS.public_key_size() * 2:
+def pubkey_valid(pub_hex, scheme=None):
+    """Is `pub_hex` a well-formed public key for `scheme` (default: ACTIVE scheme)?"""
+    if not isinstance(pub_hex, str) or len(pub_hex) != SS.public_key_size(scheme) * 2:
         return False
     try:
-        SS.get()["load_public"](bytes.fromhex(pub_hex))
+        SS.get(scheme)["load_public"](bytes.fromhex(pub_hex))
         return True
     except (ValueError, TypeError, SS.SignatureSchemeError):
         return False
@@ -93,12 +93,18 @@ def hash_proposal_change_quorum(n, proposed_by, quorum_actual, proposal_timestam
 
 
 def hash_proposal_action_governed(action_type, objective, reason, quorum, proposed_by,
-                                     proposal_timestamp):
+                                     proposal_timestamp, payload=None):
     """Binding hash of a GOVERNED ACTION (security-degrading: rehabilitate incident,
-    remove agent, install/wire tool). Reuses the vote domain separation."""
+    remove agent, install/wire tool). Reuses the vote domain separation.
+
+    `payload` (mitigation / {tool, input_schema, descripcion, riesgo} / reason) is included
+    CANONICALLY so a signed vote binds the EXACT action parameters — not just
+    (tipo, objetivo, motivo, quorum, autor, ts). Sin esto, dos propuestas con el mismo
+    (tipo, objetivo, motivo, quorum, autor, ts) pero distinto `payload` tendrían el mismo hash."""
     return compute_proposal_hash(DOMAIN_VOTE_ACTION, {
         "tipo_accion": action_type, "objetivo": objective, "motivo": reason,
         "quorum": quorum, "propuesta_por": proposed_by, "ts_propuesta": proposal_timestamp,
+        "payload": payload or {},
     })
 
 
@@ -179,14 +185,17 @@ def sign_ratification(theorem, declaration_hash, state, language, note, author, 
 
 @_accept_legacy_ratification_keywords
 def verify_ratification(theorem, declaration_hash, state, language, note, author,
-                        signature_hex, pub_hex):
-    """Verify a spec-ratification signature against the validator's explicit public key."""
-    if not pubkey_valid(pub_hex):
+                        signature_hex, pub_hex, scheme=None):
+    """Verify a spec-ratification signature against the validator's explicit public key.
+
+    `scheme` (default: ACTIVE scheme) debe coincidir con el esquema registrado en la atestación,
+    para que el snapshot se verifique contra el esquema con el que se FIRMÓ (no el del runner)."""
+    if not pubkey_valid(pub_hex, scheme=scheme):
         return False
-    if not isinstance(signature_hex, str) or len(signature_hex) != SS.signature_size() * 2:
+    if not isinstance(signature_hex, str) or len(signature_hex) != SS.signature_size(scheme) * 2:
         return False
     try:
-        pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
+        pub = SS.get(scheme)["load_public"](bytes.fromhex(pub_hex))
         pub.verify(bytes.fromhex(signature_hex),
                    message_ratification(theorem, declaration_hash, state, language, note, author))
         return True

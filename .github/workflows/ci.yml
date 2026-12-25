@@ -18,23 +18,49 @@ jobs:
     name: Core Python suite + attestation (gating)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # fetch-depth: 0 para bajar tags: el gate out-of-tree usa `git describe --tags`
+          # (sin esto, el shallow clone no trae tags y cae en silencio al bootstrap).
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends texlive-latex-recommended
+          sudo apt-get install -y --no-install-recommends texlive-latex-recommended bubblewrap
+          # bwrap (calculator/skill_lib/run_sandboxed) usa --unshare-all (user namespace). En
+          # Ubuntu 24.04 el sysctl apparmor_restrict_unprivileged_userns=1 puede bloquear el
+          # --unshare-user; el perfil AppArmor de bubblewrap cubre el caso habitual, pero relajamos
+          # best-effort para no depender de la config del runner (si falla, lo revela el pytest).
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           python3 -m pip install --upgrade pip
-          python3 -m pip install -r requirements.txt
+          python3 -m pip install --require-hashes -r requirements.lock
           python3 -m pip install pytest coverage
+      - name: Cache Lean (elan)
+        id: cache-lean
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('spec/lean/lean-toolchain') }}
+      - name: Install Lean (elan)
+        if: steps.cache-lean.outputs.cache-hit != 'true'
+        run: |
+          # (#262 follow-up, supply-chain) pin por SHA-256 del instalador + URL a COMMIT FIJO
+          # (no rama móvil): la cache protege velocidad, NO integridad. Un commit de rutina upstream
+          # no rompe CI por cache miss; el operador actualiza commit+hash al verificar un cambio.
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/a39a93da45933cf1244b1cda1a300b5804366a15/elan-init.sh -o /tmp/elan-init.sh
+          echo "4e745b036b1b79a11c88efd607032cf10bf81ed51eada7a8428078975cb26727  /tmp/elan-init.sh" | sha256sum -c -
+          sh /tmp/elan-init.sh -y --default-toolchain "$(cat spec/lean/lean-toolchain)"
+      - name: Add elan to PATH
+        run: echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Run test suite with coverage
         run: |
           COVERAGE_PROCESS_START=pyproject.toml coverage run --parallel-mode -m pytest -q
           coverage combine
           coverage report -m
-      - name: Attestation (signature + pin, fail-closed)
+      - name: Attestation (signature + pin, bootstrap-hardened)
         env:
           HCMA_ATTEST_PUB_FP: ${{ secrets.HCMA_ATTEST_PUB_FP }}
         run: |
@@ -42,26 +68,60 @@ jobs:
             echo "ERROR: definí HCMA_ATTEST_PUB_FP (fingerprint de la clave de atestación) en Secrets" >&2
             exit 1
           fi
-          python3 hcma_attest.py --check --require-signature --pin "$HCMA_ATTEST_PUB_FP"
+          # Bootstrap-hardening (#182): verificar el árbol ACTUAL con una copia de hcma_attest.py
+          # del TAG anterior (out-of-tree), de modo que un commit que manipule hcma_attest.py o
+          # asymmetric_signature.py falle contra el verificador viejo. Fallback a la copia actual
+          # si aún no existe un tag con --root (bootstrap inicial).
+          PREV_TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+          if [ -n "$PREV_TAG" ] && git show "$PREV_TAG:hcma_attest.py" > /tmp/attest_prev.py 2>/dev/null \
+               && grep -q -- '--root' /tmp/attest_prev.py; then
+            echo "verificando con hcma_attest.py del tag $PREV_TAG (out-of-tree)"
+            python3 /tmp/attest_prev.py --check --root . --require-signature --pin "$HCMA_ATTEST_PUB_FP"
+          else
+            echo "sin tag previo con --root: verificando con la copia actual (bootstrap inicial)"
+            python3 hcma_attest.py --check --require-signature --pin "$HCMA_ATTEST_PUB_FP"
+          fi
+      - name: Ratification snapshot (informativo, 2B)
+        env:
+          HCMA_RATIFY_PUBKEYS: ${{ secrets.HCMA_RATIFY_PUBKEYS }}
+        run: |
+          # 2B: gate de cobertura del spec Lean. NO bloqueante (informativo) hasta cubrir el
+          # piso de Fase 1 (66 declaraciones con significado firmadas); pasará a gating cuando el
+          # snapshot base esté completo y el secret HCMA_RATIFY_PUBKEYS fije las pubkeys autorizadas.
+          SNAP="spec/lean/HCMA.ratifications.json"
+          if [ ! -f "$SNAP" ]; then
+            echo "ℹ️  sin snapshot de ratificaciones aún (Fase 1 de 2B en curso)."
+            exit 0
+          fi
+          # Fail-closed: una vez que el snapshot existe, exige pubkeys autorizadas (no degrada a exit 0).
+          if [ -z "$HCMA_RATIFY_PUBKEYS" ]; then
+            echo "ERROR: HCMA_RATIFY_PUBKEYS no definido (pubkeys autorizadas para --check-snapshot)" >&2
+            exit 1
+          fi
+          python3 architecture/scripts/ratification_coverage.py \
+            --check-snapshot "$SNAP" --pubkeys "$HCMA_RATIFY_PUBKEYS"
 
   bandit:
     name: Bandit SAST (Python security)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install bandit
         run: python3 -m pip install --upgrade bandit
       - name: Run bandit (HIGH severity gates)
-        run: bandit -r architecture/scripts architecture/dashboard hcma/ -lll
+        run: |
+          bandit -r architecture/scripts architecture/dashboard architecture/firecracker architecture/px-motor architecture/deploy hcma/ hcma_attest.py upgrade_architecture.py -lll
+          # hcma-ctl es Python (sudo NOPASSWD, root) sin extensión .py: por stdin Bandit no aplica el glob *.py
+          bandit -lll - < architecture/deploy/hcma-ctl
 
   semgrep:
     name: Semgrep SAST
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Run semgrep (non-blocking)
         continue-on-error: true
         run: |

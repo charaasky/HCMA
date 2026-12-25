@@ -165,7 +165,7 @@ def test_mcp_forwards_bound_epoch_and_nonce():
         result = mf.request({"tipo": "pedir_egreso", "intent": INTENT_MCP_CANON})
     check("mcp reenvía nonce y época firmados", result.get("ok") is True
           and send.call_count == 1 and send.call_args.kwargs.get("nonce") == nonce
-          and send.call_args.kwargs.get("epoca") == _EPOCH)
+          and send.call_args.kwargs.get("epoch") == _EPOCH)
     m.close()
 
 

@@ -45,6 +45,16 @@ a vendored copy in CI, or the external auditor's checkout) — NOT by the very c
 verification, which an attacker could modify to skip its own checks. REGLA DE PROCEDIMIENTO: la
 verificación autoritativa debe ejecutar una copia de `hcma_attest.py` obtenida FUERA del árbol bajo
 verificación.
+
+Self-contained verification (issue #182): `--check` does NOT import the signing shim
+(`hcma._core.asymmetric_signature` / `signature_scheme`), which lives INSIDE the audited tree and
+which a write-capable attacker could patch to always return True. `verify_signature` reimplements
+the public-key check INLINE using only `cryptography` (an external, site-installed dependency, not
+our code), inferring the scheme from the public-key length recorded in the .sig. This narrows the
+bootstrap attack from "patch any of hcma_attest.py / asymmetric_signature.py / signature_scheme.py"
+to "patch hcma_attest.py alone" — which is exactly the single point the out-of-tree-copy rule above
+already covers. The SIGNING half (`--sign`) still uses the shim: it runs as a human with the private
+key, outside the agent runtime.
 """
 import argparse
 import hashlib
@@ -54,8 +64,31 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-MANIFEST = os.path.join(ROOT, "MANIFEST.sha256")
-SIG = MANIFEST + ".sig"
+
+
+def _manifest_path(root):
+    return os.path.join(root, "MANIFEST.sha256")
+
+
+def _sig_path(root):
+    return _manifest_path(root) + ".sig"
+
+
+def _set_root(root):
+    """Re-apunta el tool a un árbol objetivo arbitrario (issue #182, bootstrap-hardening).
+
+    Permite que una copia INDEPENDIENTE de `hcma_attest.py` (tag previo / copia vendorizada en CI /
+    checkout del auditor) audite un directorio DISTINTO vía `--root <path>`. Sin esto el tool solo
+    podía escanear su propio directorio, lo que hacía inaplicable en CI la regla de copia out-of-tree.
+    """
+    global ROOT, MANIFEST, SIG
+    ROOT = os.path.abspath(root)
+    MANIFEST = _manifest_path(ROOT)
+    SIG = _sig_path(ROOT)
+
+
+MANIFEST = _manifest_path(ROOT)
+SIG = _sig_path(ROOT)
 ATTEST_DOMAIN = "attestacion"
 DEFAULT_ATTEST_KEY = os.path.expanduser("~/.config/hcma/attest_mldsa44.key")
 BASES = ("architecture", "hcma", "spec", "tests")
@@ -63,7 +96,7 @@ EXCLUDED_DIRS = {"__pycache__", ".deps", ".git", "arquitectura", "arquitectura.o
                  "node_modules", ".venv", "venv", ".pytest_cache", ".mypy_cache", ".ruff_cache",
                  "rootfs-firecracker", "rootfs-lean"}  # build artifacts (rootfs Debian de build_*.sh)
 
-# Archivos PINEADOS que también deben quedar en la atestación (no matchean .py/.sh/.lean/.tla):
+# Archivos PINEADOS que también deben quedar en la atestación (no matchean .py/.sh/.lean/.tla/.service):
 # el manifiesto del modelo dense (revision + hash por archivo), los datasets congelados de #117 y la
 # FRONTERA DE CONFIANZA del deploy (hcma-ctl + sudoers, sin extensión). Si no existen aún se omiten;
 # una vez commiteados, se cubren.
@@ -72,12 +105,19 @@ PINNED = (
     "architecture/benchmark/data/issue117_seed.json",
     # manifiesto por declaración del spec Lean (explicar_lean): el monitor lo consulta al ratificar.
     "spec/lean/HCMA.declarations.json",
+    # snapshot firmado de ratificaciones (2B): commiteado + re-verificado en CI (--check-snapshot).
+    "spec/lean/HCMA.ratifications.json",
     # Frontera de confianza del deploy (helper privilegiado + sudoers): sin extensión .py/.sh,
     # el scan por extensión no las cubre; pinearlas evita que un cambio en el gate de hcma-ctl
     # o en los sudoers pase desapercibido para la atestación.
     "architecture/deploy/hcma-ctl",
     "architecture/deploy/sudoers.hcma-dashboard",
     "architecture/deploy/sudoers.hcma-monitor",
+    # Superficie de contención del microVM (#191): config.json (red/readonly/pci/smt) y
+    # auditd.rules (señal fuera de banda) no matchean las extensiones del scan; pinearlas evita
+    # que un cambio en el boundary pase desapercibido. Las .service se cubren por extensión.
+    "architecture/firecracker/config.json",
+    "architecture/firecracker/auditd.rules",
     # Infraestructura de test/CI (vive en la raíz, fuera de BASES): definir qué significa "verde"
     # también debe estar atestado. Si alguien cambia el collector pytest, la config de pytest, o los
     # workflows de CI, cambia qué se ejecuta y qué se da por verificado, sin tocar el código.
@@ -114,7 +154,7 @@ def _scan():
                 p = os.path.join(dirpath, fn)
                 if os.path.islink(p):
                     continue
-                if fn.endswith((".py", ".sh", ".lean", ".tla")):
+                if fn.endswith((".py", ".sh", ".lean", ".tla", ".service")):
                     rel = os.path.relpath(p, ROOT)
                     with open(p, "rb") as fh:
                         files[rel] = hashlib.sha256(fh.read()).hexdigest()
@@ -129,10 +169,21 @@ def _scan():
     return files
 
 
+# Topes ABSOLUTOS de atestación (defensa en profundidad, v0.2.0): el umbral RELATIVO del 10% en
+# generate() puede dejar pasar un artefacto de build moderado; estos topes duros lo frenan
+# fail-closed. Ajustables por env SOLO para incorporaciones legítimas grandes (nunca silencioso).
+def _max_attested_files():
+    return int(os.environ.get("HCMA_ATTEST_MAX_FILES", "800"))
+
+
+def _max_attested_delta():
+    return int(os.environ.get("HCMA_ATTEST_MAX_DELTA", "100"))
+
+
 def generate():
-    # Guard no bloqueante: si el conteo de archivos cambia mucho vs. el manifest existente, avisar.
-    # Evita inflar la atestación por un árbol de build-artifact colado (p.ej. rootfs-lean/ con
-    # cientos de .py/.sh) que `_scan()` no excluya y que `--sign` a ciegas aceptaría.
+    # Guard fail-closed: si el conteo excede el techo absoluto, o el delta supera el tope absoluto
+    # (o el relativo 10%), se ABORTA. Evita firmar a ciegas un árbol con un artefacto de build colado
+    # (p.ej. rootfs-lean/ con cientos de .py/.sh) que `_scan()` no excluya.
     prev = 0
     if os.path.isfile(MANIFEST):
         try:
@@ -142,12 +193,19 @@ def generate():
             prev = 0
     manifest = {"schema": 1, "commit": _git_commit(), "files": _scan()}
     cur = len(manifest["files"])
+    _max_files = _max_attested_files()
+    if cur > _max_files:
+        print(f"❌ {cur} archivos > techo absoluto {_max_files}: posible artefacto de build colado. "
+              f"Revisá EXCLUDED_DIRS/BASES o ajustá HCMA_ATTEST_MAX_FILES.", file=sys.stderr)
+        raise SystemExit(2)
     if prev and cur:
         delta = abs(cur - prev)
-        if delta > max(50, prev // 10):
-            print(f"WARNING: el conteo de archivos cambió mucho ({prev} → {cur}, Δ {delta}). "
-                  f"Revisá que no se haya incluido un árbol de build-artifact (EXCLUDED_DIRS).",
-                  file=sys.stderr)
+        _max_delta = _max_attested_delta()
+        if delta > _max_delta or delta > max(50, prev // 10):
+            print(f"❌ delta de archivos {delta} excede el tope (absoluto {_max_delta} / relativo 10%): "
+                  f"posible artefacto de build colado. Revisá EXCLUDED_DIRS/BASES o ajustá "
+                  f"HCMA_ATTEST_MAX_DELTA.", file=sys.stderr)
+            raise SystemExit(2)
     with open(MANIFEST, "w") as f:
         json.dump(manifest, f, sort_keys=True, indent=1)
     print(f"MANIFEST.sha256 escrito: commit={manifest['commit']} · {cur} archivos")
@@ -159,8 +217,9 @@ def generate():
 def _import_signing():
     """Importa la capa de firma (hcma._core.asymmetric_signature + signature_scheme).
 
-    Devuelve (FA, SS) o (None, None) si no está disponible (sin `cryptography` / sin el paquete).
-    La importación es OPCIONAL: la integridad de archivos (--check sin firma) sigue siendo stdlib.
+    SOLO la usa el camino de FIRMA (`--sign`): un humano con la clave privada, fuera del runtime
+    del agente. Devuelve (FA, SS) o (None, None) si no está disponible (sin `cryptography` / sin el
+    paquete). La VERIFICACIÓN (`--check`) NO pasa por acá: usa `_verify_inline` (issue #182).
     """
     try:
         if ROOT not in sys.path:
@@ -188,11 +247,76 @@ def _fingerprint(pub_hex):
     return hashlib.sha256(bytes.fromhex(pub_hex)).hexdigest()
 
 
-def sign(manifest_path=MANIFEST, sig_path=SIG, private_key_path=None):
+# ─────────────────────────────────────────────────────────────────────────────
+# Verificación INLINE (issue #182): el verificador NO importa hcma._core.* (que vive
+# DENTRO del árbol verificado y un atacante con escritura podría parchear para que
+# siempre valide). Reimplementa el check de clave pública con `cryptography` (dep
+# externa instalada, no nuestro código). El esquema se infiere por la longitud de la
+# clave pública del .sig, NUNCA por HCMA_SIGNATURE_SCHEME (que un atacante podría fijar).
+# ─────────────────────────────────────────────────────────────────────────────
+# Longitudes de clave pública (bytes) → esquema (FIPS 204 ML-DSA niveles + ed25519 legacy).
+_PUB_LEN_SCHEMES = {32: "ed25519", 1312: "mldsa44", 1952: "mldsa65", 2592: "mldsa87"}
+
+
+def _action_message(domain, payload):
+    """Serialización canónica firmada: espejo de asymmetric_signature.action_message con
+    domain-separation SIEMPRE activa (comportamiento de runtime; un firmado sin dominio sería una
+    configuración rota que acá se rechaza fail-closed)."""
+    body = json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False)
+    return f"{domain}::{body}".encode("utf-8")
+
+
+def _public_key_from_bytes(pub_bytes):
+    """Devuelve el objeto de clave pública de `cryptography` para el esquema inferido por la
+    longitud de `pub_bytes`. Levanta ValueError si la longitud no corresponde a ningún esquema;
+    devuelve None si el esquema existe pero no se puede cargar acá (p.ej. ML-DSA sin `cryptography`
+    >= 45)."""
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    n = len(pub_bytes)
+    if n == 32:
+        return ed25519.Ed25519PublicKey.from_public_bytes(pub_bytes)
+    if n not in _PUB_LEN_SCHEMES:
+        raise ValueError(f"longitud de clave pública no reconocida: {n} bytes")
+    try:
+        from cryptography.hazmat.primitives.asymmetric import mldsa
+    except ImportError:
+        mldsa = None
+    if mldsa is None:
+        return None
+    if n == 1312:
+        return mldsa.MLDSA44PublicKey.from_public_bytes(pub_bytes)
+    if n == 1952:
+        return mldsa.MLDSA65PublicKey.from_public_bytes(pub_bytes)
+    if n == 2592:
+        return mldsa.MLDSA87PublicKey.from_public_bytes(pub_bytes)
+    raise ValueError(f"longitud de clave pública no reconocida: {n} bytes")
+
+
+def _verify_inline(pub_bytes, message, signature_bytes):
+    """Verifica `signature_bytes` sobre `message` con `pub_bytes`, sin importar hcma._core.*.
+
+    Devuelve True (válida), False (inválida) o None (no se pudo verificar acá: sin ML-DSA)."""
+    from cryptography.exceptions import InvalidSignature
+    try:
+        key = _public_key_from_bytes(pub_bytes)
+    except (ValueError, TypeError):
+        return False
+    if key is None:
+        return None
+    try:
+        key.verify(signature_bytes, message)
+        return True
+    except (ValueError, InvalidSignature):
+        return False
+
+
+def sign(manifest_path=None, sig_path=None, private_key_path=None):
     """Firma el manifest bajo el dominio `attestacion` y escribe `sig_path` (JSON autodescriptivo).
 
     Devuelve el dict de la firma {schema, commit, domain, firma, pub}. Levanta si no hay clave o
     si no está disponible la capa de firma (cryptography / paquete hcma)."""
+    manifest_path = manifest_path or MANIFEST
+    sig_path = sig_path or SIG
     FA, _SS = _import_signing()
     if FA is None:
         raise RuntimeError(
@@ -220,11 +344,12 @@ def sign(manifest_path=MANIFEST, sig_path=SIG, private_key_path=None):
     return sig
 
 
-def verify_signature(manifest, sig_path=SIG):
+def verify_signature(manifest, sig_path=None):
     """Verifica la firma sobre `manifest` contra la clave pública del .sig. Nunca lanza.
 
     Devuelve {firmada, valida, pub, fingerprint, error}. `valida` es True/False/None (None = no se
     pudo verificar acá, p.ej. sin cryptography; NO es un PASS)."""
+    sig_path = sig_path or SIG
     out = {"firmada": False, "valida": None, "pub": None, "fingerprint": None, "error": None}
     if not os.path.isfile(sig_path):
         return out
@@ -249,17 +374,22 @@ def verify_signature(manifest, sig_path=SIG):
         out["valida"] = False
         out["error"] = "clave pública no es hex válido"
         return out
-    FA, SS = _import_signing()
-    if FA is None:
-        out["valida"] = None
-        out["error"] = "no verificada acá (falta cryptography: pip install -e .[full])"
-        return out
+    # Verificación INLINE (issue #182): NO se importa el shim hcma._core.* del árbol (un atacante
+    # con escritura podría parchear asymmetric_signature.verify / signature_scheme.verify para que
+    # siempre devuelva True). Se verifica con `cryptography` directamente, infiriendo el esquema por
+    # la longitud de la clave pública del .sig.
     try:
-        msg = FA.action_message(ATTEST_DOMAIN, _signature_payload(manifest))
-        ok = SS.verify(None, bytes.fromhex(pub), msg, bytes.fromhex(signature))
-    except Exception as e:
+        msg = _action_message(ATTEST_DOMAIN, _signature_payload(manifest))
+        pub_bytes = bytes.fromhex(pub)
+        sig_bytes = bytes.fromhex(signature)
+    except ValueError as e:
         out["valida"] = False
-        out["error"] = str(e)
+        out["error"] = f"firma o clave pública no es hex válido: {e}"
+        return out
+    ok = _verify_inline(pub_bytes, msg, sig_bytes)
+    if ok is None:
+        out["valida"] = None
+        out["error"] = "no verificada acá (falta cryptography o soporte ML-DSA)"
         return out
     out["valida"] = ok
     if not ok:
@@ -340,7 +470,12 @@ def main(argv):
                     help="con --check: exit 3 si MANIFEST.sha256.sig está ausente")
     ap.add_argument("--pin", default=os.environ.get("HCMA_ATTEST_PUB_FP", ""),
                     help="fingerprint esperado (sha256 de la clave pública); desajuste => exit 3")
+    ap.add_argument("--root", default=None,
+                    help="auditar un árbol DISTINTO del directorio del script: una copia out-of-tree "
+                         "(tag previo / copia vendorizada / auditor) verifica el repo objetivo (#182)")
     a = ap.parse_args(argv)
+    if a.root:
+        _set_root(a.root)
     if a.generate:
         generate()
         return 0

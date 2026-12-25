@@ -203,7 +203,7 @@ def validate_request(meta, body, hosts):
             raise BlockedRequest("body is missing or exceeds the limit")
         try:
             obj = json.loads(body.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             raise BlockedRequest("body is not valid JSON")
         if not isinstance(obj, dict):
             raise BlockedRequest("body must be a JSON object")
@@ -301,7 +301,12 @@ def _send_upstream(req, key, resolver=None, ssl_context=None):
         t = time.monotonic()
         ips = resolver(req["host"], req["port"])
         st["dns_ms"] = (time.monotonic() - t) * 1000
-        conn = _ConnPinned(req["host"], req["port"], ips[0], ctx, req["timeout_s"], st)
+        # (issue #225) la conexión/TLS se acotan al tiempo RESTANTE tras el DNS, no al timeout
+        # total: una resolución lenta ya no regala otro timeout_s completo a connect()/TLS.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise socket.timeout("total deadline exceeded after DNS")
+        conn = _ConnPinned(req["host"], req["port"], ips[0], ctx, remaining, st)
         headers = {"accept": "application/json", "user-agent": "hcma-llm-egress/" + VERSION,
                    "connection": "close"}
         headers.update(req["headers"])
@@ -310,12 +315,23 @@ def _send_upstream(req, key, resolver=None, ssl_context=None):
         t_req = time.monotonic()
         conn.request(req["method"], req["path"], body=body, headers=headers)
         st["phase"] = "response"
+        # (issue #225) deadline no inflable: una vez conectado (conn.request), acotar cada
+        # read al tiempo RESTANTE en vez de reiniciar el timeout total. conn.sock es None antes
+        # de conectar, por eso setttimeout se aplica sólo cuando el socket ya existe.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise socket.timeout("total deadline exceeded before response")
+        if conn.sock is not None:
+            conn.sock.settimeout(remaining)
         resp = conn.getresponse()
         st["ttfb_ms"] = (time.monotonic() - t_req) * 1000
         chunks, total = [], 0
         while True:
-            if time.monotonic() > deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 raise socket.timeout("total deadline exceeded while reading response")
+            if conn.sock is not None:
+                conn.sock.settimeout(remaining)
             fact = resp.read(65536)
             if not fact:
                 break
@@ -493,11 +509,18 @@ def main():
             except OSError:
                 continue
             if not sem.acquire(blocking=False):
+                # (#230) fijar timeout de escritura y cerrar en finally: un peer que no drena no debe
+                # bloquear el hilo accept() ni filtrar el FD si send falla.
                 try:
+                    conn.settimeout(2.0)
                     P.send_frame(conn, {"ok": False, "stage": "saturado", "error": "too many connections"})
-                    conn.close()
-                except OSError:
+                except (OSError, P.ProtoError):
                     pass
+                finally:
+                    try:
+                        conn.close()
+                    except OSError:
+                        pass
                 continue
             threading.Thread(target=_serve_connection, args=(conn, uids, sem), daemon=True).start()
     finally:

@@ -29,6 +29,9 @@ FAIL = 0
 if not os.path.isdir(os.path.join(DEP, "openfoam")):
     print("SKIP: .deps/openfoam ausente (clean checkout)")
     sys.exit(0)
+if not CNX.sandbox_available():
+    print("SKIP: bwrap ausente (dependencia del sandbox openfoam)")
+    sys.exit(0)
 
 
 def check(name, cond, detail=""):

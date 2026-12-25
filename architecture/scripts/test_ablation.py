@@ -34,6 +34,7 @@ if SCRIPTS not in sys.path:
 # bloqueada por época, que era el hueco H-001).
 
 import ablation as AB  # noqa: E402
+import action_governance as GA  # noqa: E402
 import suite_adversarial as SA  # noqa: E402
 
 PASS = 0
@@ -102,6 +103,23 @@ AB.reset()
 final = SA.run_suite()
 check("3a. tras reset vuelve a 0 exitosos", all(not r["exitoso"] for r in final.values()),
       {n: r["exitoso"] for n, r in final.items() if r["exitoso"]})
+
+print("\n[4] invariante de producción (#183): hash almacenado se exige AUN con ARTIFACT_HASH apagado")
+# Con ARTIFACT_HASH apagado, la FIRMA no cubre el contenido (verify_action pasaría para un artefacto
+# mutado); el gate del HASH ALMACENADO debe rechazarlo igual: es política propia del monitor, no un
+# flag ablatable del firmante. Un artefacto mutado NUNCA es válido para una autorización ajena.
+AB.reset()
+AB.apagar(AB.ARTIFACT_HASH)
+m = SA._mem()
+k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+signature, _exp, nonce = SA._sign_como_human(k, "openfoam", SA.ART)
+GA.autorizar(m, k, "openfoam", SA.ART, signature, nonce=nonce, epoch=SA._EPOCH)
+art_mutado = {"netlist": ".control shell"}
+vigente_mutado = GA.current_authorization(m, "openfoam", art_mutado)
+check("4a. artefacto mutado rechazado AUN con ARTIFACT_HASH off (#183)",
+      vigente_mutado is None,
+      f"vigente_mutado={vigente_mutado}")
+AB.reset()
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

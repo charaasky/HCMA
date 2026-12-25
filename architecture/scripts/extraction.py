@@ -14,10 +14,9 @@ interface and, without that, falls back to a text-layer fallback marked as "low 
 import base64, json, os, re, shutil, sys
 from urllib.request import Request, urlopen
 
-import fitz  # pymupdf
-
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from prototype import call_llm, parse_json, MODEL, call_vision
+import fitz_worker  # _fallback_pdf / _vision (render) aislados en bwrap (PDFs externos)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -140,16 +139,11 @@ SYS_VISION = (
 
 
 def _vision(path_pdf, paginas=None, dpi=150):
-    """Real mathematical OCR with a multimodal LLM: renders PDF pages to PNG and the model
-    transcribes the equations to LaTeX. Requires neither Mathpix nor Nougat, only OpenRouter."""
-    doc = fitz.open(path_pdf)
-    if paginas is None:
-        paginas = list(range(min(doc.page_count, 6)))
-    imgs_b64 = []
-    for i in paginas:
-        if 0 <= i < doc.page_count:
-            pix = doc[i].get_pixmap(dpi=dpi)
-            imgs_b64.append(base64.b64encode(pix.tobytes("png")).decode())
+    """Real mathematical OCR with a multimodal LLM: renders PDF pages to PNG (via fitz_worker, bwrap)
+    and the model transcribes the equations to LaTeX. Requires neither Mathpix nor Nougat, only OpenRouter."""
+    data = fitz_worker.render_pages(path_pdf, paginas=paginas, dpi=dpi)
+    paginas = data["paginas"]
+    imgs_b64 = [img["png_b64"] for img in data["images"]]
     out = parse_json(call_vision(SYS_VISION, imgs_b64))
     out["motor"] = "vision"
     out["paginas"] = paginas
@@ -157,17 +151,8 @@ def _vision(path_pdf, paginas=None, dpi=150):
 
 
 def _fallback_pdf(path_pdf):
-    """PDF text layer: extracts equation-like lines (low quality)."""
-    doc = fitz.open(path_pdf)
-    lines = []
-    for page in doc:
-        for l in page.get_text().splitlines():
-            if re.search(r"[=×÷√∑∫±·]|[α-ωΑ-Ω]|\b(MPa|kN|mm|cm|m²|mm²|kPa)\b", l):
-                lines.append(l)
-    return {"motor": "fallback_texto", "calidad": "baja",
-            "ecuaciones_candidatas": lines[:50], "nota":
-            "Ecuaciones reconstruidas de la capa de texto del PDF (se pierde la estructura "
-            "simbólica). Para exactitud usar LaTeX (camino 1) o un OCR matemático real."}
+    """PDF text layer: extracts equation-like lines (low quality), aislado en bwrap."""
+    return fitz_worker.fallback_pdf(path_pdf)
 
 
 def extract_ecuaciones_pdf(path_pdf, motor="auto", paginas=None):

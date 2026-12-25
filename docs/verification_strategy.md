@@ -20,7 +20,7 @@ HCMA usa **tres** herramientas, cada una en su capa:
 
 | Qué | Valor | Verificado |
 |---|---|---|
-| Teoremas Lean (`spec/lean/HCMA.lean`) | **68** | `grep -c '^theorem '` |
+| Teoremas Lean (`spec/lean/HCMA.lean`) | **103** | `grep -c '^theorem '` |
 | `sorry` | **0** | grep |
 | Axiomas | **1** (`hashFn_injective`, hipótesis criptográfica) | grep |
 | Opaques | **1** (`hashFn`) | grep |

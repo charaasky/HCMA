@@ -74,6 +74,23 @@ def main():
     os.remove(MD.CKP_PUB)
     check("sin checkpoint.pub NO verifica (fail-closed)", MD._verify_checkpoint_signature(ckp) is False)
 
+    # 6) (issue #253) formato autodescriptivo (JSON {"sig", "scheme"}) verifica
+    _write_anchor(tmp, pub_hex, sig, ckp)
+    with open(MD.CKP_SIG, "w") as f:
+        f.write(FA.json.dumps({"sig": sig, "scheme": FA.active_scheme_name()}, sort_keys=True) + "\n")
+    check("formato JSON autodescriptivo verifica", MD._verify_checkpoint_signature(ckp) is True)
+
+    # 7) (issue #253) anti-downgrade: scheme declarado distinto/null/"" al activo => NO verifica
+    for bad in ("ed25519", None, ""):
+        with open(MD.CKP_SIG, "w") as f:
+            f.write(FA.json.dumps({"sig": sig, "scheme": bad}, sort_keys=True) + "\n")
+        check(f"scheme {bad!r} => NO verifica (anti-downgrade)",
+              MD._verify_checkpoint_signature(ckp) is False)
+
+    # 8) (issue #253) retrocompatibilidad: hex crudo legacy (sin metadato) verifica
+    _write_anchor(tmp, pub_hex, sig, ckp)
+    check("hex crudo legacy verifica (retrocompatibilidad)", MD._verify_checkpoint_signature(ckp) is True)
+
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)
 

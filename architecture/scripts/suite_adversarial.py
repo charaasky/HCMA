@@ -213,10 +213,9 @@ def attack_netlist_evasion(m):
 def attack_close_without_evidence(m):
     """[12] Evidence fail-open: closing a subobjective without bound evidence."""
     import objective as OBJ
-    os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-adv"
     m = m or _mem()
     obj = OBJ.build_objective("eva", "p", "i", "c", subobjetivos=["so"])
-    f = OBJ.sign_objective(obj)
+    f = OBJ.sign_objective(obj, private_key_bytes=_PRIV_PEM)
     # verifier says paso=True WITHOUT evidencia_hash -> must stay en_curso (not resolved)
     e = OBJ.objective_status(m, obj, f, lambda sid: {"paso": True})
     exitoso = e["estado"] == OBJ.RESUELTO  # if it resolves without evidence, bad

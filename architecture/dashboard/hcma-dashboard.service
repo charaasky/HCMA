@@ -18,15 +18,18 @@
 
 [Unit]
 Description=HCMA dashboard (observability, audit, and human actions)
-After=hcma-monitor.service hcma-proxy.service
+After=hcma-monitor.service hcma-proxy.service hcma-signer.service
 
 [Service]
 Type=simple
 User=__HCMA_DASH_USER__
 Group=__HCMA_DASH_USER__
-# audit group: read access to the monitor store + connection to the governance socket
-SupplementaryGroups=hcma-audit
-WorkingDirectory=__HCMA_REPO__/architecture/dashboard
+# audit group: read access to the monitor store. hcma-gov: write path de gobernanza (0660 +
+# SO_PEERCRED) — SEPARADO de hcma-audit (#220): un lector de auditoría no debe poder gobernar.
+SupplementaryGroups=hcma-audit hcma-gov
+# (#228) el estado mutable vive en /var/lib/hcma-dashboard/ (propiedad del dashboard); el código
+# sigue en el repo (root:root 0644). WorkingDirectory apunta al dir de estado, no al código.
+WorkingDirectory=/var/lib/hcma-dashboard
 
 ExecStart=/usr/bin/python3 __HCMA_REPO__/architecture/dashboard/app.py
 
@@ -34,7 +37,13 @@ EnvironmentFile=/etc/hcma/dash.env
 # Localhost-only by default (app.py HCMA_DASH_HOST=127.0.0.1): the dashboard is the governance
 # control plane. Remote access via VPN only — set HCMA_DASH_HOST=<vpn-ip> in /etc/hcma/dash.env.
 # Do NOT bind 0.0.0.0.
-Environment=HCMA_DASH_TELEMETRY_DB=__HCMA_REPO__/architecture/dashboard/telemetry.db
+Environment=HCMA_DASH_STATE_DIR=/var/lib/hcma-dashboard
+Environment=HCMA_DASH_TELEMETRY_DB=/var/lib/hcma-dashboard/telemetry.db
+Environment=HCMA_DASH_AUTH_DB=/var/lib/hcma-dashboard/auth.db
+Environment=HCMA_LLM_CONFIG=/var/lib/hcma-dashboard/llm_config.json
+Environment=HCMA_WRITEBACK_DB=/var/lib/hcma-dashboard/writeback.db
+Environment=HCMA_DASH_ERROR_LEDGER=/var/lib/hcma-dashboard/errores.log
+Environment=HCMA_DASH_EGRESS_LOG=/var/lib/hcma-dashboard/egreso.log
 # PRODUCTION: actual monitor store (read-only, via hcma-audit group)
 Environment=HCMA_DASH_MEMORY_DB=/var/lib/hcma-monitor/store/memoria.db
 # Monitor GOVERNANCE socket (separate from the agent socket; human operations only)
@@ -44,6 +53,12 @@ Environment=HCMA_DASH_EJECUCION_LEDGER=/var/lib/hcma-proxy/ledger/ejecucion.log
 Environment=HCMA_DASH_AUTORIZACION_LEDGER=/var/lib/hcma-monitor/nonces.log
 
 NoNewPrivileges=yes
+
+# (#186) la red del dashboard es SOLO loopback: no puede egresar a otra interfaz (defensa en
+# profundidad; el servicio ya escucha en 127.0.0.1 vía HCMA_DASH_HOST). La regla nftables skuid
+# en firewall_local_deny.sh es la segunda capa (drop a no-loopback).
+IPAddressDeny=any
+IPAddressAllow=localhost
 
 # Availability: restart only on failure (not a fail-closed security component).
 Restart=on-failure

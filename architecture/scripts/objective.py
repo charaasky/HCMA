@@ -18,7 +18,7 @@ Fable rules applied:
 
 Structure:
   objetivo:<id>:interpretacion   model: proposes {interpretacion, criterio, subobjetivos}
-  objetivo:<id>:firma            human: HMAC over the interpretation (reuses procedencia._clave_humana)
+  objetivo:<id>:firma            human: ASYMMETRIC signature over the interpretation (domain `objetivo`)
 """
 import os
 import sys
@@ -77,27 +77,18 @@ def build_objective_v2(id_obj, request, interpretacion, criterio, subobjetivos, 
     }
 
 
-def sign_objective(objective):
-    """Signs the objective with the HUMAN KEY (same as manifest). Returns signature hex."""
-    import hmac as _hmac
-    import hashlib
-    message = P.normalize(objective).encode("utf-8")
-    return _hmac.new(P._human_key(), message, hashlib.sha256).hexdigest()
+def sign_objective(objective, private_key_bytes=None):
+    """Signs the objective with the human PRIVATE key (asymmetric, domain `objetivo`).
+
+    `private_key_bytes` is passed explicitly by the human CLI; the runtime never signs."""
+    import asymmetric_signature as FA
+    return FA.sign("objetivo", objective, private_key_bytes=private_key_bytes)
 
 
 def verify_objective(objective, signature):
-    """Verifies the objective signature. False on any criterion/plan edit."""
-    import hmac as _hmac
-    import hashlib
-    if not isinstance(signature, str) or len(signature) != 64:
-        return False
-    message = P.normalize(objective).encode("utf-8")
-    try:
-        dado = bytes.fromhex(signature)
-        expected = _hmac.new(P._human_key(), message, hashlib.sha256).digest()
-        return _hmac.compare_digest(expected, dado)
-    except (ValueError, P.InvalidProvenanceError):
-        return False
+    """Verifies the objective signature with the PUBLIC key only. False on any criterion/plan edit."""
+    import asymmetric_signature as FA
+    return FA.verify("objetivo", objective, signature)
 
 
 def _hash_objective(objective):
@@ -256,12 +247,13 @@ def _needs_open_for(m, so_id):
 
 if __name__ == "__main__":
     from sqlite_memory import HCMAMemorySQLite
-    os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-objetivo-demo"
+    import asymmetric_signature as FA
+    priv = FA.install_test_key()
     obj = build_objective(
         "eva", "simular el espumado de goma EVA",
         "producir una simulación verificada del espumado", "densidad final dentro de ±10%",
         subobjetivos=["modelo_espumado", "datos_reologia", "mesh_molde"])
-    f = sign_objective(obj)
+    f = sign_objective(obj, private_key_bytes=priv)
     print("objetivo firmado:", verify_objective(obj, f))
 
     m = HCMAMemorySQLite(":memory:")

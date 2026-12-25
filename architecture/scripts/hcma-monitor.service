@@ -13,9 +13,9 @@ Description=HCMA monitor (separate state-owning process, fail-closed)
 Type=simple
 User=hcma-monitor
 Group=hcma-monitor
-# Allows the monitor to assign the governance socket to hcma-audit; otherwise its mode remains
-# 0600 and the dashboard cannot connect.
-SupplementaryGroups=hcma-audit hcma-vsock
+# Allows the monitor to assign the governance socket to hcma-gov (write path, #220); otherwise its
+# mode remains 0600 and the dashboard cannot connect. hcma-vsock lets it chown the vsock socket.
+SupplementaryGroups=hcma-audit hcma-vsock hcma-gov
 
 # Monitor entry point: verify the checkpoint, load the store, nonces and epoch, create the
 # socket, and serve IPC. The socket exists only while the process runs.
@@ -29,6 +29,10 @@ Environment=HCMA_MONITOR_SOCK=/run/hcma/monitor.sock
 # revierte. En producción conviene moverla a un directorio de OTRO UID (o firmarla con una clave
 # que el monitor no tenga); acá al menos queda configurada y no opt-in.
 Environment=HCMA_ANCLA_PATH=/var/lib/hcma-monitor/ancla.log
+# (#220) SO_PEERCRED de gobernanza: el monitor resuelve el UID autorizado del dashboard desde el
+# mismo uids.env que escribe hcma-setup.sh (HCMA_DASH_UID). El '-' evita fallar si falta el archivo
+# (entonces solo el monitor puede gobernar, fail-closed).
+EnvironmentFile=-/etc/hcma/uids.env
 
 # systemd creates /run/hcma with the monitor UID and mode 0711, allowing hcma-audit to traverse
 # it to reach the socket, and removes it when the service stops.

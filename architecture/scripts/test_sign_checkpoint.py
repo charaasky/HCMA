@@ -59,12 +59,63 @@ def _run_scheme(scheme):
     check(f"{scheme}: firma verifica contra pública derivada", ok_verif)
 
 
+def _test_generate_key():
+    """(issue #224) _generate_key es atómica (O_EXCL 0600) y tolera PRIVATE_PATH sin subdirectorio."""
+    old = SC.PRIVATE_PATH
+    try:
+        tmp = tempfile.mkdtemp()
+        priv = os.path.join(tmp, "sub", "privada.key")
+        SC.PRIVATE_PATH = priv
+        priv_pem, pub_hex = SC._generate_key()
+        check("generate_key: privada 0600", (os.stat(priv).st_mode & 0o777) == 0o600)
+        check("generate_key: pública derivable", pub_hex == FA.derive_public_hex(priv_pem))
+        try:
+            SC._generate_key()
+            check("generate_key: segunda vez => FileExistsError", False, "no lanzó")
+        except FileExistsError:
+            check("generate_key: segunda vez => FileExistsError", True)
+
+        # PRIVATE_PATH sin subdirectorio: os.makedirs("") no debe reventar
+        SC.PRIVATE_PATH = "checkpoint_sin_dir.key"
+        try:
+            SC._generate_key()
+            check("generate_key: sin subdirectorio funciona", os.path.exists("checkpoint_sin_dir.key"))
+        finally:
+            if os.path.exists("checkpoint_sin_dir.key"):
+                os.remove("checkpoint_sin_dir.key")
+    finally:
+        SC.PRIVATE_PATH = old
+
+
+def _test_write_anchor_atomic():
+    """(issue #224) write_anchor escribe pub/sig/json de forma atómica (0644)."""
+    old = (SC.CHECKPOINT_PUB, SC.CHECKPOINT_SIG, SC.CHECKPOINT_JSON)
+    tmp = tempfile.mkdtemp()
+    SC.CHECKPOINT_PUB = os.path.join(tmp, "checkpoint.pub")
+    SC.CHECKPOINT_SIG = os.path.join(tmp, "checkpoint.sig")
+    SC.CHECKPOINT_JSON = os.path.join(tmp, "checkpoint.json")
+    try:
+        SC.write_anchor("sig", "pub", '{"a":1}')
+        check("write_anchor: pub", open(SC.CHECKPOINT_PUB).read() == "pub\n")
+        # (issue #253) checkpoint.sig es JSON autodescriptivo {"sig", "scheme"}
+        sig_meta = FA.json.loads(open(SC.CHECKPOINT_SIG).read())
+        check("write_anchor: sig autodescriptivo (sig + scheme)",
+              sig_meta.get("sig") == "sig" and sig_meta.get("scheme") == FA.active_scheme_name())
+        check("write_anchor: json", open(SC.CHECKPOINT_JSON).read() == '{"a":1}\n')
+        check("write_anchor: pub 0644", (os.stat(SC.CHECKPOINT_PUB).st_mode & 0o777) == 0o644)
+        check("write_anchor: sig 0644", (os.stat(SC.CHECKPOINT_SIG).st_mode & 0o777) == 0o644)
+    finally:
+        SC.CHECKPOINT_PUB, SC.CHECKPOINT_SIG, SC.CHECKPOINT_JSON = old
+
+
 def main():
     _run_scheme("ed25519")
     if getattr(SS, "mldsa", None) is not None:
         _run_scheme("mldsa44")
     else:
         print("SKIP: mldsa44 (ML-DSA) no disponible (cryptography<45)")
+    _test_generate_key()
+    _test_write_anchor_atomic()
 
     print("\nRESULTADO:", "OK" if not FAIL else f"{len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)

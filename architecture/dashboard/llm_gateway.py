@@ -882,9 +882,12 @@ def no_user_gateway(body):
     """Endpoint /v1 (solo gateway key, SIN sesión de usuario): el `usuario` del body es
     controlable por el cliente y abriría la lectura de privados ajenos vía recall con alcance.
     El dashboard autenticado (`_chat`) no pasa por acá: construye su propio req con el usuario
-    de la sesión. Devuelve el body SIN usuario (solo lo público)."""
+    de la sesión. Devuelve el body SIN usuario (solo lo público) y SIN `mcp` (M4): la evidencia
+    MCP es una señal INTERNA del flujo gobernado (pedir_egreso → daemon → ingestor), no un campo
+    que un cliente con la gateway key pueda inyectar para falsificar llm_grounded_mcp."""
     body = dict(body or {})
     body["usuario"] = ""
+    body.pop("mcp", None)
     return body
 
 
@@ -996,6 +999,25 @@ def chat_completions(body):
         actx = _attachment_block(body["attachments"])
         if actx:
             body = _inject_memory(body, actx)
+
+    # MCP grounding (M4): governed external tool results injected BEFORE the LLM call as UNVERIFIED
+    # evidence. Distinct from memory (the user's own data) and orthogonal to `hcma_memory`. Because
+    # the evidence is per-call external data, a grounded turn is NEVER served from / written to the
+    # advisory response cache.
+    mcp_evidence = body.get("mcp")
+    mcp_grounded = False
+    mcp_summary = None
+    if isinstance(mcp_evidence, list) and mcp_evidence:
+        import memory_context as MC
+        blk = MC.mcp_block(mcp_evidence)
+        if blk:
+            body = _inject_memory(body, blk)
+            mcp_grounded = True
+            mcp_summary = [
+                {"server_id": (e or {}).get("server_id"), "tool": (e or {}).get("tool"),
+                 "n_records": len((e or {}).get("records") or [])}
+                for e in mcp_evidence if isinstance(e, dict)
+            ]
 
     use_memory = bool(body.get("hcma_memory"))
     facts = []
@@ -1277,7 +1299,7 @@ def chat_completions(body):
     # (ctx_fp) and model (model_fp), it is reused. It is a replay of the UNVERIFIED advisory, never a
     # verified fact nor an input to deterministic routes. Does not apply if a skill spec was injected.
     skill_inyectado = bool(hcma_skill and hcma_skill.get("id"))
-    if use_memory and user and not skill_inyectado:
+    if use_memory and user and not skill_inyectado and not mcp_grounded:
         import memory_context as MC
         cached = MC.resolve_response(user, q, MC.ctx_fp(facts), MC.model_fp(provider, model))
         if cached is not None:
@@ -1389,6 +1411,12 @@ def chat_completions(body):
         resp["hcma_verificacion"] = {"estado": "ok", "intentos": intentos}
     else:
         resp["procedencia"] = "llm_unverified"
+    if mcp_grounded:
+        # MCP grounding marker (M4): the response was grounded in governed external evidence, which
+        # remains UNVERIFIED. `hcma_mcp` carries the audit summary (server/tool + counts, no values).
+        resp["hcma_mcp"] = mcp_summary
+        if veredicto != "ok":
+            resp["procedencia"] = "llm_grounded_mcp"
     if use_memory:
         import memory_context as MC
         resp["hcma_facts"] = MC.facts_payload(facts)
@@ -1405,7 +1433,7 @@ def chat_completions(body):
             resp["hcma_alias"] = entity_alias
         # Advisory response cache (P0, Fable opinion): return the candidate so app._chat ENQUEUES it
         # (write outside the gateway, via monitor op `escribir_respuesta`).
-        if user and not skill_inyectado:
+        if user and not skill_inyectado and not mcp_grounded:
             import hcma_respcache as RC
             ok_cache, _reason = RC.eligible(body, resp, q)
             if ok_cache:

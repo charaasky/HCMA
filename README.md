@@ -124,7 +124,8 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 
 ### Deletion & governance (how things are deleted)
 - **Quorum / multisignature deletion** — a governed fact is deleted only after N distinct human
-  validators (Ed25519 per validator) propose → vote → reach quorum → execute. The tombstone
+  validators (a per-validator signature — ML-DSA `mldsa44` by default, Ed25519 via
+  `HCMA_SIGNATURE_SCHEME`) propose → vote → reach quorum → execute. The tombstone
   (`revocado:<key>`) is a denylist that blocks re-appearance.
 - **Revocation denylist: deny-by-(key,value) + `intent`** — revoking a fact blocks re-writing the
   *same (key, value)*, not the whole key. A re-write with a *different* value is ambiguous, so the
@@ -145,8 +146,8 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
 - **Skills** — learned knowledge written once and reused. A candidate skill is created by the model
   (`author=modelo, unverified`), ratifiable by a human, then executable. Deletion is governed and
   versioned (hidden after acceptance, tombstoned).
-- **Deterministic calculator** — arithmetic via a sandboxed AST interpreter in a subprocess with
-  CPU/memory RLIMIT; rejects inf/nan/complex and code escape.
+- **Deterministic calculator** — arithmetic via a bwrap-sandboxed AST interpreter in a subprocess
+  with CPU/memory RLIMIT; rejects inf/nan/complex and code escape; fail-closed without bwrap.
 - **Content classification** — code is stored byte-exact and **never executed**; documents are
   chunked; formulas go to the calculator.
 
@@ -202,18 +203,20 @@ A quick index of everything HCMA does, grouped by area. Details live in the sect
   audit (see `spec/lean/README.md`): the data invariants use only the kernel's standard axioms
   (`propext`/`Classical.choice`/`Quot.sound`); only tamper-evidence assumes `hashFn_injective` —
   an injectivity idealization over canonical payloads, stronger than SHA-256's real
-  collision resistance. The Tether policy *instance* theorems (`policy_agent_*`) are
-  proven by `native_decide`, which additionally carries its own trust axiom
-  (`*._native.native_decide.ax_1_1`) — trust in the compiled evaluator, not a kernel axiom.
+  collision resistance. The Tether policy *instance* theorems (`policy_agent_*`) and the
+  deterministic-gate instances (`T6_*`, over `gateDecision`) are all proven by `decide` (kernel
+  reduction, via the reducible `asciiLower`/`asciiPrefix` helpers) with no trust axiom — no
+  `native_decide` remains in any theorem (#262).
   Execution conformance is asserted in `architecture/scripts/test_refinement_lean.py` (each Lean
   theorem mapped to the real `sqlite_memory.py` + `epoch.py`). A Tether-style policy layer is also
   started in Lean (`policy_agent_*`): the agent's allowlist rejects the sampled governance ops as
-  *concrete instances* (not a general set-disjointness proof — `governanceOp` has no theorem yet),
-  `reservedNamespace` lists the same prefixes as `monitor_facade.RESERVADOS_AGENTE` (a
-  hand-maintained mirror, pinned by `test_refinement_lean.py` against the Python tuple, not
-  mechanically read from the `.lean`), and quorum requires N distinct validators
-  (`countDistinct`/`quorumSatisfied`, proposer excluded). See `docs/verification_strategy.md` for
-  the full determinism vs Lean vs ML strategy.
+  *concrete instances*, plus a **general set-disjointness theorem** `policy_agent_gov_disjoint`
+  (`agentAllows op = true → governanceOp op = false`, by case analysis over the 12 finite literals
+  of `agentAllows`), `reservedNamespace` lists the same prefixes as
+  `monitor_facade.RESERVADOS_AGENTE` (verified **bidirectionally** — `test_lean_differential.py`
+  mechanically parses the `.lean` and asserts `reservedNamespace == AGENT_RESERVED_NAMESPACES`), and
+  quorum requires N distinct validators (`countDistinct`/`quorumSatisfied`, proposer excluded). See
+  `docs/verification_strategy.md` for the full determinism vs Lean vs ML strategy.
 - **Tamper-evidence hardening (verify + auditor)** — `verify()` and the independent read-only
   auditor (`hcma_audit.py`) detect the full surface: hash-chain, fact↔log (including immutable
   fields `fuente`/`verified`/`meta`), nonces, claims (`claim_duplicado`), scope
@@ -381,7 +384,7 @@ Verification levels — **proven** = the *model* is checked (Lean 4 / TLA+); **t
 is exercised by an adversarial/conformance test; **asserted** = documented and relied upon, but not
 yet formally verified.
 
-**Scope of the formal models (small, abstract):** the Lean spec (`spec/lean/HCMA.lean`, ~87
+**Scope of the formal models (small, abstract):** the Lean spec (`spec/lean/HCMA.lean`, ~103
 theorems, no `sorry`) and the TLA+ spec model a *small, abstract mirror* of the system — TLA+ runs
 with 3 keys, a single nonce, one trusted + one untrusted source and quorum 2 (a "small scope
 hypothesis"), and several Lean theorems are near-tautologies about the model's own definitions
@@ -404,16 +407,24 @@ running system is proven correct".
 
 v0.1.0 is a research preview: the core (governed memory + invariants + independent auditor) is in
 place. The **next step** is to **isolate the applications (tools) from the LLM in their own
-microVMs**, so they can be consumed on-demand without running on the host. Until then tools run via
-`subprocess` with per-tool sandbox. Remaining hardening, in order:
+microVMs**, so they can be consumed on-demand without running on the host. The **pilot (Lean,
+core) is wired** end-to-end: `lean_connector` → `tool_supervisor` → a per-task Firecracker microVM
+with the toolchain image pinned by hash (fail-closed). **OpenFOAM and KiCad now run in a `bwrap`
+sandbox** (`run_sandboxed`, fail-closed, version/hash-pinned); **ngspice** is the only tool still
+without process isolation. Remaining hardening, in order:
 
-1. **Isolate the applications (microVM per tool)** — `tool_vsock.py`/`tool_guest.py`/
-   `build_rootfs_lean.sh` are code-complete and unit-tested but **not wired**. Wiring them moves each
-   tool into an isolated per-tool Firecracker VM (no network, no shell, seccomp, single
-   `tool_result`). The **KVM run is done** (2026-12-11): `rootfs-lean.ext4` boots in Firecracker and
-   the guest typechecks Lean over vsock — boot→`/init` 0.80s · `/init`→vsock 0.06s · `lean` (trivial)
-   2.45s, `tool_result ok`. Next: wire the supervisor (per-tool microVM orchestration) with these
-   real timings.
+1. **Isolate the applications (microVM per tool)** — **Lean (core) is wired**: `lean_connector`
+   dispatches to `tool_supervisor`, which boots a per-task Firecracker VM (`tool_vsock.py` contract,
+   `tool_guest.py` guest) and verifies the image sha256 against `LEAN_IMAGE_SHA256` **before**
+   booting (fail-closed — a re-deploy with a stale image is rejected, not silently used). The
+   3-phase formal verification (compile → axiom audit → `leanchecker` re-check) runs inside the VM;
+   the host decides `DEMOSTRADO`/`AXIOMAS_NO_PERMITIDOS`/`RECHECK_FALLO` over the guest's report.
+   Validated end-to-end on KVM (2026-12-11): boot→`/init` 0.80s · `/init`→vsock 0.06s · `lean`
+   (trivial) 2.45s; `lean_connector(demo_comm)` → `DEMOSTRADO` (`sandbox: firecracker`). **Not yet
+   wired**: Mathlib (the core guest is Mathlib-free, falls back to bwrap/runsc) and **ngspice**
+   (still no process isolation — allowlist + Python simulator, no host binary). **OpenFOAM and
+   KiCad already run in `bwrap`** (`run_sandboxed`, fail-closed); a microVM/gVisor for KiCad is a
+   future reserve only if a GL/hardware operation needs it.
 2. **px-motor (eBPF) active in full mode** — the escape detector kills on `ESCAPE_UID`/`ESCAPE_EXEC`/
    `ESCAPE_CGROUP_MIGRATION`, but it detects escapes **after** they occur and its active status
    depends on the deployment mode.
@@ -461,10 +472,13 @@ Known limitations (deliberate trade-offs, documented so the papers don't overcla
 - **The per-write anchor is active from the first write** — `verify()` reports `ancla_sin_firma`
   (detects a store-only writer) from the start, before any CORTE. The stronger `ancla_firmada`
   (detects a store+anchor writer) requires the signed checkpoint (CORTE), a one-time human step.
-- **Human signatures run in the dashboard process** — validator private keys are encrypted at rest
-  (AES-256-GCM, key outside `auth.db`, 0600), but signing happens inside the dashboard, so the
-  deletion quorum is **not** an independent multi-signature outside the runtime. Moving signing to
-  a separate TTY/UID is a declared future refactor.
+- **Validator signing runs in a dedicated `hcma-signer.service` (UID 102)** — #192 extracted the
+  validator private keys (AES-256-GCM, key outside `auth.db`, 0600) and the signing out of the
+  dashboard process. The residual is #205 (Opción B, *frontera dividida*): the signer still
+  accepts `SO_PEERCRED == hcma-dash` **solo** para votos del quórum web (`voto_revocacion` /
+  `voto_cambio_quorum` / `voto_accion_gobernada`); las raíces de confianza (`autorizacion:*`,
+  `checkpoint.sig`, `ancla.sig`, `MANIFEST.sha256.sig`, `spec_ratificacion:*` = 2B) exigen clave
+  OFFLINE/TTY y nunca pasan por el signer.
 - **Recall is lexical, not semantic** — no synonyms, paraphrases or cross-lingual match
   ("perro" ≠ "dog"); a non-literal query falls to `HIT_CONTEXTUAL`/`NO_HIT`, never a false
   `RECALL_PURO`. HCMA does **not** extend context (see [`docs/context_vs_recall.md`](docs/context_vs_recall.md)).
@@ -563,6 +577,35 @@ MiniLM **53%** (on its real key+value representation), the naive `sparse`+`dense
 (fusion with the weak component *dilutes* the dense ranking — RRF is not monotonic), and `char`
 (character n-grams) **92.5%**. See `docs/issue117_format.md` and `docs/issue117_arms.md` for the
 full table and the RRF finding.
+
+**LongMemEval (public, MIT, CPU)** — the honest end-to-end number. `longmemeval-cleaned` (MIT)
+measures the gate on *natural* questions (not author-generated), with **per-question isolation**
+(pool = the needle turn + 100 real distractor turns, so the retriever searches a real haystack):
+
+| Metric | Value |
+|---|---|
+| Sample | 191 questions (200 `question_type`-stratified − 9 abstention) |
+| Indexed haystack | 93,802 real turns (needles + distractors from the evaluated sessions) |
+| Gate `NO_HIT` | **1.000** (20/20 verified with `resolve`; the rest by construction — the key is a stable id) |
+| recall@5 BM25 | 0.859 |
+| recall@5 MiniLM | 0.833 |
+| recall@5 hybrid (RRF) | 0.890 |
+
+The `NO_HIT = 1.000` is **correct, not a failure**: the gate is lexical and the questions are
+natural-language, so none shares the stored key's tokens — the gate **abstains instead of
+hallucinating**. The optional retriever (BM25 / MiniLM / hybrid) closes most of that gap *after* the
+gate decides (hybrid `recall@5 = 0.890`) without touching it. Reproduce:
+`.venv-semantic/bin/python architecture/benchmark/bench_longmemeval.py --dataset
+/tmp/issue117_lme.json --pool 100 --top-k 5` (build the set with
+`architecture/benchmark/import_longmemeval.py`).
+
+Taken together with the benchmark battery, the honest claim is two-fold: HCMA's real strength is
+**integrity** (an injected fact never becomes canonical — the I1–I13 invariants, proven in Lean/TLA+
+and tested), while **recall is honest by design** — the lexical gate returns `NO_HIT` on natural
+questions instead of confabulating, and the optional retriever recovers part of that gap with
+attributed advisory context. The battery's `recall/hcma_full = 1.0000` is scoped to the
+author-generated set (key-covered queries), not a public retrieval benchmark; LongMemEval is the
+public number.
 
 ### Status
 
@@ -753,14 +796,14 @@ flowchart TD
 - **Self-ratification boundary** (`self_ratification.py`): *deducible* facts are auto-verified by a non-LLM verifier; *contingent* facts require a pre-registered source or STOP-AND-ASK.
 - **Deterministic work-product verification** (`work_verification.py`): verify the artifact against a spec, not the LLM's self-report.
 - **Measure-before-drop**: a feature can't be removed without a verified measurement showing it hurts.
-- **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (a per-validator signature — Ed25519 by default, ML-DSA via
+- **Governable deletion (quorum / multisignature)**: governed facts are deleted only after N distinct human validators (a per-validator signature — ML-DSA `mldsa44` by default, Ed25519 via
   `HCMA_SIGNATURE_SCHEME`) reach quorum (propose → vote → execute); a tombstone denylist blocks re-appearance. With a single active user there is a direct, audited deletion path (`eliminar_hecho`). See [Features → Deletion](#deletion--governance-how-things-are-deleted).
 - **Memory model (scope · claim identity · recall gate · content classification)** — defined once
   in [Memory model](#memory-model-and-deterministic-recall), not duplicated here.
 
 ### 2. Authorization and actions
 
-- **Default-deny for effectful actions** (`action_governance.py`): no side-effect without a human-signed (Ed25519/HMAC), single-use, expiring authorization bound to the exact action+params.
+- **Default-deny for effectful actions** (`action_governance.py`): no side-effect without a human-signed (ML-DSA by default; HMAC legacy), single-use, expiring authorization bound to the exact action+params.
 - **Human signing only** (`human_signature_cli.py`): the private key lives outside the agent; the runtime verifies but can never sign.
 - **Trust anchor (pin)**: root-owned `/etc/hcma/publica.pin`.
 - **Nonces (anti-replay) + epoch**.
@@ -831,17 +874,17 @@ flowchart TD
 ### 8. Post-quantum cryptography (signature scheme)
 
 - **Scheme-agnostic signing** (`signature_scheme.py`): the signature layer is no longer hardcoded
-  to Ed25519 — it dispatches through `HCMA_SIGNATURE_SCHEME` (`ed25519` default, or
-  `mldsa44`/`mldsa65`/`mldsa87` for ML-DSA / FIPS 204). `asymmetric_signature.py` (human
+  to Ed25519 — it dispatches through `HCMA_SIGNATURE_SCHEME` (`mldsa44` default — ML-DSA / FIPS 204;
+  `mldsa65`/`mldsa87` for higher levels; `ed25519` legacy). `asymmetric_signature.py` (human
   authorization), `multisignatures.py` (quorum) and checkpoint verification all route through it.
 - **Why**: the NSA's post-quantum advisory (2026) implicates 256-bit elliptic curves, including
   Ed25519 (a classical, not quantum, attack). See the migration notice for impact.
 - **The SHA-256 hash-chain (tamper-evidence) is unaffected** — the advisory targets asymmetric
   curves, not hashes.
 
-> ⚠️ **Migration notice for existing installs**: the default is still `ed25519` (backward
-> compatible). Switching `HCMA_SIGNATURE_SCHEME` to ML-DSA invalidates persisted Ed25519
-> keys/signatures. Read [`docs/PQC-MIGRATION.md`](docs/PQC-MIGRATION.md) and
+> ⚠️ **Migration notice for existing installs**: the default is now `mldsa44` (ML-DSA / FIPS 204).
+> Persisted Ed25519 keys/signatures only verify with `HCMA_SIGNATURE_SCHEME=ed25519`; switching
+> to ML-DSA invalidates them. Read [`docs/PQC-MIGRATION.md`](docs/PQC-MIGRATION.md) and
 > [`docs/pqc-migration-matrix.md`](docs/pqc-migration-matrix.md) before changing it.
 
 ## Security scope (honesty)

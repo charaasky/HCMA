@@ -100,7 +100,10 @@ def ingest(m, content, pinned_recipes):
     recetas_pineadas = {server_id: {tool: {proyeccion, args, ...}}} (snapshot_recetas del catálogo).
     Devuelve {ok, escritos, registros}. Lanza ValueError ante estructura/tipo inválido (rechaza
     toda la corrida: no hay escritura parcial)."""
-    escritos = []
+    # Fase 1 (validación + plan): validar TODA la corrida ANTES de escribir nada. Un registro
+    # inválido (o receta no pineada / result malformado) rechaza la corrida entera sin dejar
+    # snapshot ni registros previos escritos (contrato "no parcial").
+    plan = []
     for item in content:
         sid = item.get("server_id")
         tool = item.get("tool")
@@ -124,9 +127,10 @@ def ingest(m, content, pinned_recipes):
             json.dumps(recipe.get("args") or {}, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:32]
         snap_key = "mcp_obs:%s:%s:%s" % (sid, tool, args_hash)
         payload = json.dumps(result, sort_keys=True, ensure_ascii=False, default=str)
-        snap_v = m.write(snap_key, {"payload_hash": hashlib.sha256(payload.encode()).hexdigest(),
-                                    "n_bytes": len(payload.encode("utf-8"))},
-                         unit="", source="mcp:%s:%s" % (sid, tool), verified=False)
+        # content-addressing del payload (dedup/integridad); NO es hash de secretos/credenciales.
+        payload_hash = hashlib.sha256(payload.encode()).hexdigest()
+        snap_value = {"payload_hash": payload_hash, "n_bytes": len(payload.encode("utf-8"))}
+        records = []
         for reg in arr:
             if not isinstance(reg, dict):
                 raise ValueError("registro no es dict: %s/%s" % (sid, tool))
@@ -138,7 +142,15 @@ def ingest(m, content, pinned_recipes):
                 if not _allowed_value(reg[c]):
                     raise ValueError("campo inválido (tipo/tamaño): %s.%s = %r" % (sid, c, reg[c]))
                 projected[c] = reg[c]
-            rec_key = "mcp:%s:%s:%s" % (sid, tool, rid)
+            records.append(("mcp:%s:%s:%s" % (sid, tool, rid), projected))
+        plan.append((sid, tool, snap_key, snap_value, records))
+
+    # Fase 2 (escritura): solo tras validar TODO; recién acá se toca el store.
+    escritos = []
+    for sid, tool, snap_key, snap_value, records in plan:
+        snap_v = m.write(snap_key, snap_value,
+                         unit="", source="mcp:%s:%s" % (sid, tool), verified=False)
+        for rec_key, projected in records:
             m.write(rec_key, projected, unit="", source="mcp:%s:%s" % (sid, tool),
                     verified=False, derived_from={snap_key: snap_v})
             escritos.append(rec_key)

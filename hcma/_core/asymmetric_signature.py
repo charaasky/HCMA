@@ -15,7 +15,7 @@ human file), only touched by a separate CLI that the human runs.
   human (CLI `firmar`)    -> private key ~/.config/hcma/humano_ed25519.key
   runtime (verifier)      -> public key ~/.config/hcma/humano_ed25519.pub
 
-File names (outside the repo, same folder as the HMAC key):
+File names (outside the repo; legacy `ed25519` name kept, the key is the ACTIVE scheme):
   ~/.config/hcma/humano_ed25519.key   (private, mode 600, only the human)
   ~/.config/hcma/humano_ed25519.pub   (public, readable by the runtime)
 
@@ -23,7 +23,7 @@ Domain separation: each signature includes a canonical context LABEL (why it is 
 'manifiesto' signature does not serve as an 'autorizacion' and vice versa. The signed payload is a
 stable JSON serialization (sort_keys, allow_nan=False, no silent default=str).
 
-Does NOT touch `provenance.py` (HMAC of the manifesto/objective). This layer is ONLY for the
+Does NOT touch `provenance.py` (provenance/objective/topology signatures). This layer is ONLY for the
 authorization of ACTIONS (deontic), where the self-consent risk is higher.
 """
 import json
@@ -79,8 +79,8 @@ def _boundary_paths():
 # manifest of the product code, so a third party can tell drift from tamper.
 # `release` signs the short RELEASE DECLARATION (release-vX.Y.Z.txt: version → commit → tree →
 # tar sha256), so the release name is bound to the exact commit/tree under the SAME key f857….
-DOMAINS = ("autorizacion", "manifiesto", "objetivo", "ancla", "gpu_mode", "attestacion",
-           "release")
+DOMAINS = ("autorizacion", "manifiesto", "objetivo", "procedencia", "topologia",
+           "ancla", "gpu_mode", "attestacion", "release")
 
 # The runtime NEVER has any reason to import the private key. If someone tries to sign from the
 # runtime, it fails with FileNotFoundError (the private key is not in its scope). In testing, path
@@ -103,11 +103,11 @@ def _read_key(path):
 # (fixed at deployment, NOT editable by the agent). If the public key read does not match the pin,
 # it is REJECTED (the anchor was replaced).
 #
-# The pin is set by (in priority order):
-#   1. root-owned anchor file `/etc/hcma/publica.pin` (OUTSIDE the agent's scope),
-#   2. deployment variable HCMA_PUBLICA_PIN,
-#   3. empty => dev mode (no anchor; accepts any public key).
-# In production the operator sets the pin so the agent can NOT write over it.
+# The pin authority (fail-closed, no "priority 3 sin pin"):
+#   - production: ONLY the root-owned anchor file `/etc/hcma/publica.pin` (OUTSIDE the agent's
+#     scope); the env HCMA_PUBLICA_PIN is IGNORED. Sin pin => rechaza TODA pública.
+#   - test mode: env HCMA_PUBLICA_PIN (si está) o el archivo; sin pin => dev (acepta).
+# En producción el operador fija el pin para que el agente NO pueda sobrescribirlo.
 ANCHOR_FILE = "/etc/hcma/publica.pin"
 
 
@@ -233,6 +233,11 @@ def load_public_key():
     return SS.get()["load_public"](public_key_bytes())
 
 
+def active_scheme_name():
+    """Nombre del esquema de firma activo (HCMA_SIGNATURE_SCHEME o default mldsa44)."""
+    return SS.active_scheme_name()
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Generation (run by a human, ONCE: generates a pair and saves outside the repo)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -254,6 +259,22 @@ def derive_public_hex(private_key_bytes):
     pub = priv.public_key().public_bytes(
         serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     return pub.hex()
+
+
+def install_test_key():
+    """Test/demo helper: generates an ephemeral pair and exposes the PUBLIC key via env
+    (`HCMA_HUMANO_ED25519_PUB`) and the matching trust PIN (`HCMA_PUBLICA_PIN`, test mode only) so
+    the runtime can VERIFY. Returns the PRIVATE key PEM bytes for the human-side sign functions
+    (tests/demos ONLY — the runtime never calls this)."""
+    from . import ablation as AB
+    if not AB.test_mode():
+        raise RuntimeError("install_test_key: solo disponible en modo test (UID runner)")
+    priv_pem, pub_hex = generate_key_pair()
+    os.environ["HCMA_HUMANO_ED25519_PUB"] = pub_hex
+    # test mode only: alinea el pin con la pública efímera (en producción _current_pin() ignora
+    # HCMA_PUBLICA_PIN y usa el archivo root-owned, así que esto no afloja el ancla real).
+    os.environ["HCMA_PUBLICA_PIN"] = hashlib.sha256(bytes.fromhex(pub_hex)).hexdigest()
+    return priv_pem
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -305,7 +326,7 @@ def verify(domain, payload, signature_hex):
         pub = load_public_key()
         pub.verify(bytes.fromhex(signature_hex), action_message(domain, payload))
         return True
-    except (ValueError, InvalidSignature, InvalidSignatureError):
+    except (ValueError, TypeError, InvalidSignature):
         return False
 
 

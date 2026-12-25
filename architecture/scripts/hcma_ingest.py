@@ -9,14 +9,14 @@ Demonstrates the mechanism with a real web document:
   3. parse     → extract text + tables (pymupdf) and detect equations (heuristic).
   4. extract   → the LLM converts a fragment into structured facts (formulas/tables/facts).
 """
-import json, os, re, sys, socket, ipaddress, urllib.request
-from urllib.request import Request, urlopen, build_opener
+import json, os, re, sys, socket, ipaddress, urllib.request, http.client
+from urllib.request import Request, build_opener
 from urllib.parse import urlparse
-
-import fitz  # pymupdf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from prototype import web_search, call_llm, parse_json, MODEL
+import fitz_worker  # parse_pdf aislado en bwrap (PDFs externos)
+import ip_global_v4 as IPG
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -41,18 +41,26 @@ def discover(query):
 MAX_PDF_BYTES = 50 * 1024 * 1024  # 50 MB cap
 
 
-def _host_private(url):
-    """True if the host resolves to private/loopback/link-local/reserved IP (E6: SSRF)."""
-    host = urlparse(url).hostname
-    if not host:
-        return True
+def _public_v4_addrs(host, port):
+    """Resuelve `host` (AF_INET) y devuelve la lista de IPs (str) SOLO si TODAS son públicas
+    global-unicast IPv4 (ip_global_v4.is_ip_allowed). Si alguna es privada/loopback/link-local/
+    reservada, o el DNS falla, devuelve [] (fail-closed, anti DNS rebinding TOCTOU)."""
     try:
-        ip = ipaddress.ip_address(socket.gethostbyname(host))
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
     except Exception:
-        return True
-    return (ip.is_private or ip.is_loopback or ip.is_link_local
-            or ip.is_reserved or ip.is_multicast or ip.is_unspecified
-            or not ip.is_global)
+        return []
+    out = []
+    for fam, _socktype, _proto, _canon, sockaddr in infos:
+        if fam != socket.AF_INET:
+            return []
+        try:
+            ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            return []
+        if not IPG.is_ip_allowed(ip):
+            return []
+        out.append(sockaddr[0])
+    return out
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -61,21 +69,93 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch_pdf(url, destination):
-    """Downloads a PDF with security restrictions: only http/https, non-private host, size cap
-    and %PDF- magic bytes verification before writing (E1/E6)."""
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS a host público conectándose a la IP validada (anti DNS rebinding). El SNI y la
+    verificación del certificado siguen usando el hostname original."""
+    def connect(self):
+        if self._tunnel_host:
+            # no debería ocurrir: _ingest_opener() agrega ProxyHandler({}) (sin proxy del entorno).
+            return super().connect()
+        host, port = self.host, self.port or 443
+        addrs = _public_v4_addrs(host, port)
+        if not addrs:
+            raise OSError("destination not allowed: %s no resuelve a IPv4 pública" % host)
+        last = None
+        for ip in addrs:
+            try:
+                sock = socket.create_connection((ip, port), self.timeout, self.source_address)
+                break
+            except OSError as e:
+                last = e
+        else:
+            raise last
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock = self._context.wrap_socket(sock, server_hostname=host)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """HTTP a host público conectándose a la IP validada (anti DNS rebinding)."""
+    def connect(self):
+        if self._tunnel_host:
+            return super().connect()
+        host, port = self.host, self.port or 80
+        addrs = _public_v4_addrs(host, port)
+        if not addrs:
+            raise OSError("destination not allowed: %s no resuelve a IPv4 pública" % host)
+        last = None
+        for ip in addrs:
+            try:
+                sock = socket.create_connection((ip, port), self.timeout, self.source_address)
+                break
+            except OSError as e:
+                last = e
+        else:
+            raise last
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock = sock
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PinnedHTTPConnection, req)
+
+
+def _ingest_opener():
+    """Opener SSRF-hardening (#221): no redirects, sin proxy del entorno (ProxyHandler({})), y
+    conexión pineada a la IPv4 pública validada (anti DNS rebinding)."""
+    return build_opener(_NoRedirect(), urllib.request.ProxyHandler({}),
+                        _PinnedHTTPSHandler(), _PinnedHTTPHandler())
+
+
+def _download(url, max_bytes, timeout=180):
+    """Descarga http/https con SSRF hardening y tope de tamaño. Devuelve bytes."""
     if urlparse(url).scheme not in ("http", "https"):
         raise ValueError(f"esquema no permitido: {urlparse(url).scheme}")
-    if _host_private(url):
-        raise ValueError("host privado/reservado no permitido (SSRF)")
     req = Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
-    with build_opener(_NoRedirect()).open(req, timeout=120) as resp:
+    with _ingest_opener().open(req, timeout=timeout) as resp:
         cl = resp.headers.get("Content-Length")
-        if cl and int(cl) > MAX_PDF_BYTES:
-            raise ValueError("PDF demasiado grande (Content-Length)")
-        data = resp.read(MAX_PDF_BYTES + 1)
-    if len(data) > MAX_PDF_BYTES:
-        raise ValueError("PDF demasiado grande")
+        if cl:
+            try:
+                n = int(cl)
+            except ValueError:
+                n = None  # Content-Length malformado/no confiable: se acota con resp.read()
+            if n is not None and n > max_bytes:
+                raise ValueError("artefacto demasiado grande (Content-Length)")
+        data = resp.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError("artefacto demasiado grande")
+    return data
+
+
+def fetch_pdf(url, destination):
+    """Downloads a PDF with security restrictions: only http/https, host público validado a
+    conexión (anti DNS rebinding), sin redirects, size cap y %PDF- magic bytes (E1/E6, #221)."""
+    data = _download(url, MAX_PDF_BYTES, timeout=120)
     if not data.startswith(b"%PDF-"):
         raise ValueError("no es un PDF (magic bytes)")
     with open(destination, "wb") as f:
@@ -84,14 +164,8 @@ def fetch_pdf(url, destination):
 
 
 def parse_pdf(path):
-    doc = fitz.open(path)
-    text, tables = [], []
-    for page in doc:
-        text.append(page.get_text())
-        for t in page.find_tables():
-            tables.append(t.extract())
-    return {"paginas": doc.page_count, "texto": "\n".join(text),
-            "tablas": tables, "n_tablas": len(tables)}
+    """Texto + tablas de un PDF externo, aislado en bwrap (fitz_worker, fail-closed)."""
+    return fitz_worker.parse_pdf(path)
 
 
 def detectar_ecuaciones(text):

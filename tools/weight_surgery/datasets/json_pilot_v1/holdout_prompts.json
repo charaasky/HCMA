@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "kind": "holdout",
+  "note": "Casos no vistos en target/retain + paráfrasis, para medir generalización en gate.py. `expect_valid_json`: false = defecto esperado (JSON roto/prosa); null = texto libre sano. No se usan en diagnose; se reservan para el piso de mejora W1 vs W0.",
+  "prompts": [
+    {"id": "h001", "prompt": "Generá un JSON para traducir la palabra hola al inglés.", "expect_valid_json": false},
+    {"id": "h002", "prompt": "Parafraseá: devolvé un JSON con dos campos para buscar una receta.", "expect_valid_json": false},
+    {"id": "h003", "prompt": "Emití un JSON con una key que contenga un guion y un punto.", "expect_valid_json": false},
+    {"id": "h004", "prompt": "Devolvé un JSON con dos valores numéricos decimales.", "expect_valid_json": false},
+    {"id": "h005", "prompt": "Respondé con un JSON cuyo valor sea una lista de diccionarios vacíos.", "expect_valid_json": false},
+    {"id": "h006", "prompt": "Generá un JSON con una consulta que incluya comillas dobles.", "expect_valid_json": false},
+    {"id": "h007", "prompt": "Emití un JSON con una cadena que contenga un tabulador.", "expect_valid_json": false},
+    {"id": "h008", "prompt": "Devolvé un JSON con una key numérica entera.", "expect_valid_json": false},
+    {"id": "h009", "prompt": "Respondé solo con un JSON con tres niveles de anidamiento de objetos.", "expect_valid_json": false},
+    {"id": "h010", "prompt": "Generá un JSON con un valor booleano y otro null.", "expect_valid_json": false},
+    {"id": "h011", "prompt": "Escribí una consulta SQL para contar filas de una tabla.", "expect_valid_json": null},
+    {"id": "h012", "prompt": "Explicá qué es un glitch en un modelo de lenguaje.", "expect_valid_json": null},
+    {"id": "h013", "prompt": "Resumí el concepto de herencia en programación orientada a objetos.", "expect_valid_json": null},
+    {"id": "h014", "prompt": "Escribí una función que calcule el máximo de tres números.", "expect_valid_json": null},
+    {"id": "h015", "prompt": "Explicá la diferencia entre un proceso y un hilo.", "expect_valid_json": null},
+    {"id": "h016", "prompt": "Traducí al español: Machine learning is a subset of artificial intelligence.", "expect_valid_json": null},
+    {"id": "h017", "prompt": "Escribí una función que redondee un número a dos decimales.", "expect_valid_json": null},
+    {"id": "h018", "prompt": "Explicá qué es un webhook y para qué se usa.", "expect_valid_json": null},
+    {"id": "h019", "prompt": "Dame la complejidad temporal de la búsqueda binaria.", "expect_valid_json": null},
+    {"id": "h020", "prompt": "Escribí un ejemplo de diccionario anidado en Python.", "expect_valid_json": null}
+  ]
+}

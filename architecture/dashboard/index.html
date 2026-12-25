@@ -15,21 +15,21 @@
   <span class="sub" id="health">…</span>
   <span style="flex:1"></span>
   <span class="sub" id="whoami" style="display:none"></span>
-  <button onclick="toggleHelp()" style="background:transparent;border:1px solid var(--line);color:var(--fg)" data-i18n="message.help_manual_73992fd1">Help manual</button>
-  <select id="lang_sel" onchange="setLang(this.value)" title="Language" style="background:transparent;border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:3px 6px"></select>
-  <button onclick="logout()" data-i18n="message.log_out_045c42e8">Log out</button>
-  <button onclick="restartDashboard()" id="btn_restart" style="display:none" data-i18n="message.restart_a5dd4338">Restart</button>
+  <button data-action="toggleHelp" style="background:transparent;border:1px solid var(--line);color:var(--fg)" data-i18n="message.help_manual_73992fd1">Help manual</button>
+  <select id="lang_sel" data-action="langSelect" title="Language" style="background:transparent;border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:3px 6px"></select>
+  <button data-action="logout" data-i18n="message.log_out_045c42e8">Log out</button>
+  <button data-action="restartDashboard" id="btn_restart" style="display:none" data-i18n="message.restart_a5dd4338">Restart</button>
 </header>
 <div id="research_banner" style="display:none"></div>
 <nav class="tabs" id="tabs_nav" style="display:none">
-  <button data-tab="chat" onclick="switchTab('chat')" data-i18n="message.chat_5987805c">Chat</button>
-  <button data-tab="overview" onclick="switchTab('overview')" data-i18n="message.overview_ad93facb">Overview</button>
-  <button data-tab="memory" onclick="switchTab('memory')" data-i18n="message.memory_b406fa76">Memory</button>
-  <button data-tab="skills" onclick="switchTab('skills')" data-i18n="message.skills_6bd06534">Skills</button>
-  <button data-tab="security" onclick="switchTab('security')" data-i18n="message.security_5775dcd0">Security</button>
-  <button data-tab="tools" onclick="switchTab('tools')" data-i18n="message.tools_f5262688">Tools</button>
-  <button data-tab="llm" onclick="switchTab('llm')" data-i18n="message.llm_34070b21">LLM</button>
-  <button data-tab="admin" id="nav_admin" onclick="switchTab('admin')" style="display:none" data-i18n="message.users_e7af43c9">Users</button>
+  <button data-tab="chat" data-action="tabButton" data-i18n="message.chat_5987805c">Chat</button>
+  <button data-tab="overview" data-action="tabButton" data-i18n="message.overview_ad93facb">Overview</button>
+  <button data-tab="memory" data-action="tabButton" data-i18n="message.memory_b406fa76">Memory</button>
+  <button data-tab="skills" data-action="tabButton" data-i18n="message.skills_6bd06534">Skills</button>
+  <button data-tab="security" data-action="tabButton" data-i18n="message.security_5775dcd0">Security</button>
+  <button data-tab="tools" data-action="tabButton" data-i18n="message.tools_f5262688">Tools</button>
+  <button data-tab="llm" data-action="tabButton" data-i18n="message.llm_34070b21">LLM</button>
+  <button data-tab="admin" id="nav_admin" data-action="tabButton" style="display:none" data-i18n="message.users_e7af43c9">Users</button>
 </nav>
 
 <div id="login_view" style="display:none; max-width:420px; margin:40px auto; padding:0 22px">
@@ -39,19 +39,19 @@
     <div style="display:flex;flex-direction:column;gap:10px" id="login_form">
       <input type="text" id="lg_user" placeholder="username" autocomplete="username" data-i18n="message.username_9250e222" data-i18n-placeholder>
       <input type="password" id="lg_pass" placeholder="password" autocomplete="current-password" data-i18n="message.password_cdcb7422" data-i18n-placeholder>
-      <button onclick="loginStep()" data-i18n="message.continue_4eceb65d">Continue</button>
+      <button data-action="loginStep" data-i18n="message.continue_4eceb65d">Continue</button>
     </div>
     <div id="login_2fa" style="display:none;flex-direction:column;gap:10px">
       <div id="qr_box" style="display:none;justify-content:center"></div>
       <div id="qr_secret" class="mono muted" style="display:none;word-break:break-all"></div>
       <input type="text" id="lg_code" placeholder="6-digit code" inputmode="numeric" maxlength="6" data-i18n="message.6_digit_code_d2f6fa90" data-i18n-placeholder>
-      <button onclick="loginFinish()" data-i18n="message.verify_48b91046">Verify</button>
+      <button data-action="loginFinish" data-i18n="message.verify_48b91046">Verify</button>
     </div>
     <div id="login_pwchg" style="display:none;flex-direction:column;gap:10px">
       <div class="muted" id="pwchg_msg" data-i18n="message.for_security_change_your_initial_password_5695e2a2">For security, change your initial password before continuing.</div>
       <input type="password" id="pw_new" placeholder="new password (≥8)" autocomplete="new-password" data-i18n="message.new_password_8_db58bc14" data-i18n-placeholder>
       <input type="password" id="pw_new2" placeholder="confirm new password" autocomplete="new-password" data-i18n="message.confirm_new_password_fc0dda43" data-i18n-placeholder>
-      <button onclick="changePassword()" data-i18n="message.change_password_f4f2c50e">Change password</button>
+      <button data-action="changePassword" data-i18n="message.change_password_f4f2c50e">Change password</button>
     </div>
   </div>
 </div>
@@ -71,14 +71,14 @@
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="chat_publico"> <span data-i18n="message.public_information_other_users_can_query_i_bcdaeaed">public information (other users can query it)</span></label>
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="chat_reason" checked> <span data-i18n="message.reason_a35e9612">reason</span></label>
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="chat_diseno"> <span data-i18n="message.design_fabrication_0190a624">design / fabrication</span></label>
-      <input type="file" id="chat_pdf" accept=".pdf,application/pdf" style="display:none" onchange="attachChatPdf(this)">
-      <button onclick="document.getElementById('chat_pdf').click()" data-i18n="message.attach_pdf_b59d79bf">attach PDF</button>
-      <input type="file" id="chat_ingest" accept=".pdf,.txt,.md,.csv,.json,.log,.html,.htm,application/pdf,text/plain" style="display:none" onchange="ingestChatDoc(this)">
-      <button onclick="document.getElementById('chat_ingest').click()" data-i18n="message.ingest_doc_75e8385f">ingest doc</button>
-      <button onclick="ingestChatUrl()" data-i18n="message.ingest_link_6f759966">ingest link</button>
-      <button onclick="ingestChatText()" data-i18n="message.ingest_text_fe1eaff2">ingest text</button>
+      <input type="file" id="chat_pdf" accept=".pdf,application/pdf" style="display:none" data-action="attachChatPdf">
+      <button data-action="clickTarget" data-target="chat_pdf" data-i18n="message.attach_pdf_b59d79bf">attach PDF</button>
+      <input type="file" id="chat_ingest" accept=".pdf,.txt,.md,.csv,.json,.log,.html,.htm,application/pdf,text/plain" style="display:none" data-action="ingestChatDoc">
+      <button data-action="clickTarget" data-target="chat_ingest" data-i18n="message.ingest_doc_75e8385f">ingest doc</button>
+      <button data-action="ingestChatUrl" data-i18n="message.ingest_link_6f759966">ingest link</button>
+      <button data-action="ingestChatTexto" data-i18n="message.ingest_text_fe1eaff2">ingest text</button>
       <span id="chat_queue" class="muted" style="font-size:11px;min-width:70px"></span>
-      <button onclick="sendChat()" data-i18n="message.send_209b422e">send</button>
+      <button data-action="sendChat" data-i18n="message.send_209b422e">send</button>
     </div>
     <div id="chat_attachments" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div>
   </div>
@@ -92,9 +92,9 @@
     <h2>System resources</h2>
     <div id="system_wrap"><span class="muted">Loading…</span></div>
     <div style="display:flex;gap:8px;margin:10px 0 4px">
-      <button onclick="setSystemWindow('1s')">1s</button>
-      <button onclick="setSystemWindow('1m')">1m</button>
-      <button onclick="setSystemWindow('1h')">1h</button>
+      <button data-action="sistemaWindow" data-w="1s">1s</button>
+      <button data-action="sistemaWindow" data-w="1m">1m</button>
+      <button data-action="sistemaWindow" data-w="1h">1h</button>
       <span class="muted" style="align-self:center;font-size:11px">mem / swap / load / cpu</span>
     </div>
     <div style="height:220px"><canvas id="c_resources"></canvas></div>
@@ -110,9 +110,9 @@
     <div id="egress_alert"></div>
     <div id="egress_status" class="muted" style="font-size:12px;margin-bottom:8px">Loading…</div>
     <div style="display:flex;gap:8px;margin:6px 0 10px;align-items:center;flex-wrap:wrap">
-      <button onclick="setEgressWindow(300)">5 min</button>
-      <button onclick="setEgressWindow(3600)">1 h</button>
-      <button onclick="setEgressWindow(86400)">24 h</button>
+      <button data-action="egresoWindow" data-sec="300">5 min</button>
+      <button data-action="egresoWindow" data-sec="3600">1 h</button>
+      <button data-action="egresoWindow" data-sec="86400">24 h</button>
       <span id="egress_window_label" class="muted" style="font-size:11px"></span>
     </div>
     <div class="grid cards" id="egress_cards"></div>
@@ -123,8 +123,8 @@
     </div>
     <div style="display:flex;gap:10px;align-items:center;margin:14px 0 6px;flex-wrap:wrap">
       <span class="muted" style="font-size:11px;text-transform:uppercase">Recent calls</span>
-      <input type="text" id="egress_query" placeholder="Filter: trace, host, model, error…" style="width:260px" oninput="renderRecentEgress()">
-      <label class="muted" style="font-size:12px"><input type="checkbox" id="egress_errors_only" onchange="renderRecentEgress()"> errors only</label>
+      <input type="text" id="egress_query" placeholder="Filter: trace, host, model, error…" style="width:260px" data-action="renderEgresoUltimas">
+      <label class="muted" style="font-size:12px"><input type="checkbox" id="egress_errors_only" data-action="renderEgresoUltimas"> errors only</label>
     </div>
     <div id="egress_recent" style="overflow:auto"></div>
   </div>
@@ -166,8 +166,8 @@
   <div class="panel tabpane" data-tab="tools" style="margin-bottom:14px">
     <h2 data-i18n="message.inventory_sbom_available_libraries_binarie_98b400a9">Inventory (SBOM) — available libraries/binaries with versions</h2>
     <div style="display:flex;gap:10px;margin-bottom:10px;align-items:center">
-      <button onclick="loadInventory()" data-i18n="message.reload_inventory_57389362">Reload inventory</button>
-      <button id="btn_manifest" onclick="generateManifest()" data-i18n="message.generate_manifest_replica_c51f5297">Generate manifest (replica)</button>
+      <button data-action="loadInventario" data-i18n="message.reload_inventory_57389362">Reload inventory</button>
+      <button id="btn_manifest" data-action="generarManifiesto" data-i18n="message.generate_manifest_replica_c51f5297">Generate manifest (replica)</button>
       <span class="muted" id="inv_hint"></span>
     </div>
     <div id="inventory_wrap"></div>
@@ -250,7 +250,7 @@
     <div id="llm_msg" class="muted" style="margin-bottom:10px"></div>
     <div class="dt-toolbar" style="margin-bottom:10px">
       <label><span data-i18n="message.provider_191270b7">provider</span>
-        <select id="llm_provider" onchange="llmProviderChange()"></select></label>
+        <select id="llm_provider" data-action="llmProviderChange"></select></label>
       <label><span data-i18n="message.base_url_25f92c25">base URL</span>
         <input type="text" id="llm_base_url" style="min-width:260px"></label>
       <label><span data-i18n="message.api_key_d647de36">API key</span>
@@ -258,20 +258,20 @@
                style="-webkit-text-security:disc;min-width:220px"
                data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"
                data-i18n="message.paste_api_key_empty_unchanged_829b4297" data-i18n-placeholder>
-        <button type="button" id="llm_key_replace" onclick="llmKeyReplace()" style="display:none" data-i18n="message.replace_c3c10050">Replace</button>
-        <button type="button" id="llm_key_delete" onclick="llmKeyDelete()" style="display:none" data-i18n="message.delete_18e5d56e">Delete</button></label>
+        <button type="button" id="llm_key_replace" data-action="llmKeyReplace" style="display:none" data-i18n="message.replace_c3c10050">Replace</button>
+        <button type="button" id="llm_key_delete" data-action="llmKeyDelete" style="display:none" data-i18n="message.delete_18e5d56e">Delete</button></label>
     </div>
     <div id="llm_key_saved" class="muted" style="margin-bottom:8px;font-size:12px"></div>
     <div class="dt-toolbar" style="margin-bottom:10px">
       <label><span data-i18n="message.model_type_b060a875">model type</span>
-        <select id="llm_model_type" onchange="llmTypeChange()" style="min-width:180px"></select></label>
+        <select id="llm_model_type" data-action="llmTypeChange" style="min-width:180px"></select></label>
       <label><span data-i18n="message.model_9732572a">model</span>
-        <select id="llm_model" onchange="llmModelSelect('llm_model','llm_model_custom')" style="min-width:220px"></select>
+        <select id="llm_model" data-action="llmModelSelectEl" style="min-width:220px"></select>
         <input type="text" id="llm_model_custom" style="min-width:220px;display:none" placeholder="custom model ID"></label>
     </div>
     <div class="dt-toolbar" style="margin-bottom:10px">
       <label style="flex-direction:row;align-items:center;gap:6px">
-        <input type="checkbox" id="llm_local_enabled" onchange="llmLocalToggle()">
+        <input type="checkbox" id="llm_local_enabled" data-action="llmLocalToggle">
         <span data-i18n="message.local_llm_inside_the_microvm_582f11bf">Local LLM (inside the microVM)</span></label>
       <label><span data-i18n="message.port_17a23c4c">port</span>
         <input type="number" id="llm_local_port" min="1" max="65535" style="min-width:90px"></label>
@@ -280,13 +280,13 @@
     </div>
     <div class="muted" style="margin-bottom:10px;font-size:11px" data-i18n="message.run_the_llm_inside_the_firecracker_microvm_84fc2706">Run the LLM inside the Firecracker microVM (see architecture/firecracker/LLM_LOCAL.md). The gateway points to 127.0.0.1:port and facts stay local.</div>
     <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
-      <button id="llm_load_models" onclick="loadProviderModels(true)" data-i18n="message.load_free_models_3921fd5b" style="display:none">load free models</button>
+      <button id="llm_load_models" data-action="loadFreeModels" data-i18n="message.load_free_models_3921fd5b" style="display:none">load free models</button>
       <span class="muted" id="llm_free_count"></span>
     </div>
     <div class="muted" style="margin-top:6px;font-size:11px" data-i18n="message.free_models_free_still_need_your_own_api_k_024d397f">Free models (:free) still need your own API key: sign up at openrouter.ai and create a token.</div>
     <div style="display:flex;gap:10px;align-items:center">
-      <button id="btn_llm_save" onclick="saveLLMConfig()" style="display:none" data-i18n="message.save_2fcad64b">save</button>
-      <button id="btn_llm_test" onclick="testLLM()" style="display:none" data-i18n="message.test_connection_6b676241">test connection</button>
+      <button id="btn_llm_save" data-action="saveLLMConfig" style="display:none" data-i18n="message.save_2fcad64b">save</button>
+      <button id="btn_llm_test" data-action="testLLM" style="display:none" data-i18n="message.test_connection_6b676241">test connection</button>
       <span class="muted" id="llm_status"></span>
     </div>
     <div class="muted" style="margin-top:6px;font-size:11px" id="llm_active_model"></div>
@@ -296,8 +296,8 @@
       <div class="dt-toolbar" style="margin-bottom:0">
         <label><span data-i18n="message.endpoint_5889af60">endpoint</span><span class="mono" id="llm_gateway_url" style="min-width:240px">https://localhost:8787/v1</span></label>
         <label><span data-i18n="message.gateway_key_3621d288">gateway key</span><span class="mono" id="llm_gateway_key">—</span></label>
-        <button id="btn_gateway_copy" onclick="copyGatewayKey()" style="display:none" data-i18n="message.copy_a388ab1a">copy</button>
-        <button id="btn_gateway_key" onclick="regenerateGatewayKey()" style="display:none" data-i18n="message.regenerate_key_394b9583">regenerate key</button>
+        <button id="btn_gateway_copy" data-action="copyGatewayKey" style="display:none" data-i18n="message.copy_a388ab1a">copy</button>
+        <button id="btn_gateway_key" data-action="regenerateGatewayKey" style="display:none" data-i18n="message.regenerate_key_394b9583">regenerate key</button>
       </div>
       <div class="muted" style="margin-top:6px;font-size:11px" data-i18n="message.point_your_openai_compatible_client_at_thi_69f3ded5">Point your OpenAI-compatible client at this URL using the gateway key as API key. "Regenerate" shows the key once.</div>
     </div>
@@ -313,7 +313,7 @@
         <label><span data-i18n="message.password_cdcb7422">password</span><input type="text" id="nu_pass" placeholder="≥8 chars" data-i18n="message.8_chars_c5ef679c" data-i18n-placeholder></label>
         <label><span data-i18n="message.role_7807c93c">role</span><select id="nu_role"><option value="viewer" data-i18n="user.role.viewer">Viewer</option><option value="user" data-i18n="user.role.user">User</option><option value="admin" data-i18n="user.role.admin">Admin</option></select></label>
         <label><span data-i18n="message.allowed_ips_081fe58f">Allowed IPs</span><input type="text" id="nu_ips" placeholder="csv / CIDR; empty=all" data-i18n="message.csv_cidr_empty_all_9f779bec" data-i18n-placeholder></label>
-        <button onclick="createUser()" data-i18n="message.create_683284df">create</button>
+        <button data-action="createUser" data-i18n="message.create_683284df">create</button>
       </div>
     </div>
     <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
@@ -329,7 +329,7 @@
     <div id="qr_box2" style="display:flex;justify-content:center;margin:10px 0"></div>
     <div id="qr_secret2" class="mono muted" style="word-break:break-all;margin-bottom:10px"></div>
     <div class="muted" style="font-size:11px;margin-bottom:10px" data-i18n="message.this_secret_is_shown_once_the_user_must_re_0d0d9062">This secret is shown once. The user must re-enable 2FA on their next login.</div>
-    <button onclick="$('qr_modal').style.display='none'" data-i18n="message.close_65cb34a1">close</button>
+    <button data-action="closeModal" data-target="qr_modal" data-i18n="message.close_65cb34a1">close</button>
   </div>
 </div>
 
@@ -337,7 +337,7 @@
   <div class="panel" style="max-width:820px;width:100%;margin:20px;max-height:82vh;overflow:auto">
     <h2 id="hist_title" style="margin:0 0 10px" data-i18n="message.version_history_5a723de0">Version history</h2>
     <div id="hist_body"></div>
-    <button style="margin-top:10px" onclick="$('hist_modal').style.display='none'" data-i18n="message.close_65cb34a1">close</button>
+    <button style="margin-top:10px" data-action="closeModal" data-target="hist_modal" data-i18n="message.close_65cb34a1">close</button>
   </div>
 </div>
 
@@ -346,7 +346,7 @@
     <h2 style="margin:0 0 10px" data-i18n="message.decode_flagged_content_f58837eb">Decode flagged content</h2>
     <div class="muted" style="font-size:11px;margin-bottom:10px" data-i18n="message.best_effort_tries_to_decode_base64_hex_to_a5c7f3ac">Best-effort: tries to decode base64/hex to text and reveals invisible characters. A digest (hash) produces no text and stays as-is — a sign it is not an obfuscated blob.</div>
     <pre id="dec_body" style="white-space:pre-wrap;word-break:break-all;background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:12px;font-family:monospace"></pre>
-    <button style="margin-top:10px" onclick="$('dec_modal').style.display='none'" data-i18n="message.close_65cb34a1">close</button>
+    <button style="margin-top:10px" data-action="closeModal" data-target="dec_modal" data-i18n="message.close_65cb34a1">close</button>
   </div>
 </div>
 
@@ -356,7 +356,7 @@
   <div class="panel" style="max-width:820px;width:100%;margin:20px;max-height:82vh;overflow:auto">
     <h2 id="lin_title" style="margin:0 0 10px" data-i18n="message.provenance_lineage_fee7de51">Provenance (lineage)</h2>
     <div id="lin_body"></div>
-    <button style="margin-top:10px" onclick="$('lin_modal').style.display='none'" data-i18n="message.close_65cb34a1">close</button>
+    <button style="margin-top:10px" data-action="closeModal" data-target="lin_modal" data-i18n="message.close_65cb34a1">close</button>
   </div>
 </div>
 

@@ -140,6 +140,46 @@ def test_duplicate_claim_and_scope():
     print("  ✔ claim duplicado + scope inválido detectados")
 
 
+def test_garantia_flag():
+    """(#188) la CLI --garantia imprime SOLO el nivel de tamper-evidence (para el health-check)."""
+    import io
+    import contextlib
+    m = HCMAMemorySQLite(_tmp())
+    m.write("color", "gris", source="usuario", verified=True)
+    db = m.path
+    m.close()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = hcma_audit.main([db, "--garantia"])
+    assert rc == 0, rc
+    assert buf.getvalue().strip() == "consistencia_interna", buf.getvalue()
+    print("  ✔ --garantia devuelve el nivel de tamper-evidence")
+
+
+def test_anchor_truncation():
+    """(issue #218) el auditor detecta truncamiento del store contra el último (seq, head_hash) del ancla."""
+    import sqlite3
+    import public_anchor as PA
+    m = HCMAMemorySQLite(_tmp())
+    m.write("color_perro", "gris", source="usuario", verified=True)
+    m.write("color", "rojo", source="chat:usuario", meta={"usuario": "alice"})
+    db = m.path
+    seq_last, head_last = m.conn.execute(
+        "SELECT seq, hash FROM facts_log ORDER BY seq DESC LIMIT 1").fetchone()
+    m.close()
+    # anclar el último (seq, head_hash)
+    anchor_path = os.path.join(tempfile.mkdtemp(), "ancla.log")
+    PA.PublicAnchor(anchor_path).anchor(seq_last, head_last)
+    # truncar el store: borrar la última fila de facts_log (el ancla sigue apuntando a ella)
+    c = sqlite3.connect(db)
+    c.executescript("DROP TRIGGER IF EXISTS facts_log_no_update; DROP TRIGGER IF EXISTS facts_log_no_delete;")
+    c.execute("DELETE FROM facts_log WHERE seq=?", (seq_last,))
+    c.commit(); c.close()
+    r = hcma_audit.audit(db, anchor_path=anchor_path)
+    assert "ancla_truncada" in _probs(r), _probs(r)
+    print("  ✔ store truncado por debajo del ancla => ancla_truncada")
+
+
 if __name__ == "__main__":
     test_clean_ok()
     test_broken_chain()
@@ -148,4 +188,6 @@ if __name__ == "__main__":
     test_duplicate_claim_and_scope()
     test_downgrade_payload()
     test_nonce_meta_divergente()
+    test_garantia_flag()
+    test_anchor_truncation()
     print("\nTEST_HCMA_AUDIT OK")

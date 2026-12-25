@@ -24,8 +24,8 @@ print_instructions() {
   echo " State cutover to the monitor (new inode + ownership)"
   echo "================================================================================"
   echo ""
-  echo "# 1) Create the monitor store directory (0750, monitor owner, hcma-audit group):"
-  echo "sudo install -d -m 0750 -o ${MONITOR_USER} -g ${AUDIT_GROUP} ${MONITOR_HOME}/store"
+  echo "# 1) Create the monitor store directory (2750 setgid, monitor owner, hcma-audit group):"
+  echo "sudo install -d -m 2750 -o ${MONITOR_USER} -g ${AUDIT_GROUP} ${MONITOR_HOME}/store"
   echo ""
   echo "# 2) Remove OLD destination WAL/SHM files (an unrelated WAL can overwrite the new database)."
   echo "#    NEVER run wal_checkpoint here: it would write old pages into the new database."
@@ -37,9 +37,9 @@ print_instructions() {
   echo "# 3) Verify that the copy digest matches the checkpoint digest:"
   echo "sha256sum ${STORE_DST} ${STORE_SRC}"
   echo ""
-  echo "# 4) Create an empty nonce log (append-only, owned by the monitor):"
-  echo "sudo install -m 0600 -o ${MONITOR_USER} -g ${MONITOR_USER} /dev/null ${NONCE_DST}"
-  echo "sudo install -m 0600 -o ${MONITOR_USER} -g ${MONITOR_USER} /dev/null ${NONCE_DST}.head"
+  echo "# 4) Create an empty nonce log (append-only, owned by the monitor, readable by audit):"
+  echo "sudo install -m 0640 -o ${MONITOR_USER} -g ${AUDIT_GROUP} /dev/null ${NONCE_DST}"
+  echo "sudo install -m 0640 -o ${MONITOR_USER} -g ${AUDIT_GROUP} /dev/null ${NONCE_DST}.head"
   echo ""
   echo "# 5) Remove the original after verifying the digest:"
   echo "sudo rm ${STORE_SRC}"
@@ -53,7 +53,8 @@ print_instructions() {
 apply_changes() {
   echo "Applying cutover (requires a sudo password)..."
   set -e
-  sudo install -d -m 0750 -o "${MONITOR_USER}" -g "${AUDIT_GROUP}" "${MONITOR_HOME}/store"
+  # setgid 2750: los nuevos -wal/-shm nacen bajo el grupo hcma-audit (visibilidad de auditoría).
+  sudo install -d -m 2750 -o "${MONITOR_USER}" -g "${AUDIT_GROUP}" "${MONITOR_HOME}/store"
   # Remove stale destination WAL/SHM files before copying: SQLite may apply an
   # unrelated valid WAL to the new database. Never run wal_checkpoint here.
   sudo rm -f "${STORE_DST}-wal" "${STORE_DST}-shm"
@@ -67,9 +68,9 @@ apply_changes() {
     exit 1
   fi
   echo "digest verified: ${DST_SUM}"
-  # Create an empty nonce log.
-  sudo install -m 0600 -o "${MONITOR_USER}" -g "${MONITOR_USER}" /dev/null "${NONCE_DST}"
-  sudo install -m 0600 -o "${MONITOR_USER}" -g "${MONITOR_USER}" /dev/null "${NONCE_DST}.head"
+  # Create an empty nonce log (readable by the audit group, like hcma-setup.sh: 0640).
+  sudo install -m 0640 -o "${MONITOR_USER}" -g "${AUDIT_GROUP}" /dev/null "${NONCE_DST}"
+  sudo install -m 0640 -o "${MONITOR_USER}" -g "${AUDIT_GROUP}" /dev/null "${NONCE_DST}.head"
   echo "nonce log initialized at ${NONCE_DST}"
   # Leave the original for a human to verify and remove manually after inspection.
   echo "NOTE: the original ${STORE_SRC} was NOT removed. Remove it manually after verification:"

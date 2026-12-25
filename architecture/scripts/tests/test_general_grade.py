@@ -24,7 +24,8 @@ if SCRIPTS not in sys.path:
 import general_grade as GG  # noqa: E402
 import topology_ratification as RT  # noqa: E402
 
-os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-grado-general"
+import asymmetric_signature as FA  # noqa: E402
+_PRIV = FA.install_test_key()
 
 PASS = 0
 FAIL = 0
@@ -66,7 +67,7 @@ g = _graph_valid()
 check("2a.", GG.general_grade(g)["grado"] == "derivado_bajo_supuesto")
 
 print("\n[3] grafo firmado -> conectado")
-signature = RT.sign_topology(g, _SUP)
+signature = RT.sign_topology(g, _SUP, private_key_bytes=_PRIV)
 check("3a.", GG.general_grade(g, _SUP, signature)["grado"] == "conectado")
 
 print("\n[4] + mecanismo cubierto -> funcional")

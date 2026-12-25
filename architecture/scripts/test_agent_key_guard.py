@@ -58,6 +58,9 @@ RESERVED_ATTEMPTS = [
     "\u03c5\u03c3\u03bf:x",               # 'υσο' TODO griego -> 'uso'
     "\u0442\u043e\u043e\u04cf:x",         # 'тооӏ' TODO cirílico -> 'tool'
     "\u0442\u0430\u0433\u0435\u0430:x",   # 'тагеа' TODO cirílico -> 'tarea'
+    # (#230 round 2) regresión: namespaces construidos vía constantes/f-strings que el regex inline no veía.
+    "evidencia:oid:so", "mcp:evil:server", "mcp_receta:evil:t", "mcp_obs:evil:t:1",
+    "obligacion:o1", "sim:abc",
 ]
 
 # Claves mal formadas (no alcanzan un reservado) -> ValueError.
@@ -151,8 +154,8 @@ def main():
           AP.RESERVADOS_AGENTE is AP.AGENT_RESERVED_NAMESPACES
           and AP.RESERVADOS_AGENTE_EXTRA is AP.AGENT_RESERVED_NAMESPACES_EXTRA
           and AP.RESERVADOS_AGENTE_TODOS is AP.ALL_AGENT_RESERVED_NAMESPACES)
-    check("RESERVADOS_AGENTE = 31 prefijos", len(AP.AGENT_RESERVED_NAMESPACES) == 31, str(len(AP.AGENT_RESERVED_NAMESPACES)))
-    check("extra disjunto del espejo", not set(AP.AGENT_RESERVED_NAMESPACES_EXTRA) & set(AP.AGENT_RESERVED_NAMESPACES))
+    check("RESERVADOS_AGENTE = 46 prefijos", len(AP.AGENT_RESERVED_NAMESPACES) == 46, str(len(AP.AGENT_RESERVED_NAMESPACES)))
+    check("extra vacío (fusión #103)", AP.AGENT_RESERVED_NAMESPACES_EXTRA == (), str(AP.AGENT_RESERVED_NAMESPACES_EXTRA))
     check("_norm_key_guard('Ｕ:a') == 'u:a'", AP._norm_key_guard("Ｕ:a") == "u:a")
 
     print("[7] deriva: todo namespace que escribe el código de confianza está reservado")
@@ -170,17 +173,35 @@ def main():
 
 
 def _trusted_namespaces_sin_reservar():
-    pat = re.compile(r'''(?:\.write\w*|set_fact\w*|_write\w*|register\w*)\(\s*f?["']([a-z_]+:)''')
+    # (#230 round 2) el regex inline no veía namespaces construidos vía CONSTANTES o f-strings.
+    # Ahora detecta: (1) write inline, (2) constante VAR_MAYÚSCULA = "ns:", (3) f-string/%%s de clave.
+    patterns = [
+        re.compile(r'''(?:\.write\w*|set_fact\w*|_write\w*|register\w*)\(\s*f?["']([a-z_]+:)'''),
+        re.compile(r'''^[ \t]*(?:[A-Z][A-Z0-9_]*_PREFIX|OBL)[ \t]*=[ \t]*["']([a-z_]+:)["']''', re.MULTILINE),
+        re.compile(r'''\b\w*key\w*\s*=\s*f?["']([a-z_]+:)'''),
+    ]
+    # (#230) scripts experimentales/aislados (demos, experimentos, benchmarks, suites, seeds, casos
+    # de verificación): no son código de confianza desplegado; sus namespaces no deben exigirse.
+    def _experimental(f):
+        return any(f.startswith(p) for p in (
+            "experiment_", "demo_", "bench", "suite_", "d1_", "d2_",
+            "bad_experiment", "gafa_fridge", "verify_omega_94_case", "seed_"))
     files = []
-    for d in ("hcma/_core", "architecture/dashboard"):
+    for d in ("hcma/_core", "architecture/dashboard", "architecture/scripts"):
         base = os.path.join(REPO, d)
-        files += [os.path.join(base, f) for f in sorted(os.listdir(base))
-                     if f.endswith(".py") and not f.startswith("test_")]
-    files.append(os.path.join(REPO, "architecture/scripts/skill_lib.py"))
+        if not os.path.isdir(base):
+            continue
+        for f in sorted(os.listdir(base)):
+            # (#230) cubrir TODOS los módulos confiables de architecture/scripts/ (no solo skill_lib),
+            # sin incluir tests ni scripts experimentales aislados.
+            if f.endswith(".py") and not f.startswith("test_") and not _experimental(f):
+                files.append(os.path.join(base, f))
     sin_reservar = {}
     for f in files:
         with open(f, encoding="utf-8", errors="ignore") as fh:
-            for m in pat.finditer(fh.read()):
+            text = fh.read()
+        for pat in patterns:
+            for m in pat.finditer(text):
                 ns = m.group(1)
                 if not ns.startswith(AP.ALL_AGENT_RESERVED_NAMESPACES):
                     sin_reservar.setdefault(ns, os.path.relpath(f, REPO))

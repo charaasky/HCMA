@@ -82,14 +82,30 @@ def _verify_checkpoint_signature(ckp):
     PRIVATE key kept by the human (outside the repo/agent). Here we validate with the PUBLIC key
     (/etc/hcma/checkpoint.pub). Fail-closed: missing file, invalid hex or forgery => False (the
     monitor dies). Before (hallazgo #1) it only checked that the .sig file EXISTED.
+
+    (issue #253) `checkpoint.sig` es AUTODESCRIPTIVO (JSON {"sig", "scheme"}); para
+    retrocompatibilidad también acepta el hex crudo legacy (sin metadato) bajo el esquema activo.
+    Anti-downgrade: el `scheme` declarado debe coincidir con HCMA_SIGNATURE_SCHEME (nunca se
+    despacha a un algoritmo distinto/más débil).
     """
     if not os.path.exists(CKP_PUB):
         return False
     try:
+        import json
         import asymmetric_signature as FA
         import signature_scheme as SS
         pub_hex = open(CKP_PUB).read().strip()
-        sig_hex = open(CKP_SIG).read().strip()
+        raw = open(CKP_SIG).read().strip()
+        sig_hex = raw
+        if raw.startswith("{"):
+            meta = json.loads(raw)
+            if not isinstance(meta, dict) or not isinstance(meta.get("sig"), str):
+                return False
+            # anti-downgrade: si el JSON DECLARA `scheme`, debe coincidir con el activo; null/""/distinto
+            # se RECHAZAN (no caen al camino legacy).
+            if "scheme" in meta and meta["scheme"] != SS.active_scheme_name():
+                return False
+            sig_hex = meta["sig"]
         pub = SS.get()["load_public"](bytes.fromhex(pub_hex))
         message = FA.action_message("manifiesto", {"checkpoint": ckp})
         pub.verify(bytes.fromhex(sig_hex), message)
@@ -216,12 +232,14 @@ def _create_socket_own():
 def _create_socket_governance():
     """Creates the GOVERNANCE Unix socket (human actions: review/patch/rehabilitate).
 
-    Unlike the agent socket (0600), this one can be accessible by the hcma-audit group (0660) so
-    the DASHBOARD can forward human actions. If the group does not exist or the monitor cannot
-    chown (no CAP_CHOWN), it degrades to 0600 (fail-closed: only the monitor connects).
+    Unlike the agent socket (0600), this one is group-owned by hcma-gov (0660) so the DASHBOARD can
+    forward human actions. The group is the WRITE path (gobernanza), SEPARATE from hcma-audit
+    (read-only ledgers): a read-only auditor must not be able to govern (#220). If the group does
+    not exist or the monitor cannot chown (no CAP_CHOWN), it degrades to 0600 (fail-closed: only
+    the monitor connects).
 
-    The op allowlist (GOVERNANCE_OPS) is applied by monitor_multiplex: even if a process connects,
-    it can only run human ops, never agent ops."""
+    The op allowlist (GOVERNANCE_OPS) and SO_PEERCRED (against gov_uids) are applied by
+    monitor_multiplex: even if a process connects, it can only run human ops as an authorized UID."""
     if os.path.exists(GOVERNANZA_SOCK):
         try:
             os.unlink(GOVERNANZA_SOCK)
@@ -237,15 +255,16 @@ def _create_socket_governance():
     s.bind(GOVERNANZA_SOCK)
     try:
         import grp
-        gid = grp.getgrnam("hcma-audit").gr_gid
+        gid = grp.getgrnam("hcma-gov").gr_gid
         os.chown(GOVERNANZA_SOCK, -1, gid)
         os.chmod(GOVERNANZA_SOCK, 0o660)
     except (KeyError, OSError, PermissionError):
         # group missing or without chown privileges => fail-closed (only the monitor connects)
         os.chmod(GOVERNANZA_SOCK, 0o600)
     # /run/hcma: hcma-vsock debe poder ESCRIBIR (Firecracker binda acá el socket BASE del vsock,
-    # host-initiated), y hcma-audit debe poder TRAVERSAR (dashboard -> gobernanza). 0771 + grupo
-    # hcma-vsock cumple ambos. El socket del agente (/run/hcma/monitor.sock) sigue 0600.
+    # host-initiated), y el dashboard (hcma-gov) debe poder TRAVERSAR (dashboard -> gobernanza).
+    # 0771 + grupo hcma-vsock cumple ambos (el bit "o+x" deja atravesar a cualquier UID). El socket
+    # del agente (/run/hcma/monitor.sock) sigue 0600.
     try:
         gid_vsock = grp.getgrnam("hcma-vsock").gr_gid
         os.chown(dir_sock, -1, gid_vsock)
@@ -299,6 +318,36 @@ def _create_socket_agent():
     return sockets
 
 
+def _resolve_gov_uids():
+    """UIDs autorizados para gobernanza (SO_PEERCRED) — fail-closed.
+
+    Producción: HCMA_GOV_UIDS (lista CSV explícita) + HCMA_DASH_UID (persistido en uids.env por
+    hcma-setup.sh) + el propio UID del monitor. Si no se resuelve NINGÚN UID de dashboard/gov,
+    devuelve solo el UID del monitor: el dashboard (SO_PEERCRED != monitor) queda fuera de la
+    gobernanza, nunca se abre el socket a un UID desconocido."""
+    uids = {os.getuid()}
+    for env_name in ("HCMA_GOV_UIDS", "HCMA_DASH_UID"):
+        raw = os.environ.get(env_name, "")
+        for token in raw.split(","):
+            token = token.strip()
+            if not token:
+                continue
+            try:
+                uids.add(int(token))
+            except ValueError:
+                continue
+    return uids
+
+
+def _resolve_watcher_uids():
+    """UIDs autorizados para WATCHER_OPS (SO_PEERCRED) en el socket regular — fail-closed.
+
+    Producción: root (0) para los watchers de host que corren como root (hcma-audit-watcher,
+    hcma-px-watcher) + el propio UID del monitor. NO se incluye al dashboard: un watcher es la capa
+    de DETECCIÓN del host, no el plano web (#225)."""
+    return {0, os.getuid()}
+
+
 def main():
     print("hcma-monitor arrancando (UID %d)..." % os.getuid())
 
@@ -319,8 +368,10 @@ def main():
     # 1. verify checkpoint
     ckp = verify_checkpoint()
     print("checkpoint:", ckp["detalle"])
-    if ckp["ok"] is False and os.path.exists("/etc/hcma/checkpoint.json"):
-        # there is a checkpoint but it did not verify => FAIL-CLOSED
+    # (issue #218) fail-closed REAL: si el checkpoint no verifica y existe checkpoint.json O
+    # checkpoint.pub (despliegue con checkpoint firmado), el monitor muere. Borrar checkpoint.json
+    # con checkpoint.pub presente NO puede degradar a arranque sin verificación.
+    if ckp["ok"] is False and (os.path.exists(CKP_JSON) or os.path.exists(CKP_PUB)):
         print("MONITOR MUERE: checkpoint no verificado", file=sys.stderr)
         sys.exit(1)
 
@@ -357,8 +408,13 @@ def main():
     import monitor_multiplex as MP
     # (#21) identificar el socket vsock por su ruta para que el monitor le dé identidad de canal.
     vsock_sock = next((s for s, path in sockets if path == VSOCK_UDS), None)
+    # (#220) gobernanza: SO_PEERCRED contra la lista explícita de UIDs autorizados (fail-closed).
+    gov_uids = _resolve_gov_uids()
+    # (#225) watchers: SO_PEERCRED explícito (root + monitor) para WATCHER_OPS del socket regular.
+    watcher_uids = _resolve_watcher_uids()
     try:
-        MP.serve(facade, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock)
+        MP.serve(facade, [s for s, _ in sockets], gov_sock=g, vsock_sock=vsock_sock,
+                 gov_uids=gov_uids, watcher_uids=watcher_uids)
     finally:
         # on exit, close and unlink the sockets (do not leave orphaned listeners)
         for sock, path in sockets + [(g, GOVERNANZA_SOCK)]:

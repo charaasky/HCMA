@@ -24,29 +24,29 @@ PROXY_SOCK = os.environ.get("HCMA_PROXY_SOCK", "/run/hcma-proxy/proxy.sock")
 
 
 def request_egress(intent, sock_path=None, timeout=40.0, nonce=None, epoch=None, action_hash=None):
-    """Connects to the proxy, sends {intent, nonce, epoca, hash_accion}, receives the snapshot.
+    """Connects to the proxy, sends {v, intent, nonce, epoch, action_hash}, receives the snapshot.
 
-    nonce/epoch/hash_accion travel SEPARATE from the intent (the canonical intent does not admit
+    nonce/epoch/action_hash travel SEPARATE from the intent (the canonical intent does not admit
     extra fields). The monitor provides them after consuming the authorization; the proxy uses them
-    for the external execution ledger. Fail-closed: no proxy or broken framing => {ok:False,
-    bloqueado:True}.
+    for the external execution ledger. The frame is versioned (v:1) per docs/ipc_frame_schema.md.
+    Fail-closed: no proxy or broken framing => {ok:False, blocked:True}.
     """
     path = sock_path or PROXY_SOCK
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(timeout)
     try:
         s.connect(path)
-        frame = {"intent": intent}
+        frame = {"v": 1, "intent": intent}
         if nonce is not None:
             frame["nonce"] = nonce
         if epoch is not None:
-            frame["epoca"] = epoch
+            frame["epoch"] = epoch
         if action_hash is not None:
-            frame["hash_accion"] = action_hash
+            frame["action_hash"] = action_hash
         IPC.send_frame(s, frame)
         return IPC.receive_frame(s)
     except (OSError, IPC.FrameError) as e:
-        return {"ok": False, "bloqueado": True, "detalle": f"proxy inalcanzable: {e}"}
+        return {"ok": False, "blocked": True, "detail": f"proxy inalcanzable: {e}"}
     finally:
         try:
             s.close()

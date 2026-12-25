@@ -100,5 +100,30 @@ check("5a. coherente (error < 1%)", vlc["coherente"] is True, vlc.get("coherente
 check("5b. fuente_simulacion = ngspice", vlc.get("fuente_simulacion") == "ngspice",
       vlc.get("fuente_simulacion"))
 
+print("\n[6] (#247) objective==0 / None / NaN -> NO puede ser coherente")
+pl_zero = VF.binary_division_template(32768.0, 15, target_frequency_hz=0.0)
+vz = VF.verify(pl_zero)
+check("6a. objective==0 (f>0) -> coherente False", vz["coherente"] is False, vz.get("coherente"))
+
+pl_none = VF.binary_division_template(32768.0, 15, target_frequency_hz=None)
+vn = VF.verify(pl_none)
+check("6b. objective None -> coherente False", vn["coherente"] is False, vn.get("coherente"))
+
+# NaN no es serializable por hash_plantilla (allow_nan=False): se testea _execute_plantilla directo.
+pl_nan = dict(VF.binary_division_template(32768.0, 15), f_objetivo_Hz=float("nan"))
+vnan = VF._execute_plantilla(pl_nan)
+check("6c. objective NaN -> coherente False", vnan["coherente"] is False, vnan.get("coherente"))
+
+# bool es subclase de int (float(False)==0.0): un objetivo booleano no es un objetivo físico.
+pl_bool = dict(VF.binary_division_template(32768.0, 15), f_objetivo_Hz=False)
+vbool = VF._execute_plantilla(pl_bool)
+check("6d. objective booleano -> coherente False", vbool["coherente"] is False, vbool.get("coherente"))
+
+# tol_rel holgado + objective==0: NO debe dar coherente=True con f != 0 (f=0.005 <= 0.01 era un falso OK).
+pl_lenient = VF.binary_division_template(0.16, 5, target_frequency_hz=0.0, tol_rel=0.01)
+vl = VF.verify(pl_lenient)
+check("6e. objective==0 + tol_rel holgado (f=0.005) -> coherente False",
+      vl["coherente"] is False, vl.get("coherente"))
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

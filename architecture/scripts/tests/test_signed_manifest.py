@@ -22,7 +22,8 @@ if SCRIPTS not in sys.path:
 import signed_manifest as MT  # noqa: E402
 import general_grade as GG  # noqa: E402
 
-os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-manifiesto-test"
+import asymmetric_signature as FA  # noqa: E402
+_PRIV = FA.install_test_key()
 
 PASS = 0
 FAIL = 0
@@ -62,7 +63,7 @@ print("[1] manifiesto firmado completo -> recorre hasta realizable")
 man = MT.build_manifest("dom", "pedido", {"formulas": ["x"]}, graph=_graph(),
                               mecanismos=_MODELS, bom=_BOM,
                               operating_points=_PUNTOS, nivel_max="realizable")
-signature = MT.sign_manifest(man)
+signature = MT.sign_manifest(man, private_key_bytes=_PRIV)
 r = GG.general_manifest_grade(man, signature)
 check("1a. realizable", r["grado"] == "realizable", r["grado"])
 
@@ -79,7 +80,7 @@ print("\n[3] nivel_max limita el grado")
 man_conectado = MT.build_manifest("dom", "pedido", {"formulas": ["x"]}, graph=_graph(),
                                         mecanismos=_MODELS, bom=_BOM,
                                         operating_points=_PUNTOS, nivel_max="conectado")
-signature_c = MT.sign_manifest(man_conectado)
+signature_c = MT.sign_manifest(man_conectado, private_key_bytes=_PRIV)
 r3 = GG.general_manifest_grade(man_conectado, signature_c)
 check("3a. nivel_max 'conectado' -> conectado (no sube)", r3["grado"] == "conectado", r3["grado"])
 
@@ -94,21 +95,21 @@ m = HCMAMemorySQLite(":memory:")
 # instalar versión 2
 man_v2 = MT.build_manifest("dom2", "p", {"f": ["x"]}, graph=_graph(),
                                   nivel_max="conectado", version=2)
-fr_v2 = MT.sign_manifest(man_v2)
+fr_v2 = MT.sign_manifest(man_v2, private_key_bytes=_PRIV)
 ok2, reason2, _ = MT.install_manifest(m, man_v2, fr_v2)
 check("5a. instalar version 2 => ok", ok2 is True, reason2)
 # intentar re-instalar un manifiesto VIEJO (version 1), firmado y más permisivo
 old_manifest = MT.build_manifest("dom2", "p", {"f": ["x"]}, graph=_graph(),
                                     mecanismos=_MODELS, bom=_BOM,
                                     operating_points=_PUNTOS, nivel_max="realizable", version=1)
-old_signature = MT.sign_manifest(old_manifest)
+old_signature = MT.sign_manifest(old_manifest, private_key_bytes=_PRIV)
 old_ok, reason_old, _ = MT.install_manifest(m, old_manifest, old_signature)
 check("5b. re-instalar version 1 (más permisivo) => RECHazado (rollback)",
       old_ok is False and "rollback" in reason_old.lower(), reason_old)
 # instalar una versión MAYOR sí pasa
 man_v3 = MT.build_manifest("dom2", "p", {"f": ["x"]}, graph=_graph(),
                                   nivel_max="conectado", version=3)
-fr_v3 = MT.sign_manifest(man_v3)
+fr_v3 = MT.sign_manifest(man_v3, private_key_bytes=_PRIV)
 ok3, reason3, _ = MT.install_manifest(m, man_v3, fr_v3)
 check("5c. instalar version 3 (> vigente) => ok", ok3 is True, reason3)
 

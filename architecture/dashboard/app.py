@@ -28,6 +28,7 @@ import html
 import json
 import os
 import re
+import shutil
 import sqlite3
 import ssl
 import subprocess
@@ -40,10 +41,15 @@ import psutil
 import ipaddress
 import socket
 import urllib.request
+import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# (#228) el estado MUTABLE del dashboard (certs, telemetry, auth.db, llm_config.json) vive fuera del
+# repo en /var/lib/hcma-dashboard/ (propiedad del dashboard); el CÓDIGO acá queda root:root 0644.
+# En dev/tests sin HCMA_DASH_STATE_DIR se cae a HERE (comportamiento previo).
+STATE_DIR = os.environ.get("HCMA_DASH_STATE_DIR", HERE)
 SCRIPTS = os.path.join(HERE, "..", "scripts")
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
@@ -130,7 +136,10 @@ def _gateway_rate_limited(ip):
             while q and q[0] < now - _GATEWAY_RATE_WINDOW:
                 q.popleft()
             if not q:
-                del _GATEWAY_RATE_IP[ip]  # cola vacía: retirar la entrada (anti fuga)
+                # (issue #219) cola vacía: reinsertar una deque FRESCA (no la desvinculada) para que
+                # la primera petición tras inactividad quede contabilizada por IP.
+                q = deque()
+                _GATEWAY_RATE_IP[ip] = q
         while _GATEWAY_RATE_ALL and _GATEWAY_RATE_ALL[0] < now - _GATEWAY_RATE_WINDOW:
             _GATEWAY_RATE_ALL.popleft()
         if len(q) >= _GATEWAY_RATE_PER_IP or len(_GATEWAY_RATE_ALL) >= _GATEWAY_RATE_GLOBAL:
@@ -167,10 +176,12 @@ MAX_PDF_BYTES = int(os.environ.get("HCMA_DASH_PDF_BYTES", str(20 * 1024 * 1024))
 
 
 def _extract_pdf_text(data_b64):
-    """Extracts text from a PDF (base64) via pdftotext (poppler-utils). Returns (text, error).
+    """Extracts text from a PDF (base64) via pdftotext (poppler-utils), aislado en bwrap.
 
     The chat attaches PDFs (those produced by HCMA or any other); the extracted text is injected as
-    document context (NOT as memory). It is capped to MAX_PDF_CHARS to avoid blowing the LLM context."""
+    document context (NOT as memory). It is capped to MAX_PDF_CHARS to avoid blowing the LLM context.
+    pdftotext corre dentro de `sandbox.run_sandboxed` (fail-closed): sin bwrap ni pdftotext NO se
+    parsea el PDF en el proceso del dashboard."""
     if not data_b64:
         return "", "sin datos (archivo vacío)"
     try:
@@ -179,29 +190,29 @@ def _extract_pdf_text(data_b64):
         return "", f"invalid base64: {e}"
     if len(raw) > MAX_PDF_BYTES:
         return "", f"PDF demasiado grande (máx {MAX_PDF_BYTES // (1024*1024)} MB)"
-    tmp = None
     try:
-        fd, tmp = tempfile.mkstemp(suffix=".pdf")
-        os.write(fd, raw)
-        os.close(fd)
-        out = subprocess.run(["pdftotext", "-layout", tmp, "-"],
-                             capture_output=True, text=True, timeout=60)
-    except FileNotFoundError:
+        from sandbox import run_sandboxed, sandbox_available
+    except Exception as e:
+        return "", f"aislamiento pdftotext no disponible: {e}"
+    if not sandbox_available():
+        return "", "bwrap no disponible (aislamiento pdftotext fail-closed)"
+    if not shutil.which("pdftotext"):
         return "", "pdftotext no está instalado (poppler-utils)"
+    run_dir = tempfile.mkdtemp(prefix="hcma-pdftxt-")
+    try:
+        with open(os.path.join(run_dir, "in.pdf"), "wb") as f:
+            f.write(raw)
+        r = run_sandboxed(run_dir, ["pdftotext", "-layout", "/work/in.pdf", "-"],
+                          timeout=60)
     except subprocess.TimeoutExpired:
         return "", "pdftotext agotó el tiempo de extracción"
     except Exception as e:
         return "", f"extracción de PDF: {e}"
     finally:
-        if tmp and os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-    if out.returncode != 0:
-        return "", (out.stderr or "pdftotext no pudo leer el PDF").strip()[:300]
-    text = out.stdout
-    return text[:MAX_PDF_CHARS], ""
+        shutil.rmtree(run_dir, ignore_errors=True)
+    if r.returncode != 0:
+        return "", (r.stderr or "pdftotext no pudo leer el PDF").strip()[:300]
+    return r.stdout[:MAX_PDF_CHARS], ""
 
 
 MAX_URL_CHARS = int(os.environ.get("HCMA_DASH_URL_CHARS", "30000"))
@@ -248,20 +259,54 @@ def _is_private_ip(host):
     return False
 
 
+class _PinnedPublicHTTPSHandler(urllib.request.HTTPSHandler):
+    """HTTPS a host PÚBLICO conectándose a la IP validada (anti DNS rebinding)."""
+    def https_open(self, req):
+        return self.do_open(llm_gateway._PinnedHTTPSConnection, req, context=self._context)
+
+
+class _PinnedPublicHTTPConnection(http.client.HTTPConnection):
+    """HTTP a host PÚBLICO conectándose a la IP validada (anti DNS rebinding)."""
+    def connect(self):
+        host, port = self.host, self.port or 80
+        addrs = llm_gateway._public_addrs(host, port)
+        if not addrs:
+            raise OSError("destination not allowed: %s does not resolve to public IPs" % host)
+        last = None
+        for ip in addrs:
+            try:
+                sock = socket.create_connection((ip, port), self.timeout, self.source_address)
+                break
+            except OSError as e:
+                last = e
+        else:
+            raise last
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.sock = sock
+
+
+class _PinnedPublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PinnedPublicHTTPConnection, req)
+
+
 def _fetch_url_text(url):
-    """Downloads a URL (http/https) and returns its plain text. SSRF-aware: http/https only,
-    blocks private/reserved hosts, does NOT follow redirects, with timeout and byte cap."""
+    """Downloads a URL (http/https) and returns its plain text. SSRF-aware: http/https only, se
+    conecta a la IPv4 pública PINEADA (anti DNS rebinding), NO sigue redirects, con timeout y cap."""
     u = (url or "").strip()
     if not u:
         return "", "sin URL"
     p = urlparse(u)
     if p.scheme not in ("http", "https") or not p.netloc:
         return "", "URL inválida (solo http/https)"
-    if not p.hostname or _is_private_ip(p.hostname):
-        return "", "URL bloqueada (host privado/reservado)"
     try:
         req = urllib.request.Request(u, headers={"User-Agent": "HCMA-dashboard/1.0"})
-        with urllib.request.build_opener(_NoRedirect()).open(req, timeout=30) as r:
+        # (issue #219) ProxyHandler({}) desactiva HTTP_PROXY/HTTPS_PROXY del entorno: si quedara un
+        # túnel proxy activo, _PinnedHTTPSConnection saltearía el pinning DNS (rama _tunnel_host).
+        opener = urllib.request.build_opener(_NoRedirect(), urllib.request.ProxyHandler({}),
+                                             _PinnedPublicHTTPSHandler(),
+                                             _PinnedPublicHTTPHandler())
+        with opener.open(req, timeout=30) as r:
             raw = r.read(MAX_URL_BYTES + 1)
     except urllib.error.HTTPError as e:
         return "", f"HTTP {e.code} {e.reason}"
@@ -302,8 +347,8 @@ def _ssl_context():
     instead of silently degrading to plain HTTP (which would expose the control plane)."""
     if os.environ.get("HCMA_DASH_NO_TLS") == "1":
         return None
-    cert = os.path.join(HERE, "hcma-dashboard.crt")
-    key = os.path.join(HERE, "hcma-dashboard.key")
+    cert = os.path.join(STATE_DIR, "hcma-dashboard.crt")
+    key = os.path.join(STATE_DIR, "hcma-dashboard.key")
     try:
         if not (os.path.exists(cert) and os.path.exists(key)):
             subprocess.run(
@@ -343,6 +388,28 @@ def _cookie_header(token):
 _TTL_CACHE = {}
 _TTL_LOCK = threading.Lock()
 _TTL_LOCKS = {}   # key -> threading.Lock (single-flight por key)
+# (issue #219) tope duro de entradas del TTL cache: endpoints parametrizados generan keys dinámicas
+# (memory_events:<limit>:<before_seq>, memory_lineage:<ver>:<dir>, memory_arbol:<key>); sin evicción,
+# _TTL_CACHE y _TTL_LOCKS crecen sin límite (una entrada + un threading.Lock por key).
+_TTL_MAX_ENTRIES = int(os.environ.get("HCMA_TTL_MAX_ENTRIES", "4096"))
+
+
+def _ttl_evict():
+    """Poda las entradas más viejas (y sus locks) cuando el cache excede el tope. Se llama bajo
+    _TTL_LOCK. NO toca un lock que otro hilo tiene tomado (single-flight): si se borrara el lock de
+    una key cuyo scan pesado está en curso, una request concurrente crearía un segundo Lock() y
+    correría en paralelo."""
+    if len(_TTL_CACHE) <= _TTL_MAX_ENTRIES:
+        return
+    candidates = sorted(_TTL_CACHE, key=lambda k: _TTL_CACHE[k][0])
+    for k in candidates:
+        if len(_TTL_CACHE) <= _TTL_MAX_ENTRIES:
+            break
+        lk = _TTL_LOCKS.get(k)
+        if lk is not None and lk.locked():
+            continue  # en uso: no tocar (single-flight)
+        _TTL_CACHE.pop(k, None)
+        _TTL_LOCKS.pop(k, None)
 # Scans full-table (verificación de cadena, timeline, SOC) son O(n) sobre ~91k filas; sha256/regex
 # liberan el GIL, así que si varios TTL vencen juntos corren en paralelo y saturan varios cores
 # (pico de CPU + cuelgue del dashboard). Un lock global los serializa (decorador _serial).
@@ -367,7 +434,7 @@ def _ttl(key, ttl, fn):
     (scan/re-hash de 75k filas) el vencimiento simultáneo de los endpoints paralelos del poll
     disparaba N scans del mismo key a la vez. Ahora el segundo hilo que llega bloquea en el lock
     por key y, al entrar, re-chequea el cache (double-checked locking) y devuelve el valor fresco."""
-    now = time.time()
+    now = time.monotonic()
     with _TTL_LOCK:
         ent = _TTL_CACHE.get(key)
         if ent is not None and now - ent[0] < ttl:
@@ -383,7 +450,8 @@ def _ttl(key, ttl, fn):
                 return ent[1]
         val = fn()
         with _TTL_LOCK:
-            _TTL_CACHE[key] = (time.time(), val)
+            _TTL_CACHE[key] = (time.monotonic(), val)
+            _ttl_evict()
         return val
 
 
@@ -814,20 +882,31 @@ def _integrity_cached():
     return _ttl("integrity_chain", 300.0, _run)
 
 
-@_serial
 def _memory_stats():
     m = _memory()
     if m is None:
         return {"available": False}
     try:
         c = m.conn
-        n_facts = c.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
-        n_current = c.execute("SELECT COUNT(*) FROM facts WHERE authority=1").fetchone()[0]
-        n_stale = c.execute("SELECT COUNT(*) FROM facts WHERE stale=1").fetchone()[0]
-        n_verified = c.execute("SELECT COUNT(*) FROM facts WHERE verified=1").fetchone()[0]
-        n_log = c.execute("SELECT COUNT(*) FROM facts_log").fetchone()[0]
+        # (#185) O(1): contadores incrementales mantenidos por triggers del monitor (facts_counters).
+        # Fallback a full-scan solo en la ventana de migración (DB anterior sin la tabla aún).
+        row = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='facts_counters'").fetchone()
+        if row:
+            row = c.execute(
+                "SELECT n_facts, n_authority, n_stale, n_verified, n_log "
+                "FROM facts_counters WHERE id=1").fetchone()
+        if not row:
+            n_facts, n_current, n_stale, n_verified = c.execute(
+                "SELECT COUNT(*), "
+                "COALESCE(SUM(CASE WHEN authority=1 THEN 1 ELSE 0 END), 0), "
+                "COALESCE(SUM(CASE WHEN stale=1 THEN 1 ELSE 0 END), 0), "
+                "COALESCE(SUM(CASE WHEN verified=1 THEN 1 ELSE 0 END), 0) "
+                "FROM facts").fetchone()
+            n_log = c.execute("SELECT COUNT(*) FROM facts_log").fetchone()[0]
+        else:
+            n_facts, n_current, n_stale, n_verified, n_log = row
         last = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
-        pending = len(m.pending_unverified())
+        pending = m.pending_unverified_count()
         return {"available": True, "facts": n_facts, "current": n_current,
                 "stale": n_stale, "verified": n_verified, "log_entries": n_log,
                 "pending_unverified": pending,
@@ -947,82 +1026,100 @@ def _flags(f, prev):
     return flags
 
 
+# (#195) caché watermark para _memory_events (poll por defecto, before_seq=None): evita re-ejecutar
+# SOC.scan/_flags sobre la ventana si no hubo escrituras nuevas.
+_EVENTS_CACHE = {"db_path": None, "limit": None, "last_seq": None, "result": None}
+
+
+def _events_compute(c, SOC, limit, before_seq):
+    """Timeline de eventos (ventana reciente + facts de las keys referenciadas). Sin caché."""
+    if before_seq is not None:
+        rows = c.execute("SELECT * FROM facts_log WHERE seq < ? ORDER BY seq DESC LIMIT ?",
+                         (before_seq, limit)).fetchall()
+    else:
+        rows = c.execute("SELECT * FROM facts_log ORDER BY seq DESC LIMIT ?",
+                         (limit,)).fetchall()
+    rows = list(reversed(rows))
+    oldest_seq = rows[0]["seq"] if rows else None
+    keys = {r["key"] for r in rows if r["op"] == "write" and r["key"]}
+    facts = {}
+    by_key = {}
+    if keys:
+        ph = ",".join("?" * len(keys))
+        for r in c.execute(f"SELECT * FROM facts WHERE key IN ({ph}) ORDER BY version",
+                           tuple(keys)):
+            f = _fjson(r)
+            f["_prev"] = by_key.get(f["key"])
+            by_key[f["key"]] = f
+            facts[f["version"]] = f
+    events = []
+    for r in rows:
+        op, key, version = r["op"], r["key"], r["version"]
+        payload = json.loads(r["payload"]) if r["payload"] else {}
+        ev = {"seq": r["seq"], "ts": r["ts"], "op": op, "key": key,
+              "version": version, "hash": (r["hash"] or "")[:16]}
+        if op == "write" and version in facts:
+            f = facts[version]
+            prev = f.get("_prev")
+            ev.update({"value": f["value"], "unit": f["unit"], "verified": f["verified"],
+                       "authority": f["authority"], "stale": f["stale"], "fuente": f["fuente"],
+                       "derived_from": f["derived_from"]})
+            if prev:
+                ev["prev_version"] = prev["version"]
+                ev["prev_value"] = prev["value"]
+                ev["prev_fuente"] = prev["fuente"]
+                ev["prev_authority"] = prev["authority"]
+            ev["flags"] = _flags(f, prev)
+            ev["soc"] = SOC.scan(f)
+        else:
+            ev["fuente"] = payload.get("f", "")
+            ev["value"] = payload.get("val")
+            ev["unit"] = payload.get("u", "")
+            ev["verified"] = payload.get("ver")
+            ev["derived_from"] = {}
+            ev["session_id"] = payload.get("session_id")
+            ev["flags"] = []
+            ev["soc"] = []
+        events.append(ev)
+    flagged = [e for e in events if e.get("flags")]
+    # ¿hay más historia anterior? (para paginar hacia atrás) — sin contar todo el historial.
+    older = None
+    if oldest_seq is not None:
+        if c.execute("SELECT 1 FROM facts_log WHERE seq < ? LIMIT 1", (oldest_seq,)).fetchone():
+            older = oldest_seq
+    return {"available": True, "events": events,
+            "n_events": len(events), "n_flagged": len(flagged),
+            "n_write": sum(1 for e in events if e["op"] == "write"),
+            "before_seq": older}
+
+
 @_serial
 def _memory_events(limit=500, before_seq=None):
     """TIMELINE: events (writes + rejections) joining facts_log with facts, with diff (prev→new) and
     anomaly flags. Causal order by `seq` (ts is wall clock).
 
     (hallazgo memoria) ANTES hacía `SELECT * FROM facts` + `SELECT * FROM facts_log` (dos full
-    scans) cada 120s: con ~75k filas encriptadas eso llevaba el RSS del dashboard a >1 GB. Ahora
-    solo trae la ventana reciente de `facts_log` (limit, paginable por `before_seq`) y los facts de
-    SOLO las keys referenciadas por esa ventana (no toda la tabla)."""
+    scans) cada 120s. Ahora solo trae la ventana reciente de `facts_log` (limit, paginable por
+    `before_seq`) y los facts de SOLO las keys de esa ventana. (#195) El poll por defecto
+    (before_seq=None) además se cachea por (db_path, limit, MAX(seq)): sin escrituras nuevas
+    retorna el snapshot sin re-ejecutar SOC.scan/_flags sobre la ventana."""
     m = _memory()
     if m is None:
         return {"available": False, "events": []}
     try:
         import memory_soc as SOC
         c = m.conn
-        # ventana reciente (más nuevo primero) -> cronológico
-        if before_seq is not None:
-            rows = c.execute("SELECT * FROM facts_log WHERE seq < ? ORDER BY seq DESC LIMIT ?",
-                             (before_seq, limit)).fetchall()
-        else:
-            rows = c.execute("SELECT * FROM facts_log ORDER BY seq DESC LIMIT ?",
-                             (limit,)).fetchall()
-        rows = list(reversed(rows))
-        oldest_seq = rows[0]["seq"] if rows else None
-        # facts SOLO de las keys de la ventana (no toda la tabla)
-        keys = {r["key"] for r in rows if r["op"] == "write" and r["key"]}
-        facts = {}
-        by_key = {}
-        if keys:
-            ph = ",".join("?" * len(keys))
-            for r in c.execute(f"SELECT * FROM facts WHERE key IN ({ph}) ORDER BY version",
-                               tuple(keys)):
-                f = _fjson(r)
-                f["_prev"] = by_key.get(f["key"])
-                by_key[f["key"]] = f
-                facts[f["version"]] = f
-        events = []
-        for r in rows:
-            op, key, version = r["op"], r["key"], r["version"]
-            payload = json.loads(r["payload"]) if r["payload"] else {}
-            ev = {"seq": r["seq"], "ts": r["ts"], "op": op, "key": key,
-                  "version": version, "hash": (r["hash"] or "")[:16]}
-            if op == "write" and version in facts:
-                f = facts[version]
-                prev = f.get("_prev")
-                ev.update({"value": f["value"], "unit": f["unit"], "verified": f["verified"],
-                           "authority": f["authority"], "stale": f["stale"], "fuente": f["fuente"],
-                           "derived_from": f["derived_from"]})
-                if prev:
-                    ev["prev_version"] = prev["version"]
-                    ev["prev_value"] = prev["value"]
-                    ev["prev_fuente"] = prev["fuente"]
-                    ev["prev_authority"] = prev["authority"]
-                ev["flags"] = _flags(f, prev)
-                ev["soc"] = SOC.scan(f)
-            else:
-                ev["fuente"] = payload.get("f", "")
-                ev["value"] = payload.get("val")
-                ev["unit"] = payload.get("u", "")
-                ev["verified"] = payload.get("ver")
-                ev["derived_from"] = {}
-                ev["session_id"] = payload.get("session_id")
-                ev["flags"] = []
-                ev["soc"] = []
-            events.append(ev)
-        flagged = [e for e in events if e.get("flags")]
-        # ¿hay más historia anterior? (para paginar hacia atrás)
-        older = None
-        if oldest_seq is not None:
-            old = c.execute("SELECT COUNT(*) AS n FROM facts_log WHERE seq < ?",
-                            (oldest_seq,)).fetchone()["n"]
-            older = oldest_seq if old else None
-        return {"available": True, "events": events,
-                "n_events": len(events), "n_flagged": len(flagged),
-                "n_write": sum(1 for e in events if e["op"] == "write"),
-                "before_seq": older}
+        if before_seq is None:
+            db_path = m.path or ""
+            max_seq = c.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
+            cache = _EVENTS_CACHE
+            if (cache["db_path"] == db_path and cache["limit"] == limit
+                    and cache["last_seq"] == max_seq):
+                return cache["result"]
+            result = _events_compute(c, SOC, limit, None)
+            _EVENTS_CACHE.update(db_path=db_path, limit=limit, last_seq=max_seq, result=result)
+            return result
+        return _events_compute(c, SOC, limit, before_seq)
     finally:
         m.close()
 
@@ -1135,38 +1232,115 @@ def _memory_documentos():
         m.close()
 
 
+# (#195) caché watermark para _memory_soc: evita re-escanear toda la tabla en cada TTL.
+# flaggeados/sin_cob son dicts version -> entry. Invalidación completa ante delete/rollback/cambio
+# de DB; delta incremental (solo keys tocadas desde last_seq) en el resto.
+_SOC_CACHE = {"db_path": None, "last_seq": None, "flaggeados": {}, "sin_cob": {}}
+
+
+def _soc_scan_one(r, SOC):
+    """Devuelve (kind, entry) para una fila de `facts`: 'flagged', 'sin_cob' o (None, None)."""
+    f = _fjson(r)
+    flags = SOC.scan(f)
+    if flags:
+        return "flagged", {"key": f["key"], "version": f["version"], "value": f["value"],
+                           "fuente": f["fuente"], "verified": f["verified"],
+                           "authority": f["authority"], "stale": f["stale"], "flags": flags}
+    cov = SOC.coverage(f)
+    if cov.get("regex_semantica") == "n/a":
+        return "sin_cob", {"key": f["key"], "version": f["version"],
+                           "fuente": f["fuente"], "verified": f["verified"],
+                           "stale": f["stale"], "cobertura": cov}
+    return None, None
+
+
+def _soc_full_scan(c, SOC):
+    flaggeados, sin_cob = {}, {}
+    for r in c.execute("SELECT * FROM facts"):
+        kind, entry = _soc_scan_one(r, SOC)
+        if kind == "flagged":
+            flaggeados[entry["version"]] = entry
+        elif kind == "sin_cob":
+            sin_cob[entry["version"]] = entry
+    return flaggeados, sin_cob
+
+
+def _soc_delta_keys(c, last_seq):
+    """Keys tocadas desde `last_seq`. write/retirar/restore/degradar_chat traen la key directo;
+    `stale` trae las versiones `affected` (que mapeo a sus keys). Ignora ops que no mutan facts."""
+    keys = set()
+    affected_versions = []
+    for r in c.execute("SELECT op, key, payload FROM facts_log WHERE seq > ?", (last_seq,)):
+        op = r["op"]
+        if op in ("write", "retirar", "restore", "degradar_chat") and r["key"]:
+            keys.add(r["key"])
+        elif op == "stale":
+            try:
+                affected_versions.extend(json.loads(r["payload"] or "{}").get("affected") or [])
+            except Exception:
+                pass
+    if affected_versions:
+        ph = ",".join("?" * len(affected_versions))
+        for kr in c.execute(f"SELECT key FROM facts WHERE version IN ({ph})",
+                            tuple(affected_versions)):
+            keys.add(kr["key"])
+    return keys
+
+
+def _soc_result(cache):
+    out = sorted(cache["flaggeados"].values(),
+                 key=lambda x: (not any(fl["severidad"] == "P0" for fl in x["flags"]), x["key"]))
+    without_cob = sorted(cache["sin_cob"].values(), key=lambda x: x["key"])
+    return {"available": True, "flaggeados": out, "n": len(out),
+            "sin_cobertura": without_cob[:200], "n_sin_cobertura": len(without_cob)}
+
+
 @_serial
 def _memory_soc():
     """MEMORY SOC: scans all facts with the deterministic structural detector (soc_memoria). Returns
     the flagged ones + those with NO semantic coverage (multi-language), so a fact in another language
-    does not stay silently 'clean'."""
+    does not stay silently 'clean'.
+
+    (#195) watermark: el resultado se materializa por (db_path, MAX(seq) de facts_log). Sin cambios
+    retorna O(1); delta incremental re-escanea SOLO las keys tocadas; rescan completo únicamente en
+    arranque en frío, cambio de DB, `delete` o rollback (MAX(seq) < last_seq)."""
     m = _memory()
     if m is None:
         return {"available": False, "flaggeados": [], "sin_cobertura": []}
     try:
         import memory_soc as SOC
-        out = []
-        without_cob = []
-        # (hallazgo memoria) streaming en vez de .fetchall(): no carga las ~75k filas decodificadas
-        # a la vez; solo acumula los flaggeados y sin-cobertura (subconjunto chico).
-        for r in m.conn.execute("SELECT * FROM facts"):
-            f = _fjson(r)
-            flags = SOC.scan(f)
-            if flags:
-                out.append({"key": f["key"], "version": f["version"], "value": f["value"],
-                            "fuente": f["fuente"], "verified": f["verified"],
-                            "authority": f["authority"], "stale": f["stale"],
-                            "flags": flags})
-            elif SOC.coverage(f).get("regex_semantica") == "n/a":
-                # structurally 'clean' but the semantic detector cannot see it (language).
-                without_cob.append({"key": f["key"], "version": f["version"],
-                                "fuente": f["fuente"], "verified": f["verified"],
-                                "stale": f["stale"],
-                                "cobertura": SOC.coverage(f)})
-        out.sort(key=lambda x: (not any(fl["severidad"] == "P0" for fl in x["flags"]), x["key"]))
-        without_cob.sort(key=lambda x: x["key"])
-        return {"available": True, "flaggeados": out, "n": len(out),
-                "sin_cobertura": without_cob[:200], "n_sin_cobertura": len(without_cob)}
+        c = m.conn
+        db_path = m.path or ""
+        max_seq = c.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
+        cache = _SOC_CACHE
+        needs_full = (cache["db_path"] != db_path or cache["last_seq"] is None
+                      or max_seq < cache["last_seq"])
+        if not needs_full and max_seq > cache["last_seq"]:
+            needs_full = c.execute(
+                "SELECT 1 FROM facts_log WHERE seq > ? AND op = 'delete' LIMIT 1",
+                (cache["last_seq"],)).fetchone() is not None
+        if needs_full:
+            flaggeados, sin_cob = _soc_full_scan(c, SOC)
+            cache.update(db_path=db_path, last_seq=max_seq,
+                         flaggeados=flaggeados, sin_cob=sin_cob)
+            return _soc_result(cache)
+        if max_seq == cache["last_seq"]:
+            return _soc_result(cache)
+        # delta incremental: re-escanea SOLO las keys tocadas desde last_seq.
+        keys = list(_soc_delta_keys(c, cache["last_seq"]))
+        if keys:
+            ph = ",".join("?" * len(keys))
+            for r in c.execute(f"SELECT * FROM facts WHERE key IN ({ph})", tuple(keys)):
+                v = r["version"]
+                cache["flaggeados"].pop(v, None)
+                cache["sin_cob"].pop(v, None)
+                kind, entry = _soc_scan_one(r, SOC)
+                if kind == "flagged":
+                    cache["flaggeados"][v] = entry
+                elif kind == "sin_cob":
+                    cache["sin_cob"][v] = entry
+        cache["last_seq"] = max_seq
+        return _soc_result(cache)
     finally:
         m.close()
 
@@ -1562,6 +1736,77 @@ def _tools():
         m.close()
 
 
+def _mcp():
+    """MCP CMDB (servers/tools/recipes del catálogo gobernado) + estado del daemon de egreso.
+
+    Lectura pura: el dashboard NO gobierna acá (las transiciones descrubrir/pinear/revocar van por
+    el monitor, single-writer, vía gobernanza). Expone el estado + un indicador de DRIFT: el catálogo
+    PINEADO en el store vs lo que el daemon tiene activo (lee /etc/hcma/mcp.json, root-owned). Un pin
+    recién hecho en la UI todavía requiere materializar /etc/hcma/mcp.json + restart del daemon para
+    quedar activo; `drift.desincronizado` lo hace visible."""
+    m = _memory()
+    tools, recipes = [], []
+    pinned_servers, pinned_tools, pinned_recipes = [], 0, 0
+    pinned_hashes = {}  # (server_id, tool) -> hash_schema pineado en el store
+    available = m is not None
+    if m is not None:
+        try:
+            import mcp_catalog as MC
+            tools = [_rename_api_fields(t, {"estado": "status", "descripcion": "description",
+                                            "riesgo": "risk"}) for t in MC.list_tools(m)]
+            recipes = [_rename_api_fields(r, {"estado": "status", "descripcion": "description"})
+                       for r in MC.list_recipes(m)]
+            snap = MC.snapshot_pinned(m)
+            pinned_servers = sorted((snap.get("servers") or {}).keys())
+            pinned_tools = sum(len(t) for t in (snap.get("tools") or {}).values())
+            for sid, tmap in (snap.get("tools") or {}).items():
+                for tool, t in tmap.items():
+                    pinned_hashes[(sid, tool)] = t.get("hash_schema")
+            rsnap = MC.snapshot_recipes(m)
+            pinned_recipes = sum(len(r) for r in rsnap.values())
+        finally:
+            m.close()
+    daemon = {"ok": False, "error": "hcma-mcp-egress no consultable"}
+    daemon_tools = []
+    try:
+        import mcp_egress_client as EC
+        # TTL (single-flight): no golpear el socket del daemon en cada refresco del panel.
+        daemon = _ttl("mcp_ping", 5.0, lambda: EC.ping())
+    except Exception as e:
+        daemon = {"ok": False, "error": str(e)}
+    if daemon.get("ok"):
+        try:
+            import mcp_egress_client as EC
+            _meta, _body = _ttl("mcp_tools_list", 30.0, lambda: EC.list_tools())
+            daemon_tools = _meta.get("tools") or []
+        except Exception:
+            daemon_tools = []  # sin hash para comparar (best-effort; el conteo ya viajó en ping)
+    drift = None
+    if available and daemon.get("ok"):
+        import mcp_catalog as MC
+        daemon_servers = sorted(daemon.get("servers") or [])
+        daemon_hashes = {}
+        for dt in daemon_tools:
+            sid, tool = dt.get("server_id"), dt.get("tool")
+            if sid and tool:
+                daemon_hashes[(sid, tool)] = MC.hash_tool(
+                    tool, dt.get("descripcion", ""), dt.get("input_schema", {}) or {})
+        hash_drift = pinned_hashes != daemon_hashes
+        drift = {
+            "catalogo_pineado": {"servers": pinned_servers, "tools": pinned_tools,
+                                 "recipes": pinned_recipes},
+            "daemon_activo": {"servers": daemon_servers,
+                              "tools": daemon.get("tools", 0),
+                              "recipes": daemon.get("recetas", 0)},
+            "hash_desincronizado": hash_drift,
+            "desincronizado": (pinned_servers != daemon_servers
+                               or pinned_tools != daemon.get("tools", 0)
+                               or hash_drift),
+        }
+    return {"available": available, "tools": tools, "recipes": recipes, "daemon": daemon,
+            "drift": drift}
+
+
 def _tool_action_via_monitor(tool_id, type_op, extra=None):
     """Sends a HUMAN tool-governance ACTION to the MONITOR over socket.
 
@@ -1613,6 +1858,14 @@ def _action_directa_via_monitor(action_type, objective, author, payload=None):
         return _tool_action_via_monitor(objective, "approve_tool_installation")
     if action_type == "approve_tool_wiring":
         return _tool_action_via_monitor(objective, "approve_tool_wiring")
+    if action_type in ("pin_mcp_server", "pinear_mcp_server"):
+        return _incident_op_via_monitor({"operation_type": "pin_mcp_server", "server_id": objective})
+    if action_type in ("pin_mcp_tool", "pinear_mcp_tool"):
+        return _incident_op_via_monitor({"operation_type": "pin_mcp_tool", "server_id": objective,
+                                         "tool": payload.get("tool"),
+                                         "input_schema": payload.get("input_schema", {}),
+                                         "descripcion": payload.get("descripcion", ""),
+                                         "riesgo": payload.get("riesgo", 1)})
     return {"ok": False, "error": f"acción de seguridad desconocida: {action_type}"}
 
 
@@ -1715,6 +1968,10 @@ def _fabricar_rate_ok(username):
 
 
 class Handler(BaseHTTPRequestHandler):
+    # (issue #219) corta Slowloris al leer cabeceras/cuerpo (30s). No corta la generación LLM
+    # (ocurre en memoria vía llm_gateway con su propio timeout); solo el socket de la petición.
+    timeout = 30.0
+
     def log_message(self, fmt, *args):
         pass  # silence the standard access log
 
@@ -1946,7 +2203,7 @@ class Handler(BaseHTTPRequestHandler):
         if not code:
             return self._send(200, {"ok": False, "need_setup": True, "secret": secret,
                                     "otpauth_url": auth.totp_uri(secret, username)})
-        if not auth.verify_totp(secret, code):
+        if not auth.verify_totp_once(username, secret, code):
             off = auth.totp_offset(secret, code)
             ev = "totp_invalido" + (f":offset={off:+d}" if off is not None else ":sin_match")
             auth.record_attempt(username, ip, success=False, event=ev)
@@ -2538,6 +2795,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _incidentes())
         if path in ("/api/tools", "/api/tool_lifecycle"):
             return self._send(200, _tools())
+        if path == "/api/mcp":
+            return self._send(200, _mcp())
         if path == "/api/actions":
             return self._send(200, _actions_gobernadas())
         if path == "/api/inventory":
@@ -2657,6 +2916,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._can_act():
                 return
             return self._tool_action()
+        if path == "/api/mcp/action":
+            if not self._can_act():
+                return
+            return self._mcp_action()
         if path == "/api/actions/propose":
             if not self._can_act():
                 return
@@ -2684,6 +2947,25 @@ class Handler(BaseHTTPRequestHandler):
             iid = body.get("id")
             if not isinstance(iid, str) or not iid:
                 return self._send(400, {"ok": False, "error": "id is required"})
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            # (issue #207) security-degrading actions (de-quarantine / delete / patch-and-remove)
+            # require multi-signature quorum when there is more than one user who can act — the SAME
+            # gate as /api/actions/propose. Without this a `user` could bypass the quorum by calling
+            # this direct route. `quarantine` (a NEW restriction) stays direct.
+            if action in ("rehabilitate", "patch", "delete") and _n_users_active() > 1:
+                reason = body.get("reason", "")
+                if not isinstance(reason, str) or not reason.strip():
+                    return self._send(400, {"ok": False, "error": "reason is required for quorum"})
+                action_type = {"rehabilitate": "rehabilitate_incident",
+                               "patch": "patch_rehabilitate_incident",
+                               "delete": "delete_incident"}[action]
+                payload = {}
+                if action == "patch":
+                    payload = {"mitigation": body.get("mitigation", "mitigado por humano")}
+                elif action == "delete":
+                    payload = {"reason": reason}
+                r = _propose_action_governed_via_monitor(action_type, iid, author, reason, payload)
+                return self._send(200 if r.get("ok") else 400, r)
             if action == "rehabilitate":
                 r = _rehabilitar_directo_via_monitor(iid)
             elif action == "patch":
@@ -2814,6 +3096,18 @@ class Handler(BaseHTTPRequestHandler):
             action = body.get("action")
             if not isinstance(tool_id, str) or not tool_id:
                 return self._send(400, {"ok": False, "error": "tool_id requerido"})
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            # (issue #207) approve_installation / approve_wiring open NEW attack surface: require
+            # multi-signature quorum in multi-user mode (same gate as /api/actions/propose). The
+            # rest (reject/scan/mark) are not security-degrading and stay direct.
+            if action in ("approve_installation", "approve_wiring") and _n_users_active() > 1:
+                reason = body.get("reason", "")
+                if not isinstance(reason, str) or not reason.strip():
+                    return self._send(400, {"ok": False, "error": "reason is required for quorum"})
+                action_type = ("approve_tool_installation" if action == "approve_installation"
+                               else "approve_tool_wiring")
+                r = _propose_action_governed_via_monitor(action_type, tool_id, author, reason, {})
+                return self._send(200 if r.get("ok") else 400, r)
             mapping = {
                 "approve_installation": ("approve_tool_installation", {}),
                 "scan_install": ("scan_install_tool",
@@ -2830,6 +3124,72 @@ class Handler(BaseHTTPRequestHandler):
             type_op, extra = mapping[action]
             r = _tool_action_via_monitor(tool_id, type_op, extra)
             return self._send(200 if r.get("ok") else 400, r)
+        except Exception as e:
+            return self._send(400, {"ok": False, "error": str(e)})
+
+    def _mcp_action(self):
+        # HUMAN MCP-catalog governance ACTION (discover/register/revoke/mark_drift directos; pin con
+        # quórum si hay >1 validador). Va por el MONITOR (single writer). `ingest_mcp` NO va por acá:
+        # exige una autorización humana firmada fuera del dashboard (frontera UID hcma-signer).
+        try:
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            if n < 0 or n > MAX_BODY_BYTES:
+                return self._send(413, {"ok": False, "error": "body too large"})
+            body = json.loads(self.rfile.read(n) or b"{}")
+            action = body.get("action")
+            server_id = body.get("server_id")
+            if not isinstance(action, str) or not isinstance(server_id, str) or not server_id:
+                return self._send(400, {"ok": False, "error": "action y server_id requeridos"})
+            author = getattr(self, "_user", {}).get("username", "desconocido")
+            # acciones directas (sin quórum): descubrir/registrar/revocar/marcar deriva
+            direct = {
+                "discover_server": {"operation_type": "discover_mcp_server",
+                                     "descripcion": body.get("descripcion", "")},
+                "register_tool": {"operation_type": "register_mcp_tool",
+                                  "tool": body.get("tool"),
+                                  "input_schema": body.get("input_schema"),
+                                  "descripcion": body.get("descripcion", ""),
+                                  "riesgo": body.get("riesgo", 1)},
+                "revoke_server": {"operation_type": "revoke_mcp_server",
+                                  "reason": body.get("reason", "")},
+                "revoke_tool": {"operation_type": "revoke_mcp_tool",
+                                "tool": body.get("tool"),
+                                "reason": body.get("reason", "")},
+                "mark_drift": {"operation_type": "mark_mcp_tool_drift",
+                               "tool": body.get("tool"),
+                               "reason": body.get("reason", "")},
+            }
+            if action in direct:
+                op = {"server_id": server_id}
+                op.update(direct[action])
+                r = _incident_op_via_monitor(op)
+                return self._send(200 if r.get("ok") else 400, r)
+            # pin: abre superficie nueva => quórum multi-firma si hay co-validador, directo si no.
+            if action in ("pin_server", "pin_tool"):
+                action_type = "pin_mcp_server" if action == "pin_server" else "pin_mcp_tool"
+                payload = {}
+                if action == "pin_tool":
+                    tool = body.get("tool")
+                    input_schema = body.get("input_schema")
+                    # Validación ANTES de proponer: no crear una propuesta de quórum con un contrato
+                    # vacío/malformado (el hash_schema ataría un contrato degenerado).
+                    if not isinstance(tool, str) or not tool:
+                        return self._send(400, {"ok": False, "error": "tool requerido (pin_tool)"})
+                    if not isinstance(input_schema, dict):
+                        return self._send(400, {"ok": False, "error": "input_schema requerido (dict)"})
+                    payload = {"tool": tool, "input_schema": input_schema,
+                               "descripcion": body.get("descripcion", ""),
+                               "riesgo": body.get("riesgo", 1)}
+                if _n_users_active() <= 1:
+                    r = _action_directa_via_monitor(action_type, server_id, author, payload)
+                    r["direct"] = True
+                    return self._send(200 if r.get("ok") else 400, r)
+                reason = body.get("reason", "")
+                if not isinstance(reason, str) or not reason.strip():
+                    return self._send(400, {"ok": False, "error": "reason requerido para quórum"})
+                r = _propose_action_governed_via_monitor(action_type, server_id, author, reason, payload)
+                return self._send(200 if r.get("ok") else 400, r)
+            return self._send(400, {"ok": False, "error": f"acción MCP desconocida: {action}"})
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
 

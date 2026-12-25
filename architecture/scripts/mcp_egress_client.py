@@ -90,15 +90,15 @@ def _accept_legacy_api_keywords(function):
 def request_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoch=None, action_hash=None):
     """Envía un tools/call MCP ya decidido al daemon. Devuelve (meta, body bytes).
 
-    El intent canónico (con args) viaja en meta; nonce/época/hash_accion SEPARADOS (el intent no
+    El intent canónico (con args) viaja en meta; nonce/epoch/action_hash SEPARADOS (el intent no
     admite campos extra). Lanza McpEgressError si el daemon bloquea o no está."""
     meta = {"v": 1, "op": "tools/call", "intent": intent}
     if nonce is not None:
         meta["nonce"] = nonce
     if epoch is not None:
-        meta["epoca"] = epoch
+        meta["epoch"] = epoch
     if action_hash is not None:
-        meta["hash_accion"] = action_hash
+        meta["action_hash"] = action_hash
     return _request(meta, b"", sock_path=sock_path, timeout=timeout)
 
 
@@ -106,15 +106,15 @@ def request_mcp(intent, sock_path=None, timeout=60.0, nonce=None, epoch=None, ac
 def ingest_mcp(recipes, sock_path=None, timeout=120.0, nonce=None, epoch=None, action_hash=None):
     """Envía un MANIFIESTO de ingesta (lista de recetas pineadas) al daemon. Devuelve (meta, body).
 
-    El manifiesto viaja en meta.recetas; nonce/época/hash_accion SEPARADOS. El daemon valida cada
+    El manifiesto viaja en meta.recetas; nonce/epoch/action_hash SEPARADOS. El daemon valida cada
     receta (hash_schema + args pineadas) y devuelve snapshots content-addressed."""
     meta = {"v": 1, "op": "ingest", "recetas": recipes}
     if nonce is not None:
         meta["nonce"] = nonce
     if epoch is not None:
-        meta["epoca"] = epoch
+        meta["epoch"] = epoch
     if action_hash is not None:
-        meta["hash_accion"] = action_hash
+        meta["action_hash"] = action_hash
     return _request(meta, b"", sock_path=sock_path, timeout=timeout)
 
 

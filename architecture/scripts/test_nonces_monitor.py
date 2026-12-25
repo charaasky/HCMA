@@ -112,5 +112,17 @@ try:
 except NM.NonceLogError as e:
     check("6b. cadena íntegra tras consumos intercalados", False, str(e))
 
+print("\n[7] E2E (issue #218): NonceRegistry.consumir() -> audit_reconciliation.read_nonces() íntegro")
+import audit_reconciliation as AR  # noqa: E402
+PATH4 = os.path.join(tmp, "nonces4.log")
+r7 = NM.NonceRegistry(path=PATH4)
+r7.open_registry(fail_closed=False)
+r7.consumir("n1", "openfoam", "h1")
+r7.consumir("n2", "openfoam", "h2")
+r7.consumir("n3", "openfoam", "h3")  # >= 3 nonces: antes marcaba roto desde el 2.º
+records, integra = AR.read_nonces(PATH4)
+check("7a. read_nonces con >=3 nonces => integra=True", integra is True, str(records))
+check("7b. read_nonces recupera los 3 nonces", len(records) == 3, str(len(records)))
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL")
 sys.exit(1 if FAIL else 0)

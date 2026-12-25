@@ -29,10 +29,12 @@ fi
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${REPO}/architecture/scripts/i18n.sh"
 hcmai_parse_lang "$@"
-DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
+# (#226) el dashboard corre bajo el usuario de sistema hcma-dash; el default debe reflejar ese UID
+# dedicado (no el operador humano que invoca sudo), o el grupo hcma-audit se asignaría al humano.
+DASH_USER="${HCMA_DASH_USER:-hcma-dash}"
 if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
   echo "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." >&2
-  echo "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." >&2
+  echo "       Set HCMA_DASH_USER=<unprivileged-user> (default: hcma-dash)." >&2
   exit 1
 fi
 FIRECRACKER_DIR="/var/lib/hcma-firecracker"
@@ -57,20 +59,14 @@ paso "[1/6] Install Firecracker"
 if [ -x "${FIRECRACKER_BIN}" ]; then
   echo "  ok: firecracker already installed at ${FIRECRACKER_BIN}"
 else
-  if command -v apt-get >/dev/null 2>&1; then
-    apt-get update || true
-    if apt-cache show firecracker >/dev/null 2>&1; then
-      echo "  installing firecracker via apt..."
-      apt-get install -y firecracker
-      FC_OK=1
-    fi
-  fi
-  if [ "${FC_OK:-0}" != "1" ]; then
-    echo "  firecracker is not in the repositories; downloading the GitHub binary..."
-    FC_VERSION="${FIRECRACKER_VERSION:-1.18.0}"
+  # (#227) instalar SIEMPRE desde el release de GitHub con SHA-256 FIJADO: el path apt instalaba
+  # firecracker SIN pin (el binario de la distro no es el release auditado). Sin pin no se instala.
+  FC_VERSION="${FIRECRACKER_VERSION:-1.18.0}"
     # Atomic download: use a dedicated temporary directory (not just a file) so the .tgz keeps
     # its release filename and sha256sum -c can match it; retry network requests on failure.
     FC_DIR="$(mktemp -d /tmp/fc-download-XXXXXX)"
+    # cleanup ante fallo de curl/tar (set -e): no dejar el dir temporal huérfano.
+    trap 'rm -rf "${FC_DIR}"' EXIT INT TERM
     FC_TGZ="$FC_DIR/firecracker-v${FC_VERSION}-x86_64.tgz"
     FC_BASE="https://github.com/firecracker-microvm/firecracker/releases/download/v${FC_VERSION}"
     curl -fsSL --retry 3 --retry-delay 2 -o "$FC_TGZ" \
@@ -102,7 +98,7 @@ else
     tar -xzf "$FC_TGZ" -C "$FC_EXT" --strip-components=1
     install -m 0755 "$FC_EXT/firecracker-v${FC_VERSION}-x86_64" "${FIRECRACKER_BIN}"
     rm -rf "$FC_DIR"
-  fi
+    trap - EXIT INT TERM
   if [ ! -x "${FIRECRACKER_BIN}" ]; then
     echo "  ❌ firecracker was not installed at ${FIRECRACKER_BIN}; check and install it manually." >&2
     exit 1
@@ -183,10 +179,15 @@ usermod -a -G hcma-audit "$DASH_USER" 2>/dev/null || echo "  WARNING: could not 
 # ---- 4. store permissions (read-only for the dashboard) ----
 paso "[4/6] Monitor store permissions (read-only hcma-audit)"
 if [ -d /var/lib/hcma-monitor ]; then
-  chgrp -R hcma-audit /var/lib/hcma-monitor 2>/dev/null || true
-  chmod 750 /var/lib/hcma-monitor /var/lib/hcma-monitor/store 2>/dev/null || true
-  [ -f /var/lib/hcma-monitor/store/memoria.db ] && chmod 640 /var/lib/hcma-monitor/store/memoria.db || true
-  [ -f /var/lib/hcma-monitor/nonces.log ] && chmod 640 /var/lib/hcma-monitor/nonces.log || true
+  # (#226) NO chgrp -R sobre TODO /var/lib/hcma-monitor: pisa el grupo de lib/ (root:hcma-monitor,
+  # 0750/0640) a hcma-audit y expone el código del monitor. Acotar: top dir (sin -R), store/ (setgid
+  # 2750 para que -wal/-shm nazcan bajo hcma-audit) y nonces.log. lib/ queda intacto.
+  chgrp hcma-audit /var/lib/hcma-monitor 2>/dev/null || true
+  chgrp -R hcma-audit /var/lib/hcma-monitor/store 2>/dev/null || true
+  chmod 750 /var/lib/hcma-monitor 2>/dev/null || true
+  chmod 2750 /var/lib/hcma-monitor/store 2>/dev/null || true
+  [ -f /var/lib/hcma-monitor/store/memoria.db ] && { chgrp hcma-audit /var/lib/hcma-monitor/store/memoria.db 2>/dev/null; chmod 640 /var/lib/hcma-monitor/store/memoria.db; } || true
+  [ -f /var/lib/hcma-monitor/nonces.log ] && { chgrp hcma-audit /var/lib/hcma-monitor/nonces.log 2>/dev/null; chmod 640 /var/lib/hcma-monitor/nonces.log; } || true
   echo "  ok: /var/lib/hcma-monitor readable by hcma-audit (writes remain restricted to the monitor UID)"
 else
   echo "  WARNING: /var/lib/hcma-monitor does not exist yet (has the architecture been set up?)"
@@ -216,14 +217,16 @@ fi
 usermod -a -G kvm,hcma-vsock hcma-firecracker
 echo "  hcma-firecracker groups: kvm + hcma-vsock (no capabilities, no home)"
 # Forwarder del LLM local: usuario no-root propio (conecta al UDS del vsock vía hcma-vsock).
-if getent passwd hcma-llm >/dev/null 2>&1; then
-  echo "  ok: hcma-llm user already exists (uid $(id -u hcma-llm))"
+# (#226) renombrado a hcma-llm-fwd: el grupo de sistema hcma-llm ya lo usa llm-egress/deploy.sh
+# para el socket del daemon de egreso; useradd con el mismo nombre fallaría o heredaría ese grupo.
+if getent passwd hcma-llm-fwd >/dev/null 2>&1; then
+  echo "  ok: hcma-llm-fwd user already exists (uid $(id -u hcma-llm-fwd))"
 else
-  useradd --system --no-create-home --shell /usr/sbin/nologin hcma-llm
-  echo "  created: hcma-llm user (uid $(id -u hcma-llm))"
+  useradd --system --no-create-home --shell /usr/sbin/nologin hcma-llm-fwd
+  echo "  created: hcma-llm-fwd user (uid $(id -u hcma-llm-fwd))"
 fi
-usermod -a -G hcma-vsock hcma-llm
-echo "  hcma-llm groups: hcma-vsock (conecta al UDS del vsock; no capabilities)"
+usermod -a -G hcma-vsock hcma-llm-fwd
+echo "  hcma-llm-fwd groups: hcma-vsock (conecta al UDS del vsock; no capabilities)"
 
 # ---- 5. auditd rules ----
 paso "[5/6] auditd rules (out-of-band signal)"
@@ -252,8 +255,9 @@ instalar_servicio "${REPO}/architecture/firecracker/hcma-llm-vsock-forward.servi
 instalar_servicio "${REPO}/architecture/scripts/hcma-audit-watcher.service" \
   /etc/systemd/system/hcma-audit-watcher.service
 # Reinstall the monitor to pick up SupplementaryGroups=hcma-vsock (needed for vsock socket
-# ownership). The actual restart occurs during CUTOVER.
-install -m 0644 "${REPO}/architecture/scripts/hcma-monitor.service" \
+# ownership). The actual restart occurs during CUTOVER. (#227) usar instalar_servicio para
+# expandir __HCMA_REPO__/__HCMA_DASH_USER__ (un install directo no sustituía esas marcas).
+instalar_servicio "${REPO}/architecture/scripts/hcma-monitor.service" \
   /etc/systemd/system/hcma-monitor.service
 systemctl daemon-reload
 # audit-watcher = DETECTION (out-of-band auditd → monitor signal). Enable it

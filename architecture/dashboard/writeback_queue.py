@@ -51,6 +51,12 @@ def _conn():
     except sqlite3.OperationalError:
         pass  # the column already existed
     c.commit()
+    if DB_PATH != ":memory:":
+        # (issue #219) writeback.db guarda turnos de chat en claro: forzar 0600 (privacidad).
+        try:
+            os.chmod(DB_PATH, 0o600)
+        except OSError:
+            pass
     return c
 
 

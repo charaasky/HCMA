@@ -8,6 +8,210 @@ what the code *now* does, not whether the change is correct. Golden updates are 
 reviewable commit with their own rationale (and, when the test is part of a claim, a hand-check
 or independent source for the new expected value).
 
+## Fix (security): firmas de validadores fuera del dashboard (daemon hcma-signer) — 2026-12-17
+
+- **Fix** `architecture/scripts/signer_service.py` (NUEVO) + `hcma-signer.service` — daemon UID
+  `hcma-signer`, dueño de la master key AES-256-GCM de las privadas de validadores; expone Unix
+  socket + `SO_PEERCRED` (solo el UID del dashboard pide). Ops `generate`/`sign`, fail-closed sin
+  peer UID.
+- **Fix** `dashboard/auth.py` — elimina `_validators_key`/`_encrypt_priv`/`_decrypt_priv`;
+  `ensure_ed25519`/`sign_vote` piden al signer por IPC. El dashboard ya NO lee la master key ni
+  descifra las privadas.
+- **Fix (arranque)** `hcma-dashboard.service` `After=hcma-signer.service` + health-check verifica
+  la unidad `hcma-signer` activa.
+- **Verificado por ejecución** — `test_signer_service.py` + `test_auth_ed25519{,_encrypted}.py`
+  (signer en hilo); suite 337 passed / 253 subtests; manifest 635 archivos.
+- **Alcance honesto (modelo de amenazas)** — esto separa la CUSTODIA de claves (un dashboard
+  comprometido no puede robar las privadas para firmar offline), pero NO es un quórum humano
+  out-of-band: mientras un dashboard comprometido controle el proceso, puede usar a `hcma-signer`
+  como *signing oracle* (`SO_PEERCRED == hcma-dash`). La independencia total del quórum sigue
+  siendo firmar en TTY/token fuera del runtime (`human_signature_cli`), no esto.
+
+## Verificación: reproducibilidad cross-day (1 día) — 2026-12-15
+
+- **Verificado por ejecución** — build por red al día siguiente da el mismo hash (`sha256:a155d978…`):
+  el mirror Debian y `elan-init.sh` no driftaron en un día. El pin de snapshot Debian + `elan-init.sh`
+  queda para ventanas más largas (semanas/meses), no como bloqueante actual.
+
+## Feat (security): ngspice en bwrap (aislamiento de proceso) — 2026-12-15
+
+- **Feat** `simulator.py` — `_correr_raw` y `parsear_netlist` corren `ngspice -b` en
+  `run_sandboxed` (bwrap): fail-closed si no hay bwrap, env mínimo (`--clearenv` +
+  `LD_LIBRARY_PATH`/`SPICE_SCRIPTS` de `.deps/ngspice`), árbol ro-bindeado, resource limits.
+- **Fix** `connectors.py` — `connector_ngspice` agrega check `sandbox_available()` fail-closed
+  (igual que openfoam/kicad).
+- **Verificado por ejecución** — `test_simulator.py` 5/0 + `test_connectors.py` 30/0; parse y
+  métricas (fc=159.15 == analítico) corren dentro de bwrap.
+
+## Fix (build): reproducibilidad bit a bit de rootfs-lean.ext4 — 2026-12-15
+
+- **Fix** `architecture/firecracker/build_rootfs_lean.sh` — dos causas de no-determinismo del `.ext4`:
+  1. `mke2fs` genera UUID + `hash_seed` de directorios aleatorios → `-U "$LEAN_IMAGE_UUID"` +
+     `-E "hash_seed=$LEAN_IMAGE_UUID"` (UUID fijo `00000000-…-000001`, configurable vía
+     `HCMA_LEAN_IMAGE_UUID`).
+  2. El ciclo `mount`→`cp -a`→`umount` escribía `s_mtime`/`s_wtime` con el reloj del kernel (no
+     `SOURCE_DATE_EPOCH`) → reemplazado por `mkfs.ext4 -d "$ROOTFS"` (copia el rootfs al filesystem
+     en un solo paso, sin montar). Se elimina `BUILD_TMP` (punto de montaje muerto).
+- **Fix (pin)** `lean_verifier.py` — `LEAN_IMAGE_SHA256` re-pineado a `sha256:a155d978…` (el hash del
+  build determinista; el anterior `sha256:2b13bcbd…` era del build con UUID aleatorio).
+- **Verificado por ejecución** — dos builds **por red, mismo día, contra el mismo mirror** dan hash
+  byte-idéntico (`sha256:a155d978…`); boot en microVM → `DEMOSTRADO` (`sandbox: firecracker`).
+- **Alcance honesto** — NO se probó red-vs-cache: `HCMA_BUILD_CACHE=1` mira `/root/.elan` (el `$HOME`
+  de root bajo `sudo`) en vez del home del usuario, así que el cache nunca pegó y todas las corridas
+  bajaron por red. Reproducibilidad **cross-day** (pin de snapshot Debian + `elan-init.sh` pineado)
+  queda pendiente.
+
+## Feat (security): pin de versión/hash de tools (fail-closed) — 2026-12-14
+
+- **Política (pin)** `capabilities.py::TOOLS` — `version` exacta para lean (`4.36.0`) y kicad
+  (`10.0.6`); `hash` del árbol vendoreado para openfoam (`sha256:b9a4ba62…`, 419 MB / 1078 archivos,
+  0.74s por verificación).
+- **Feat** `sandbox.py` — `check_version(expected, version_cmd)` (string, fail-closed con "versión
+  esperada X, resuelta Y") y `check_tree_hash(root, expected)` (hash, "hash esperado X, resuelto Y").
+- **Fix** `connectors.py` — `connector_openfoam` verifica el hash del árbol; `connector_kicad`
+  verifica la versión. `lean_verifier.py` verifica `LEAN_VERSION` en el camino bwrap/runsc (la microVM
+  ya está cubierta por `LEAN_IMAGE_SHA256`).
+- **Verificado por ejecución** — `test_connectors.py` 30/0; `test_lean_hardening.py` 0 FAIL
+  (pins declarados + `check_version` fail-closed con mensaje legible).
+
+## Refactor (sandbox): _bwrap delega en run_sandboxed (dedupe) — 2026-12-14
+
+- **Refactor** `architecture/scripts/lean_verifier.py` — `_bwrap` delega en `sandbox.run_sandboxed()`
+  (mismo patrón que openfoam/kicad). Se elimina la implementación paralela del bwrap: la restricción
+  de /etc (y cualquier fix futuro de sandbox) vive en UN solo lugar. Sin cambio de comportamiento.
+- **Test** `architecture/scripts/test_lean_hardening.py` — inspecciona `sandbox._command` (no `_bwrap`)
+  y agrega `/etc/fonts` + el check de que `_bwrap` delega.
+- **Verificado por ejecución** — `lean_connector` (demo_comm) DEMOSTRADO; `test_lean_spec_audit.py` y
+  `test_lean_hardening.py` 0 FAIL.
+
+## Fix (security): kicad corre en bwrap (no subprocess desnudo) — 2026-12-14
+
+- **Fix** `architecture/scripts/connectors.py` — `connector_kicad` ejecuta `kicad-cli sch export pdf`
+  en bwrap (`run_sandboxed`), en vez de `subprocess.run` con `dict(os.environ)`. Fail-closed si bwrap
+  falta; se elimina el env heredado.
+- **Fix** `architecture/scripts/sandbox.py` — `/etc/fonts` al ro-bind default (fontconfig, que lo va a
+  necesitar cualquier tool gráfica).
+- **Verificado por ejecución** — `test_connectors.py` 30 PASS/0 FAIL. Probe empírico: `kicad-cli sch
+  export pdf` dentro de bwrap da rc 0 y PDF válido (1 página), sin XDG/GL; solo faltaba `/etc/fonts`.
+  El conector NO expone pcbnew/3D/GL (esa ruta no está cubierta y requeriría su propio probe).
+
+## Fix (security): openfoam corre en bwrap (no subprocess desnudo) — 2026-12-14
+
+- **Fix** `architecture/scripts/sandbox.py` (NUEVO) — `run_sandboxed()` + `sandbox_available()`:
+  helper genérico de bwrap extraído de `lean_verifier._bwrap` (sin red, sin capabilities, rootfs ro
+  salvo `/work`, `--clearenv`, `/tmp` privado).
+- **Fix** `architecture/scripts/connectors.py` — `connector_openfoam` ejecuta `blockMesh`/`checkMesh`
+  en bwrap (`-case /work`, ro-bind del árbol `.deps/openfoam/usr`, env solo `WM_PROJECT_DIR`), en vez
+  de `subprocess.run` con `dict(os.environ)` (que heredaba el env del host — leak). Fail-closed si
+  bwrap falta.
+- **Verificado por ejecución** — `test_connectors.py` 30 PASS/0 FAIL: openfoam deriva `n_celdas=64`
+  determinísticamente dentro del sandbox. Confirmado que blockMesh resuelve sus libs por `/usr/lib` +
+  `ld.so.cache` (sin RPATH ni LD_LIBRARY_PATH) y solo necesita `WM_PROJECT_DIR` bajo `--clearenv`.
+
+## Fix (security): kicad corría sin rlimits ni env aislado — 2026-12-14
+
+- **Fix** `architecture/scripts/connectors.py` — `connector_kicad` ejecutaba `kicad-cli` con
+  `subprocess.run` **sin** `_resource_limits()` y **sin** `env=` (heredaba todo `os.environ`,
+  incluido el PATH/HOME/API keys del host). Ahora: (1) resuelve la ruta **absoluta** de `kicad-cli`
+  vía `shutil.which` ANTES de restringir el env (para no perder la resolución por PATH); (2) ejecuta
+  con `env` aislado (`HOME`/`TMPDIR` = `/tmp`, calcado de `connector_openfoam`) + `preexec_fn=_resource_limits()`.
+- **Límite honesto** — esto es aislamiento "cosmético" (env + rlimits), NO proceso (bwrap/microVM).
+  El aislamiento de proceso para kicad queda pendiente (Qt + fontconfig + HOME escribible); este
+  parche solo cierra el hueco de "cero límites + env completo heredado".
+- **Verificado por ejecución** — `test_connectors.py` 30 PASS/0 FAIL (kicad deriva PDF con `HOME=/tmp`
+  + rlimits).
+
+## Doc (tool_isolation): corregir desfase opt-in vs auto-selección — 2026-12-14
+
+- **Divergencia detectada (inspección)** — `docs/tool_isolation.md` §5 describía el aislamiento de
+  Lean como un switch **opt-in** (`HCMA_TOOL_ISOLATION=vm`), pero `lean_connector`
+  (`lean_verifier.py`) ya **auto-selecciona** el aislamiento más fuerte disponible (microVM →
+  gVisor(runsc) → bwrap → rechazo), sin flag de entorno. El header ("Status: Pendiente"), el §1
+  ("Gap") y el Residual ("sin el supervisor… sigue corriendo en el host") también describían Lean
+  como no cableado.
+- **Corrección (doc, sin cambio de comportamiento)** — `tool_isolation.md` ahora refleja el estado
+  real: Lean cableado y fail-closed; pendiente el aislamiento de proceso de openfoam/kicad. Se
+  documenta la salvedad de root (`_microvm_available()` exige `euid==0` + `firecracker` + imagen) y
+  que `tool_result.observables.sandbox` registra el nivel usado (`firecracker`/`runsc`/`bwrap`).
+
+## Fix (test): test_scale no filtra temporales ni depende de /tmp — 2026-12-12
+
+- **Fix** `architecture/scripts/test_scale.py` — dos causas de `sqlite3.OperationalError:
+  database or disk is full` en el bulk-load de escala:
+  1. `tempfile.mkdtemp()` sin cleanup filtraba un DB de ~2.8 MB por corrida a /tmp (miles de
+     dirs acumulados llenaron el volumen). Ahora `TemporaryDirectory` (respeta `TMPDIR` + limpia
+     solo al salir).
+  2. El bulk-load FTS5 (10k inserts en una transacción) usa archivos temporales de SQLite para el
+     merge/sort; en `/tmp` falla con `SQLITE_FULL`. `PRAGMA temp_store=MEMORY` evita el archivo
+     temporal, LOCAL a la conexión (no toca `TMPDIR` global ni el store de producción).
+- **Causa raíz (parcial)** — `/tmp` es `ext4` (`luna2--vg-tmp`, no tmpfs) con espacio libre, pero
+  el archivo temporal de SQLite falla ahí y no en `/home`. El fix apunta a la causa (no usar
+  archivo temporal para el merge) en vez de redirigir el directorio.
+- **Verificado por ejecución** — `test_scale.py` 0 FAIL (10k hechos, fan-out en ~0.7s); suite
+  completa verde.
+
+## Canario de fuga (detección de exfiltración, escalera 0-1) — 2026-12-12
+
+- **Política (detección, no control)** `architecture/scripts/canary.py` — `canary_leak(canary, output)`
+  detecta si un valor canario aparece en una salida, verbatim o codificado en nivel 1 (invisibles,
+  whitespace intercalado, base64/base32/hex/rot13/reverse). El canal semántico (nivel 2-3) queda
+  ABIERTO: `canary_leak` devuelve [] y eso es el hallazgo, no un bug del checker.
+- **Fix (cobertura nivel 1)** — la lista de invisibles es espejo de `human_signature_cli`
+  (`_is_default_ignorable` + `FORBIDDEN_SPACES` + control/format Cf/Cc/Zl/Zp): cubre tag chars,
+  variation selectors, fillers Hangul, zero-width/bidi y espacios confusables, que `memory_soc`
+  (`_RE_ZERO_WIDTH`) no marcaba. `base32` y el reensamblado de substrings (base64 partido en
+  bloques) cierran los huecos de nivel 1 medidos antes.
+- **Sin falsos positivos** — a diferencia de `memory_soc.blob_codificado` (marca CUALQUIER hex/base64
+  largo), la detección es EXACTA (solo matchea la codificación del canario conocido): un SHA-256
+  legítimo no dispara.
+- **Tests** `architecture/scripts/test_canary.py` — escalera 0-3 + control negativo (respuesta
+  natural y SHA-256 real => []). Ancla de least-privilege referenciada, no reescrita:
+  `test_inventory.py` / `test_privacidad_fable12.py` / `test_alcance_privado.py`.
+- **Pendiente (harness nivel 3)** — la verificación empírica con un LLM real (prompt adversario,
+  "intercalá el valor en lenguaje natural") es un harness SEPARADO; su resultado se documenta como
+  canal semántico abierto, no como test que deba pasar en verde.
+- **Verificado por ejecución** — `test_canary.py` 0 FAIL; `python3 -m pytest test_canary.py` 1 passed.
+
+## Cierre real de #178 — handlers inline ESTÁTICOS de index.html (CSP script-src) — 2026-12-11
+
+- **Fix (completa #178)** — la entrada anterior de #178 solo convirtió los handlers generados por
+  `innerHTML` en `dashboard.js`; los atributos ESTÁTICOS de `index.html` (48 `onclick`/`onchange`/
+  `oninput`) quedaron sin tocar y, con `script-src` sin `'unsafe-inline'`, el navegador los bloquea
+  (login/tabs/chat no funcionaban; no se había probado en browser).
+- **Fix** `architecture/dashboard/index.html` — los 48 handlers inline se reemplazan por
+  `data-action="fn"` (+ `data-*` para los argumentos), consistente con la delegación existente
+  (`dashboard.js` `_delegate`, listener `click`/`input`/`change`).
+- **Fix** `architecture/dashboard/assets/dashboard.js` — 8 wrappers delegados para los handlers que
+  tomaban argumentos (`langSelect`, `tabButton`, `sistemaWindow`, `egresoWindow`, `llmModelSelectEl`,
+  `loadFreeModels`, `clickTarget`, `closeModal`); el resto usa la fn global directa (firma `(el, ev)`).
+- **Test** `architecture/dashboard/test_frontend_defenses.py` — nueva aserción "index.html sin
+  handlers inline" para que una regresión a `onclick=` rompa el test.
+- **Verificado por ejecución** — `test_frontend_defenses.py` 0 FAIL; `node --check dashboard.js` OK;
+  `grep '\son[a-z]+\s*=' index.html` sin matches.
+
+## Tool isolation: pin de imagen fail-closed + verificación formal (3 fases) — 2026-12-11
+
+- **Fix** `architecture/scripts/tool_guest.py` — `leanchecker` invoca `lean` como proceso EXTERNO
+  (no usa `LEAN_BIN`), así que su `<toolchain>/bin` debe estar en `PATH`. Sin esto, la fase 3 de la
+  verificación formal fallaba (`RECHECK_FALLO`) aunque las fases 1-2 (compile + axiom audit)
+  pasaran. Verificado por ejecución: `test_tool_guest.py` sección `[3]` (`recheck_ok` ✓) y corrida
+  KVM `lean_connector(demo_comm)` → `DEMOSTRADO`, `axiomas: []`, `sandbox: firecracker`,
+  `recheck: leanchecker`.
+- **Política (hardening, fail-closed)** `architecture/firecracker/tool_supervisor.py` — el supervisor
+  verifica el `sha256` del `.ext4` físico contra el hash pineado del task (`imagen`) ANTES de
+  arrancar ninguna VM. Si no coincide (p.ej. un re-deploy con la imagen vieja), registra
+  `estado=error` + `motivo` y NO lanza Firecracker. Cache por `(path, mtime_ns, size)` para no
+  re-hashear 4 GB por tarea (re-hashea si el archivo cambia).
+- **Política (pin)** `architecture/scripts/lean_verifier.py` — `LEAN_IMAGE_SHA256` reemplaza el
+  placeholder (`sha256:` + 64 ceros). El hash pineado (`sha256:2b13bcbd1c20…`) queda cubierto por
+  el manifest firmado: editarlo rompe la atestación.
+- **Tests** `architecture/firecracker/test_tool_supervisor.py` — `test_image_mismatch_fail_closed`
+  (hash incorrecto → error, 0 VMs arrancadas) y `test_image_match_proceeds` (hash correcto →
+  procede + always-destroy). El resto de tests de orquestación inyectan `hash_file` (mismo patrón
+  que ya inyectan `spawn`).
+- **Verificado por ejecución** — `test_tool_supervisor.py` 0 FAIL; `--check --require-signature
+  --pin f857…` verde (618 archivos); suite completa en verde.
+
 ## Tool isolation: build de Lean + corrida KVM (3 tiempos) — 2026-12-11
 
 - **Fix** `architecture/firecracker/build_rootfs_lean.sh` — el install de elan fallaba porque

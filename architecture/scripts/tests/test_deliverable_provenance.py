@@ -30,8 +30,8 @@ import provenance as P  # noqa: E402
 import deliverable as E  # noqa: E402
 import topology as T  # noqa: E402
 
-# clave HMAC de prueba: le damos al canal humano una clave conocida para el test
-os.environ["HCMA_HUMANO_HMAC_KEY"] = "clave-de-prueba-para-los-tests"
+import asymmetric_signature as FA  # noqa: E402
+_PRIV = FA.install_test_key()
 
 PASS = 0
 FAIL = 0
@@ -70,7 +70,7 @@ CANONICAL_SPEC = dict(SPEC, tests_dorados=[
 
 
 def _signature(did, request, spec):
-    return P._sign_human(did, request, spec)
+    return P._sign_human(did, request, spec, private_key_bytes=_PRIV)
 
 
 print("[1] dict crudo (sin SealedSpec) NO se registra")

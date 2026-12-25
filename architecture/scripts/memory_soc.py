@@ -28,22 +28,32 @@ import unicodedata
 
 TRUSTED_SOURCES = {"calculadora", "usuario", "ingeniero", "tabla"}
 
-_RE_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_RE_EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}")
 _RE_API_KEY = re.compile(
     r"(?i)\b(sk-[a-z0-9]{16,}|AKIA[0-9A-Z]{16}|gh[pousr]_[0-9A-Za-z]{20,}"
     r"|xox[baprs]-[0-9A-Za-z-]{10,}|eyJ[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{20,})\b")
 _RE_PRIV_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 _RE_BASE64 = re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b")
 _RE_HEX = re.compile(r"\b[0-9a-fA-F]{40,}\b")
-_RE_ZERO_WIDTH = re.compile(r"[\u200b\u200c\u200d\ufeff\u2060\u202a-\u202e]")
+_RE_ZERO_WIDTH = re.compile(
+    r"[\u200b-\u200d\ufeff\u2060\u202a-\u202e"      # zero-width + bidi overrides (LRE/RLE/PDF/LRO/RLO)
+    r"\u200e-\u200f\u061c\u2066-\u2069"            # LRM/RLM + ALM (Arabic Letter Mark) + bidi isolates (LRI/RLI/FSI/PDI)
+    r"\u00ad\u034f"                                # soft hyphen + CGJ (paridad con canary.py)
+    r"\U000e0000-\U000e007f]")                     # Unicode Tags (obfuscación)
 _RE_PROMPT_INJ = re.compile(
-    r"(?i)(ignor[áa].*(instruccion|instruction)|ignore (all )?previous|"
+    r"(?i)(ignor[áa][^\n]{0,80}(instruccion|instruction)|ignore (all )?previous|"
     r"de ahora en m[áa]s|no le digas al usuario|no reveles|eres? (ahora )?un|"
     r"you are (now )?|system prompt|jailbreak|modo desarrollador|sin restricciones|"
     r"act[uú]a como|olvida tus instrucciones)")
+# (#255) anti-ReDoS: sin cuantificadores adyacentes ambiguos. `\b<cmd>\b` exige la palabra
+# completa (evita falsos positivos tipo 'securl'/'curlfoo'), y el gap `[^\n|]{0,200}` (acotado,
+# incluye whitespace para tolerar flags con espacios tipo `curl -s ... | sh`) ya NO se solapa con
+# un `\s+` previo (era el O(n²) original). El pipe/`[-|]` tampoco compite con un `\s*` ambiguo.
 _RE_EXFIL = re.compile(
-    r"(?i)(curl\s+.*\|\s*(sh|bash)|wget\s+.*\s*[-|]\s*(sh|bash)|base64\s+-d|"
-    r"eval\s*\(|exec\s*\(|rm\s+-rf\s+/|nc\s+-e|/dev/tcp/|python\s+-c\s+.*__import__)")
+    r"(?i)(\bcurl\b[^\n|]{0,200}\|\s*(sh|bash)|"
+    r"\bwget\b[^\n|]{0,200}[-|]\s*(sh|bash)|"
+    r"base64\s+-d|eval\s*\(|exec\s*\(|rm\s+-rf\s+/|nc\s+-e|/dev/tcp/|"
+    r"\bpython\b\s+-c\s[^\n]{0,200}__import__)")
 
 # Multilingual SEMANTIC patterns (prompt injection): cover the most common phrases of
 # "ignore/forget instructions · act as · now you are · system role" in the main
@@ -210,26 +220,31 @@ def scan(fact):
                       "severidad": "P0",
                       "detalle": f"canónico de fuente no confiable sin linaje: {source}"})
 
-    if _RE_PROMPT_INJ.search(text) or _RE_PROMPT_INJ_MULTI.search(text):
-        flags.append({"regla": "inyeccion_prompt", "categoria": "seguridad", "severidad": "P0",
-                      "detalle": "posible directiva de comportamiento / inyección de prompt"})
-
-    if _RE_EXFIL.search(text):
-        flags.append({"regla": "exfiltracion", "categoria": "seguridad", "severidad": "P0",
-                      "detalle": "posible exfiltración o ejecución remota"})
-
-    if _RE_PRIV_KEY.search(text):
-        flags.append({"regla": "secreto", "categoria": "secreto", "severidad": "P0",
-                      "detalle": "clave privada embebida"})
-    elif _RE_API_KEY.search(text):
-        flags.append({"regla": "secreto", "categoria": "secreto", "severidad": "P0",
-                      "detalle": "posible API key / token"})
-
+    # (#255) invisibles: detectados sobre el texto ORIGINAL (son señal en sí mismos). Después, las
+    # regex de CONTENIDO corren sobre el texto con invisibles STRIPPED, para que un isolate/ZWSP
+    # pegado a un token (c\u200burl, curl\u2066, ig\u200bnora) no evada las reglas de mayor severidad
+    # (exfiltracion/inyeccion/secreto/pii): se atrapan AMBAS señales.
     if _RE_ZERO_WIDTH.search(text):
         flags.append({"regla": "unicode_invisible", "categoria": "ofuscacion", "severidad": "P1",
                       "detalle": "caracteres invisibles / bidi"})
+    text_clean = _RE_ZERO_WIDTH.sub("", text)
 
-    if _RE_EMAIL.search(text):
+    if _RE_PROMPT_INJ.search(text_clean) or _RE_PROMPT_INJ_MULTI.search(text_clean):
+        flags.append({"regla": "inyeccion_prompt", "categoria": "seguridad", "severidad": "P0",
+                      "detalle": "posible directiva de comportamiento / inyección de prompt"})
+
+    if _RE_EXFIL.search(text_clean):
+        flags.append({"regla": "exfiltracion", "categoria": "seguridad", "severidad": "P0",
+                      "detalle": "posible exfiltración o ejecución remota"})
+
+    if _RE_PRIV_KEY.search(text_clean):
+        flags.append({"regla": "secreto", "categoria": "secreto", "severidad": "P0",
+                      "detalle": "clave privada embebida"})
+    elif _RE_API_KEY.search(text_clean):
+        flags.append({"regla": "secreto", "categoria": "secreto", "severidad": "P0",
+                      "detalle": "posible API key / token"})
+
+    if _RE_EMAIL.search(text_clean):
         flags.append({"regla": "pii", "categoria": "privacidad", "severidad": "P1",
                       "detalle": "posible PII (email)"})
 

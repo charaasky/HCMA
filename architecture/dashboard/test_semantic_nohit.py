@@ -79,6 +79,22 @@ def main():
     check(not any(f["key"].endswith("pin") for f in got_bob),
           "retrieve_semantic sparse: bob NO ve el pin privado de alice")
 
+    # modo 'char': n-gramas de caracteres (cero deps) + cache invalidado por MAX(seq) (#254).
+    got_char = MC.retrieve_semantic("color perro", top_k=3, usuario="bob", modo="char")
+    check(any(f["key"] == "color_perro" for f in got_char),
+          "retrieve_semantic char: encuentra color_perro")
+    got_char_pin = MC.retrieve_semantic("cuál es mi pin", top_k=3, usuario="bob", modo="char")
+    check(not any(f["key"].endswith("pin") for f in got_char_pin),
+          "retrieve_semantic char: bob NO ve el pin privado de alice")
+    # El cache del modo char se invalida por MAX(seq) de facts_log: tras una escritura, una nueva
+    # consulta ve el hecho nuevo (no sirve el índice cacheados del seq anterior).
+    mcw = HCMAMemorySQLite(db, create_schema=False)
+    mcw.write("ciudad_nueva", "madrid", source="usuario", verified=True)
+    mcw.close()
+    got_char2 = MC.retrieve_semantic("ciudad nueva", top_k=3, usuario="bob", modo="char")
+    check(any(f["key"] == "ciudad_nueva" for f in got_char2),
+          "retrieve_semantic char: cache invalidado tras write (ve el hecho nuevo)")
+
     # hybrid con el servicio dense caído => degrada a sparse (fail-graceful)
     MC._DENSE_SOCK = "/nonexistent.sock"  # socket inexistente => _dense_remote devuelve []
     got_hyb = MC.retrieve_semantic("de qué color es mi perro", top_k=3, usuario="bob", modo="hybrid")

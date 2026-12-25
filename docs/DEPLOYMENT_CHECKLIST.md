@@ -31,8 +31,8 @@ ejercita. Instalá los que vayas a usar.
 sudo sh architecture/scripts/setup_users.sh --apply
 ```
 
-Hace: crea `hcma-signer`/`hcma-agent`/`hcma-monitor`, genera el par Ed25519 en
-`/var/lib/hcma-signer/`, y fija el trust anchor `/etc/hcma/publica.pin`.
+Hace: crea `hcma-signer`/`hcma-agent`/`hcma-monitor`, genera el par del esquema activo (default
+`mldsa44`) en `/var/lib/hcma-signer/`, y fija el trust anchor `/etc/hcma/publica.pin`.
 
 Verificación (fail-closed, si no da `Permission denied` la frontera está ROTA):
 
@@ -126,14 +126,14 @@ python3 hcma_attest.py --check --require-signature --pin <fingerprint-64-hex>
 # exit 0 = firma válida + pin coincide · exit 3 = firma ausente/inválida o pin mismatch
 ```
 
-En CI/GitLab: setear la variable/secret `HCMA_ATTEST_PUB_FP` (el paso de gate falla si está vacía).
+En CI/GitHub Actions: setear la variable/secret `HCMA_ATTEST_PUB_FP` (el paso de gate falla si está vacía).
 
 ---
 
 ## 7. Verificación end-to-end
 
 ```sh
-sh .gitlab-ci/run_python_tests.sh          # suite core (los e2e de hardware SKIPean sin /dev/kvm)
+python3 -m pytest -q          # suite core (los e2e de hardware SKIPean sin /dev/kvm)
 python3 architecture/firecracker/test_firecracker_end_to_end.py   # solo con /dev/kvm + rootfs
 python3 architecture/scripts/test_governed_service_stop.py        # quórum -> hcma-ctl stop
 ```
@@ -144,7 +144,7 @@ python3 architecture/scripts/test_governed_service_stop.py        # quórum -> h
 
 - **CORTE de cadenas viejas**: los shingles/hashes históricos permanecen en `facts_log` hasta un
   checkpoint firmado (CORTE); migrarlos exige ese corte.
-- **CSP `'unsafe-inline'`**: queda por el `innerHTML` del frontend (refactor pendiente).
+- **CSP `style-src 'unsafe-inline'`**: `script-src 'unsafe-inline'` ya se eliminó (#178, 49 handlers inline); solo queda `style-src` por los atributos `style=""` residuales del frontend (refactor de CSS pendiente).
 - **Borrado de blobs**: best-effort (SSD/CoW/journaling no garantizan irrecuperabilidad).
 - **Firma del ancla**: por checkpoint periódico, no por cada entrada.
-- **Cambio ed25519 → ML-DSA**: invalida claves/firmas persistidas (migración aparte).
+- **Cambio de esquema de firma (`mldsa44` ↔ `ed25519`)**: invalida claves/firmas persistidas (migración aparte).

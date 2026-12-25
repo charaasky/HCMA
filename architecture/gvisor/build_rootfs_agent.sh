@@ -38,14 +38,14 @@ chmod 755 "$ROOTFS/usr/local/bin/ngspice"
 # 3. agent pipeline modules (only what is needed at runtime)
 echo "   installing pipeline modules ..."
 mkdir -p "$ROOTFS/usr/local/lib/hcma_agente"
-AGENT_MODS="monitor_ipc.py agent_client.py agent_task.py memoria_sqlite_cliente.py"
+AGENT_MODS="monitor_ipc.py agent_client.py agent_task.py"
 # copy modules used by the agent (IPC client + entry point). NOT the full sqlite_memory
 # (that belongs to the monitor): the agent only speaks over IPC. simulator/connectors stay on
 # the orchestrator side or are mounted separately in the final per-tool rootfs.
-cp "$SCRIPTS/monitor_ipc.py" "$ROOTFS/usr/local/lib/hcma_agente/" 2>/dev/null || true
-cp "$SCRIPTS/agent_client.py" "$ROOTFS/usr/local/lib/hcma_agente/" 2>/dev/null || true
-cp "$SCRIPTS/agent_task.py" "$ROOTFS/usr/local/lib/hcma_agente/"
-chmod 644 "$ROOTFS/usr/local/lib/hcma_agente/"*.py 2>/dev/null || true
+for mod in $AGENT_MODS; do
+  cp "$SCRIPTS/$mod" "$ROOTFS/usr/local/lib/hcma_agente/"
+done
+chmod 644 "$ROOTFS/usr/local/lib/hcma_agente/"*.py
 
 echo "==> Checking inside the rootfs:"
 chroot "$ROOTFS" /usr/bin/python3 -c "import sys, numpy, scipy, sympy; print('python', sys.version.split()[0], 'numpy', numpy.__version__)" 2>&1

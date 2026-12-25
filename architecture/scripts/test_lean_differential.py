@@ -111,7 +111,12 @@ def _complete_mirror():
     """Chequea el mirror COMPLETO: toda op de AGENT_OPS/GOVERNANCE_OPS (Python) debe matchear
     agentAllows/governanceOp (Lean), en ambas direcciones, y ser disjunta. Cierra el residual E9
     (antes agentAllows/governanceOp eran listas parciales)."""
-    ops = sorted(MC.AGENT_OPS | MC.GOVERNANCE_OPS)
+    # Los alias canónicos en inglés mapean al MISMO handler que su nombre legado en español; la
+    # spec formal Lean modela el conjunto LEGADO (español). Colapsamos los alias para que el mirror
+    # compare los nombres canónicos que la spec realmente declara (la migración agregó los alias en
+    # Python pero no en la spec Lean).
+    _canon_to_legacy = {canonical: legacy for legacy, canonical in MF._CANONICAL_GOVERNANCE_OPS.items()}
+    ops = sorted({_canon_to_legacy.get(op, op) for op in (MC.AGENT_OPS | MC.GOVERNANCE_OPS)})
     exprs = []
     cases = []  # (kind, op)
     for op in ops:
@@ -140,9 +145,71 @@ def _complete_mirror():
     return bad == 0
 
 
+def _lean_reserved_prefixes():
+    """Literales de prefijo parseados de `reservedNamespace` en HCMA.lean (Lean ⊆ Python).
+
+    Devuelve `(prefixes, convention_ok)`. `convention_ok` es False si alguna cláusula del cuerpo de
+    `reservedNamespace` NO mantiene la forma `asciiPrefix k "<literal>".toList`: así el test FALLA
+    explícitamente ante una rama nueva con otra construcción (que la regex de extracción no vería),
+    en vez de ignorarla en silencio (#262)."""
+    import re
+    with open(LA.default_lean_path(), encoding="utf-8") as f:
+        src = f.read()
+    m = re.search(r'def reservedNamespace\b.*?:=\s*\n(.*?)(?=\n\n)', src, re.S)
+    body = m.group(1) if m else ""
+    # quitar la línea `let k := ...` (no es una cláusula de prefijo)
+    body = re.sub(r'^\s*let\s+k\s*:=.*$', '', body, flags=re.M)
+    prefixes = set(re.findall(r'asciiPrefix\s+k\s+"([^"]+)"', body))
+    # toda cláusula debe ser `asciiPrefix k "<literal>".toList`; al quitarlas + `||` + espacios,
+    # el resto debe quedar vacío (de lo contrario hay una rama con otra construcción).
+    remainder = re.sub(r'asciiPrefix\s+k\s+"[^"]*"\s*\.toList', '', body)
+    remainder = re.sub(r'\|\||\s', '', remainder)
+    return prefixes, (remainder == "")
+
+
+def _complete_reserved_mirror():
+    """(#103) mirror COMPLETO de `reservedNamespace`: TODO prefijo de AGENT_RESERVED_NAMESPACES
+    evalúa `reservedNamespace "<prefijo>x"` = true en Lean, más negativos. Cierra el 'mirror mantenido
+    a mano' (antes `expected_reserved` en test_refinement_lean.py era un set manual); ahora el espejo
+    se verifica mecánicamente contra Lean, no solo contra el set del test."""
+    prefixes = list(MF.AGENT_RESERVED_NAMESPACES)
+    exprs = [f'reservedNamespace "{p}x"' for p in prefixes]
+    exprs += ['reservedNamespace "auto:color"', 'reservedNamespace "color_perro"']
+    results = LA.eval_exprs(None, exprs)
+    bad = 0
+    for p, result in zip(prefixes, results):
+        if _norm(result) is not True:
+            bad += 1
+            check(f"reserved mirror: {p}", False, f"lean={result!r}")
+    for result in results[len(prefixes):]:
+        if _norm(result) is not False:
+            bad += 1
+            check("reserved mirror (negativo)", False, f"lean={result!r}")
+    check(f"mirror reservado completo ({len(prefixes)} prefijos + 2 negativos)", bad == 0,
+          f"{bad} desacuerdos de {len(results)} casos")
+    # (#103) Lean ⊆ Python: parsear los literales de reservedNamespace directo del .lean (detecta un
+    # 47.º prefijo extra o un typo que el mirror Python⊆Lean de arriba no vería).
+    lean_prefixes, convention_ok = _lean_reserved_prefixes()
+    check("reservedNamespace usa solo cláusulas asciiPrefix k \"...\" (sin ramas opacas)",
+          convention_ok)
+    check("reservedNamespace == AGENT_RESERVED_NAMESPACES (bidireccional, parseado del .lean)",
+          lean_prefixes == set(MF.AGENT_RESERVED_NAMESPACES),
+          f"diff={sorted(lean_prefixes ^ set(MF.AGENT_RESERVED_NAMESPACES))}")
+    return bad == 0
+
+
 def main():
+    # (#262) SKIP explícito (exit 0) cuando falta el binario `lean`: el conftest lo reclasifica como
+    # skip (línea "SKIP: ..."), no como falso verde. Si `lean` EXISTE, un fallo de eval_probes propaga
+    # exit 1 vía `sys.exit(main())` (antes el `return 1` era ignorado por `if __name__ == "__main__"`).
+    lean_bin = LA._lean_bin()
+    if not lean_bin or not os.path.exists(lean_bin):
+        # "dependencia" matchea ALLOWED_SKIP_PATTERNS en conftest.py (no usar "lean" suelto,
+        # que matchearía "clean").
+        print(f"SKIP: lean no disponible (dependencia ausente: HCMA_LEAN_BIN={lean_bin!r})")
+        return 0
     try:
-        results = LA.eval_probes()
+        results = LA.eval_probes(lean_bin=lean_bin)
     except RuntimeError as e:
         check("eval_probes corre", False, str(e))
         return 1
@@ -163,10 +230,11 @@ def main():
               if s[0] in ("reserved", "agent", "gov", "trusted")))
 
     _complete_mirror()
+    _complete_reserved_mirror()
 
     print(f"\nRESULT: {len(FAIL)} FAIL  (diferencial {n_ok}/{len(results)})")
-    sys.exit(1 if FAIL else 0)
+    return 1 if FAIL else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

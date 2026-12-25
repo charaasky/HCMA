@@ -33,14 +33,16 @@ def _reset():
 
 
 def main():
-    # 1) cola vacía tras expirar la ventana -> la entrada se retira (anti fuga)
+    # 1) (issue #219) la primera petición tras expirar la ventana DEBE quedar contabilizada:
+    # la entrada se reinserta con `now` (antes la deque desvinculada no se contaba por IP).
     _reset()
     app._gateway_rate_limited("203.0.113.1")
     check("IP registrada tras 1 request", "203.0.113.1" in app._GATEWAY_RATE_IP)
     # simular expiración de la ventana envejeciendo el timestamp
     app._GATEWAY_RATE_IP["203.0.113.1"][0] = time.monotonic() - app._GATEWAY_RATE_WINDOW - 10
     app._gateway_rate_limited("203.0.113.1")
-    check("entrada con cola vacía se retira", "203.0.113.1" not in app._GATEWAY_RATE_IP,
+    check("primera petición tras expirar queda contabilizada",
+          "203.0.113.1" in app._GATEWAY_RATE_IP and len(app._GATEWAY_RATE_IP["203.0.113.1"]) == 1,
           list(app._GATEWAY_RATE_IP))
 
     # 2) tope duro: el dict no crece sin límite con IPs distintas

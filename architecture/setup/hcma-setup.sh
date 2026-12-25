@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # hcma-setup.sh — HCMA architecture setup orchestrator (idempotent).
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -15,8 +15,8 @@
 # The state CUTOVER ceremony (signed checkpoint + store cutover to the monitor) is a separate
 # human step — see README.md. This script CHECKS it but does not execute it destructively.
 #
-# Usage:  sudo sh hcma-setup.sh
-set -eu
+# Usage:  sudo bash hcma-setup.sh
+set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 . "${REPO}/architecture/scripts/i18n.sh"
@@ -27,12 +27,12 @@ if [ "$(id -u)" -ne 0 ]; then
   exec sudo HCMA_LANG="${HCMA_LANG}" sh "$0" "$@"
 fi
 
-DASH_USER="${HCMA_DASH_USER:-${SUDO_USER:-$(logname 2>/dev/null || true)}}"
+DASH_USER="${HCMA_DASH_USER:-hcma-dash}"
 if [ -z "${DASH_USER}" ] || [ "${DASH_USER}" = "root" ]; then
   te "ERROR: DASH_USER is unset or 'root'; the dashboard/services must NEVER run as root." \
      "ERROR: DASH_USER no definido o es 'root'; el dashboard/servicios NUNCA deben correr como root."
-  te "       Set HCMA_DASH_USER=<unprivileged-user> (or run via sudo so SUDO_USER is set)." \
-     "       Seteá HCMA_DASH_USER=<usuario-sin-privilegios> (o corré con sudo para que SUDO_USER quede seteado)."
+  te "       Default is 'hcma-dash' (dedicated UID, #186); override with HCMA_DASH_USER for dev." \
+     "       El default es 'hcma-dash' (UID dedicado, #186); override con HCMA_DASH_USER para dev."
   exit 1
 fi
 SCRIPTS="${REPO}/architecture/scripts"
@@ -71,6 +71,7 @@ crear_usuario hcma-agent   101 /var/lib/hcma-agent
 crear_usuario hcma-signer  102 /var/lib/hcma-signer
 crear_usuario hcma-monitor 999 /var/lib/hcma-monitor
 crear_usuario hcma-proxy   997 /var/lib/hcma-proxy
+crear_usuario hcma-dash    998 /var/lib/hcma-dash
 if getent group hcma-red >/dev/null 2>&1; then
   echo "  ok: hcma-red group already exists (gid $(getent group hcma-red | cut -d: -f3))"
 else
@@ -101,14 +102,16 @@ AGENT_UID="$(id -u hcma-agent)"
 SIGNER_UID="$(id -u hcma-signer)"
 MONITOR_UID="$(id -u hcma-monitor)"
 PROXY_UID="$(id -u hcma-proxy)"
+DASH_UID="$(id -u "$DASH_USER")"
 install -d -m 0755 /etc/hcma
 cat > /etc/hcma/uids.env <<EOF
 HCMA_AGENT_UID=${AGENT_UID}
 HCMA_SIGNER_UID=${SIGNER_UID}
 HCMA_MONITOR_UID=${MONITOR_UID}
 HCMA_PROXY_UID=${PROXY_UID}
+HCMA_DASH_UID=${DASH_UID}
 EOF
-echo "  uids: agent=${AGENT_UID} signer=${SIGNER_UID} monitor=${MONITOR_UID} proxy=${PROXY_UID}"
+echo "  uids: agent=${AGENT_UID} signer=${SIGNER_UID} monitor=${MONITOR_UID} proxy=${PROXY_UID} dash=${DASH_UID}"
 
 paso "[2/6] Signing keys + trust anchor (pin) — scheme: ${HCMA_SIGNATURE_SCHEME:-mldsa44}" "[2/6] Claves de firma + ancla de confianza (pin) — esquema: ${HCMA_SIGNATURE_SCHEME:-mldsa44}"
 export HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME:-mldsa44}"
@@ -137,8 +140,31 @@ PIN_FILE="/etc/hcma/publica.pin"
 # Canonical pin: SHA-256 of the BINARY bytes of the public key (NOT the ASCII hex), for whatever
 # scheme is active (Ed25519 = 32 bytes, ML-DSA = 1.3–2.6 KB). `bytes.fromhex` fails closed on
 # invalid hex. The legacy pin (SHA-256 of hex) is used ONLY to migrate old installs.
-PIN_RAW="$(python3 -c 'import sys,hashlib; print(hashlib.sha256(bytes.fromhex(sys.stdin.read().strip())).hexdigest())' < "${PUB}")" \
-  || { echo "ERROR: invalid public key in ${PUB}" >&2; exit 1; }
+# (#183) Validar el formato de la clave pública ANTES de calcular el pin: evita el pin silencioso
+# sobre cadena vacía (sha256("")) y la aceptación de claves malformadas o de longitud incorrecta.
+PIN_RAW="$(
+  HCMA_SIGNATURE_SCHEME="${HCMA_SIGNATURE_SCHEME}" python3 - "${PUB}" <<'PY'
+import sys, os, hashlib, re
+scheme = os.environ.get("HCMA_SIGNATURE_SCHEME", "mldsa44")
+expected = {"ed25519": 32, "mldsa44": 1312, "mldsa65": 1952, "mldsa87": 2592}.get(scheme)
+def fail(msg):
+    print(msg, file=sys.stderr); sys.exit(1)
+if expected is None:
+    fail("ERROR: unknown signature scheme: %r" % scheme)
+with open(sys.argv[1]) as f:
+    raw = f.read().strip()
+if not raw:
+    fail("ERROR: public key is empty (would produce a sha256('') pin)")
+if not re.fullmatch(r"[0-9a-fA-F]+", raw):
+    fail("ERROR: public key is not valid hex")
+if len(raw) % 2 != 0:
+    fail("ERROR: public key has odd-length hex")
+nbytes = len(raw) // 2
+if nbytes != expected:
+    fail("ERROR: public key length %d bytes != expected %d (%s)" % (nbytes, expected, scheme))
+print(hashlib.sha256(bytes.fromhex(raw)).hexdigest())
+PY
+)" || { echo "ERROR: invalid public key in ${PUB}" >&2; exit 1; }
 PIN_LEGACY="$(tr -d '\n' < "${PUB}" | sha256sum | cut -d' ' -f1)"
 install -d -m 0755 /etc/hcma
 if [ -f "${PIN_FILE}" ]; then
@@ -182,6 +208,19 @@ else
   echo "  created: hcma-audit group (gid 1002)"
 fi
 usermod -a -G hcma-audit "$DASH_USER" 2>/dev/null || echo "  WARNING: could not add $DASH_USER to hcma-audit"
+# (issue #220) hcma-gov: grupo de ESCRITURA de gobernanza (gobernanza.sock 0660 + SO_PEERCRED),
+# SEPARADO de hcma-audit (solo lectura). Un lector de auditoría no debe poder gobernar.
+if getent group hcma-gov >/dev/null 2>&1; then
+  echo "  ok: hcma-gov group already exists"
+else
+  groupadd --system hcma-gov
+  echo "  created: hcma-gov group"
+fi
+usermod -a -G hcma-gov "$DASH_USER" 2>/dev/null || echo "  WARNING: could not add $DASH_USER to hcma-gov"
+# (trampa clásica de Linux) el monitor es quien hace `os.chown(sock, -1, gid_hcma-gov)`; para que
+# ese chown de GRUPO no falle con PermissionError (y degrade el socket a 0600), el monitor debe ser
+# MIEMBRO de hcma-gov. Se agrega acá (además de SupplementaryGroups en la unidad) como cinturón+tiros.
+usermod -a -G hcma-gov hcma-monitor 2>/dev/null || echo "  WARNING: could not add hcma-monitor to hcma-gov"
 # Proxy execution ledger: writes ONLY by hcma-proxy (997); readable by the audit group.
 # The proxy creates the file with mode 0644 (umask), so the group can already read it.
 install -d -m 0750 -o hcma-proxy -g hcma-audit /var/lib/hcma-proxy/ledger
@@ -189,8 +228,17 @@ install -d -m 0750 -o hcma-proxy -g hcma-audit /var/lib/hcma-proxy/ledger
 # and nonces.log, the monitor cannot start. The CUTOVER ceremony (signed checkpoint +
 # actual store cutover) remains manual; this only leaves a minimal
 # bootable state and is idempotent (does not overwrite existing state).
-install -d -m 0750 -o hcma-monitor -g hcma-audit /var/lib/hcma-monitor/store
-[ -f /var/lib/hcma-monitor/epoca ] || printf '0\n' | install -m 0640 -o hcma-monitor -g hcma-monitor /dev/stdin /var/lib/hcma-monitor/epoca
+# (#228) setgid 2750: los nuevos -wal/-shm nacen bajo el grupo hcma-audit (visibilidad de auditoría).
+install -d -m 2750 -o hcma-monitor -g hcma-audit /var/lib/hcma-monitor/store
+# (#183) escritura ATÓMICA del epoch (mktemp en el mismo filesystem + chown/chmod + mv), en vez
+# de `install /dev/stdin` (no atómico: podía dejar un archivo truncado ante interrupción).
+if [ ! -f /var/lib/hcma-monitor/epoca ]; then
+  TMP_EPOCA="$(mktemp /var/lib/hcma-monitor/.epoca.XXXXXX)"
+  printf '0\n' > "${TMP_EPOCA}"
+  chown hcma-monitor:hcma-monitor "${TMP_EPOCA}"
+  chmod 0640 "${TMP_EPOCA}"
+  mv -f "${TMP_EPOCA}" /var/lib/hcma-monitor/epoca
+fi
 [ -f /var/lib/hcma-monitor/nonces.log ] || install -m 0640 -o hcma-monitor -g hcma-audit /dev/null /var/lib/hcma-monitor/nonces.log
 # nonces.log (authorizations) lives in the monitor home: grant traverse+read ONLY to the
 # audit group. The store (memoria.db 0600) and lib/ (0600) remain inaccessible to the group.
@@ -230,21 +278,42 @@ while ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE ":${DASH_PORT}$"; do
   DASH_PORT=$((DASH_PORT + 1))
 done
 install -d -m 0755 /etc/hcma
-cat > /etc/hcma/dash.env <<EOF
-HCMA_DASH_PORT=${DASH_PORT}
-EOF
+# (#228) NO sobrescribir dash.env completo (borraba HCMA_DASH_HOST y HCMA_LLM_EGRESS_MODE en
+# re-deploys idempotentes). Solo fijar/actualizar HCMA_DASH_PORT, preservando el resto.
+DASH_ENV="/etc/hcma/dash.env"
+if [ -f "${DASH_ENV}" ] && grep -q '^HCMA_DASH_PORT=' "${DASH_ENV}"; then
+  sed -i "s/^HCMA_DASH_PORT=.*/HCMA_DASH_PORT=${DASH_PORT}/" "${DASH_ENV}"
+else
+  printf 'HCMA_DASH_PORT=%s\n' "${DASH_PORT}" >> "${DASH_ENV}"
+fi
+chmod 0644 "${DASH_ENV}"
 echo "  dashboard will use port ${DASH_PORT}"
 install -m 0644 "${SCRIPTS}/hcma-monitor.service"  /etc/systemd/system/hcma-monitor.service
 install -m 0644 "${SCRIPTS}/hcma-proxy.service"    /etc/systemd/system/hcma-proxy.service
 instalar_servicio "${REPO}/architecture/dashboard/hcma-dashboard.service" \
   /etc/systemd/system/hcma-dashboard.service
-# The dashboard writes its state (telemetry.db, auth.db, certs, llm_config.json) in its
-# directory; assign it to the dashboard user so it can write (the repository may
-# be cloned as root, e.g. in the VM test).
-chown -R "$DASH_USER":"$DASH_USER" "${REPO}/architecture/dashboard"
+# (#192) el signer de votos de validadores corre FUERA del dashboard (UID hcma-signer). Instala su
+# unidad y migra la master key de las privadas de validadores desde el home del dashboard al del
+# signer (idempotente: no regenera la key, solo la reubica si el signer aún no la tiene).
+instalar_servicio "${SCRIPTS}/hcma-signer.service" \
+  /etc/systemd/system/hcma-signer.service
+SIGNER_VKEY="${SIGNER_HOME}/hcma_validators.key"
+if [ ! -f "${SIGNER_VKEY}" ]; then
+  DASH_HOME_DIR="$(getent passwd "${DASH_USER}" 2>/dev/null | cut -d: -f6)"
+  OLD_VKEY="${DASH_HOME_DIR}/.keys/hcma_validators.key"
+  if [ -f "${OLD_VKEY}" ]; then
+    install -m 0600 -o hcma-signer -g hcma-signer "${OLD_VKEY}" "${SIGNER_VKEY}"
+    echo "  master key migrada: ${OLD_VKEY} -> ${SIGNER_VKEY}"
+  fi
+fi
+chown hcma-signer:hcma-signer "${SIGNER_HOME}" 2>/dev/null || true
+# (#228) el estado mutable del dashboard (telemetry.db, auth.db, certs, llm_config.json) vive en
+# /var/lib/hcma-dashboard/ (propiedad del dashboard). El CÓDIGO en el repo queda con su dueño
+# original (root/operador, NO el dashboard): el proceso web no puede modificar su propio código.
+install -d -m 0750 -o "$DASH_USER" -g "$DASH_USER" /var/lib/hcma-dashboard
 systemctl daemon-reload
-systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service
-echo "  units enabled (monitor, proxy, dashboard)"
+systemctl enable hcma-monitor.service hcma-proxy.service hcma-dashboard.service hcma-signer.service
+echo "  units enabled (monitor, proxy, dashboard, signer)"
 
 # Root helper (closed allowlist) + dashboard sudoers generated from the chosen DASH_USER
 # (no hardcoded author user). `visudo -c` validates the whole config fail-closed before leaving

@@ -93,7 +93,7 @@ def test_exact_host_without_wildcard():
 def test_egress_rejects_noncanonical():
     # intent con campo descriptivo => ProxyError/valida falla, nunca egresa
     r = PX.egresar_intent(dict(HTTP_OK, resumen="x"))
-    check("egresar_intent rechaza campo descriptivo", r["ok"] is False and r.get("bloqueado") is True)
+    check("egresar_intent rechaza campo descriptivo", r["ok"] is False and r.get("blocked") is True)
 
 
 def test_snapshot_determinista():
@@ -146,11 +146,65 @@ def test_sent_but_failed_records_ledger():
     os.environ["HCMA_EJECUCION_LEDGER"] = os.path.join(tmp, "ejecucion.log")
     try:
         r = PX.egresar_intent(HTTP_OK, nonce="n-b2", epoch=1, action_hash="h-b2")
-        check("sent-but-oversized => bloqueado", r["ok"] is False and r.get("bloqueado") is True)
+        check("sent-but-oversized => blocked", r["ok"] is False and r.get("blocked") is True)
         lg = LE.ExecutionLedger(os.path.join(tmp, "ejecucion.log"))
         entries, integra = lg.read()
         check("ledger registra la exfiltración", len(entries) == 1 and integra)
         check("ledger estado=enviado", bool(entries) and entries[0].get("estado") == "enviado")
+        check("el request efectivamente salió (sendall)", "sent" in captured)
+    finally:
+        PX.resolve_exact_host = orig_resolve
+        PX.socket.socket = orig_socket
+        PX.ssl.create_default_context = orig_ssl
+        if orig_ledger is None:
+            os.environ.pop("HCMA_EJECUCION_LEDGER", None)
+        else:
+            os.environ["HCMA_EJECUCION_LEDGER"] = orig_ledger
+
+def test_truncated_response_records_ledger():
+    """B2 (#229): una respuesta sin línea HTTP/ (truncada/no-HTTP) devuelve ok:False SIN lanzar;
+    el egreso que ya llegó al servidor debe quedar registrado como estado='enviado'."""
+    import execution_ledger as LE
+    import tempfile
+
+    captured = {}
+
+    class FakeTLS:
+        def __init__(self):
+            self._n = 0
+        def settimeout(self, t): pass
+        def connect(self, addr): pass
+        def sendall(self, data): captured["sent"] = data
+        def recv(self, n):
+            self._n += 1
+            return b"garbage\r\n\r\n" if self._n == 1 else b""   # sin línea HTTP/ => ok:False
+        def close(self): pass
+
+    class FakeCTX:
+        def wrap_socket(self, raw, server_hostname): return FakeTLS()
+
+    class FakeSocket:
+        def settimeout(self, t): pass
+        def close(self): pass
+
+    orig_resolve = PX.resolve_exact_host
+    orig_socket = PX.socket.socket
+    orig_ssl = PX.ssl.create_default_context
+    orig_ledger = os.environ.get("HCMA_EJECUCION_LEDGER")
+
+    PX.resolve_exact_host = lambda host: ["8.8.8.8"]
+    PX.socket.socket = lambda *a, **k: FakeSocket()
+    PX.ssl.create_default_context = lambda: FakeCTX()
+
+    tmp = tempfile.mkdtemp()
+    os.environ["HCMA_EJECUCION_LEDGER"] = os.path.join(tmp, "ejecucion.log")
+    try:
+        r = PX.egresar_intent(HTTP_OK, nonce="n-b2t", epoch=1, action_hash="h-b2t")
+        check("respuesta sin HTTP/ => ok:False blocked", r["ok"] is False and r.get("blocked") is True, r)
+        lg = LE.ExecutionLedger(os.path.join(tmp, "ejecucion.log"))
+        entries, integra = lg.read()
+        check("ledger registra la exfiltración (truncada)", len(entries) == 1 and integra)
+        check("ledger estado=enviado (truncada)", bool(entries) and entries[0].get("estado") == "enviado")
         check("el request efectivamente salió (sendall)", "sent" in captured)
     finally:
         PX.resolve_exact_host = orig_resolve
@@ -190,6 +244,7 @@ if __name__ == "__main__":
     test_egress_rejects_noncanonical()
     test_snapshot_determinista()
     test_sent_but_failed_records_ledger()
+    test_truncated_response_records_ledger()
     test_dns_timeout_enforced()
     print("\nRESULT: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

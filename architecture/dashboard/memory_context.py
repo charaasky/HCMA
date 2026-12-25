@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import threading
 import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -250,18 +251,80 @@ def _cosine(a, b):
     return len(a & b) / ((len(a) ** 0.5) * (len(b) ** 0.5))
 
 
+_char_lock = threading.Lock()
+_char_cache = {}       # user -> {"db": str, "seq": int, "entries": [(ngrams, fact), ...]}
+_char_order = []       # LRU de usuarios (acotado)
+_MAX_CHAR_CACHE = 16
+
+
+def _char_key(db_path):
+    """Clave normalizada del store para el cache (None si no es cacheable: sin ruta o :memory:)."""
+    if not db_path or db_path == ":memory:":
+        return None
+    return os.path.abspath(db_path)
+
+
+def _char_seq(m):
+    """Firma barata del store (MAX(seq) de facts_log) para invalidar el cache del modo 'char'.
+    Devuelve None si no se puede leer (no cachear ante un fallo de lectura)."""
+    try:
+        return m.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
+    except Exception:
+        return None
+
+
+def _char_touch(user):
+    """Marca `user` como recién usado (LRU) y acota el cache. Se llama bajo `_char_lock`."""
+    if user in _char_order:
+        _char_order.remove(user)
+    _char_order.append(user)
+    while len(_char_order) > _MAX_CHAR_CACHE:
+        old = _char_order.pop(0)
+        _char_cache.pop(old, None)
+
+
 @_accept_legacy_user_keyword
 def _char_rank(m, query, top_k, user):
-    """Ranking por n-gramas de caracteres sobre los hechos VIGENTES con scope (cero dependencias)."""
-    visible = m.all_current_scoped(usuario=user) or []
+    """Ranking por n-gramas de caracteres sobre los hechos VIGENTES con scope (cero dependencias).
+
+    O(N) por llamada: cachea los n-gramas PRECOMPUTADOS `(ngrams, fact)` por
+    (db normalizada, MAX(seq) de facts_log, user), de modo que una query no re-escanea el store
+    ni recomputa `_char_ngrams()` si no hubo escrituras (mismo watermark que `_memory_soc` y el
+    servicio dense, #254). No cachea con DB `:memory:` ni si MAX(seq) no se puede leer. Cache
+    acotado (LRU) para no crecer con usuarios."""
+    db_key = _char_key(MEMORY_DB or "")
+    seq = _char_seq(m)
+    cacheable = db_key is not None and seq is not None
+    entries = None
+    if cacheable:
+        with _char_lock:
+            c = _char_cache.get(user)
+            if c is not None and c["db"] == db_key and c["seq"] == seq:
+                entries = c["entries"]
+                _char_touch(user)
+    if entries is None:
+        visible = m.all_current_scoped(usuario=user) or []
+        built = []
+        for f in visible:
+            key = f.get("key", "")
+            if isinstance(key, str) and key.startswith("u:"):
+                key = key.split(":", 2)[-1]
+            text = key + " " + str(f.get("value", ""))
+            built.append((_char_ngrams(text), f))  # n-gramas PRECOMPUTADOS
+        if cacheable:
+            with _char_lock:
+                # doble chequeo: otra request pudo construir el mismo (db, seq, user) mientras tanto
+                c2 = _char_cache.get(user)
+                if c2 is not None and c2["db"] == db_key and c2["seq"] == seq:
+                    entries = c2["entries"]
+                else:
+                    entries = built
+                    _char_cache[user] = {"db": db_key, "seq": seq, "entries": built}
+                _char_touch(user)
+        else:
+            entries = built
     qg = _char_ngrams(query)
-    scored = []
-    for f in visible:
-        key = f.get("key", "")
-        if isinstance(key, str) and key.startswith("u:"):
-            key = key.split(":", 2)[-1]
-        text = key + " " + str(f.get("value", ""))
-        scored.append((_cosine(qg, _char_ngrams(text)), f))
+    scored = [(_cosine(qg, ng), f) for ng, f in entries]
     scored.sort(key=lambda x: -x[0])
     return [f for _, f in scored[:top_k]]
 
@@ -737,6 +800,45 @@ def chunks_block(chunks):
             loc.append(f"párrafo {meta['para']}")
         lines.append(f"--- [{', '.join(loc) or 'córtex'}] ---")
         lines.append(str(c.get("value") or ""))
+        lines.append("")
+    return "\n".join(lines)
+
+
+def mcp_block(evidence):
+    """Context block to inject governed MCP tool results (external, UNVERIFIED evidence).
+
+    `evidence` = [{server_id, tool, records: [dict]}] — the projected records already produced by
+    `mcp_ingestor.ingest` (typed scalars only: bool, finite number, short NFC string). It is NOT
+    the user's memory: it is external evidence that grounds the answer but remains unverified
+    (provenance `llm_grounded_mcp`). The block must never present MCP output as verified/canonical.
+
+    The caller is responsible for passing projected records (the ingestor's allowlist), not raw MCP
+    bytes; this is a prompt-injection surface and is only rendered defensively (cap per tool)."""
+    if not evidence:
+        return ""
+    lines = [
+        "Resultados de herramientas MCP externas (egreso gobernado; evidencia NO verificada, "
+        "NO es un hecho de la memoria HCMA). Usalos para fundamentar la respuesta y citá el "
+        "servidor/herramienta. NO los presentes como verificados ni canónicos.",
+        "",
+    ]
+    for item in evidence:
+        if not isinstance(item, dict):
+            continue
+        sid = str(item.get("server_id") or "?")[:80]
+        tool = str(item.get("tool") or "?")[:80]
+        records = item.get("records") or []
+        lines.append(f"--- [{sid} / {tool}] ---")
+        if not isinstance(records, list) or not records:
+            lines.append("(sin registros)")
+            lines.append("")
+            continue
+        for rec in records[:20]:  # cap defensivo: no inundar el prompt con un result enorme
+            if isinstance(rec, dict):
+                parts = [f"{k}={v}" for k, v in rec.items()]
+                lines.append(", ".join(parts) if parts else str(rec))
+            else:
+                lines.append(str(rec))
         lines.append("")
     return "\n".join(lines)
 

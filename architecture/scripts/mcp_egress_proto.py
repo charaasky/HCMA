@@ -35,7 +35,7 @@ def _recv_exact(sock, n):
 def send(sock, meta, body=b"", max_body=MAX_RESP_BODY):
     if not isinstance(meta, dict):
         raise ProtoError("meta debe ser dict")
-    m = json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    m = json.dumps(meta, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(m) > MAX_META_BYTES:
         raise ProtoError("meta excede tope")
     if len(body) > max_body:
@@ -54,7 +54,8 @@ def receive(sock, max_body=MAX_REQ_BODY):
         raise ProtoError("longitud de body excede tope: %d" % blen)
     try:
         meta = json.loads(_recv_exact(sock, mlen).decode("utf-8"))
-    except (ValueError, UnicodeDecodeError) as e:
+    except (ValueError, UnicodeDecodeError, RecursionError) as e:
+        # RecursionError: JSON profundamente anidado (DoS de parser), tratado como frame inválido.
         raise ProtoError("meta no es JSON válido: %s" % e)
     if not isinstance(meta, dict):
         raise ProtoError("meta no es un objeto")

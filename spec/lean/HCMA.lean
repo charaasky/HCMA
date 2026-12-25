@@ -837,13 +837,14 @@ theorem T6_no_hit_no_coverage (m k : Nat) (hq : q = false) (hc : hitCobertura m 
     gateDecision q m k r = RecallDecision.no_hit := by
   simp [gateDecision, hq, hc]
 
--- Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos:
+-- Clave chica (k ≤ 2) exige cobertura PLENA; larga (k ≥ 3) acepta 2/3. Ejemplos concretos.
+-- (#262) `decide` (kernel) sobre gateDecision (Nat/Bool/enum): reduce sin native_decide.
 theorem T6_small_key_full : gateDecision false 2 2 false = RecallDecision.recall_puro := by
-  native_decide
+  decide
 theorem T6_small_key_under : gateDecision false 1 2 false = RecallDecision.no_hit := by
-  native_decide
+  decide
 theorem T6_large_key_two_thirds : gateDecision false 2 3 false = RecallDecision.recall_puro := by
-  native_decide
+  decide
 
 -- GARANTÍA CENTRAL: RECALL_PURO ⇔ (query no vacía ∧ cobertura plena ∧ sin residuo). La rama
 -- determinista NUNCA decide el hecho por otra razón: sin cobertura o con residuo, NO hay
@@ -881,7 +882,6 @@ theorem T6_claim_never_recall_puro (q : Bool) (m k : Nat) (r : Bool) :
 -- ── T6 (fail-closed de lectura): el gate SÓLO se evalúa sobre una lectura OK ──
 -- `gateRead` modela `hcma_recall.resolve`: si la lectura del store falló (readOk=false), la
 -- decisión es store_unreadable; si no, se aplica el gate determinista puro.
-
 def gateRead (readOk : Bool) (q : Bool) (m : Nat) (k : Nat) (r : Bool) : RecallDecision :=
   if ! readOk then RecallDecision.store_unreadable
   else gateDecision q m k r
@@ -950,9 +950,19 @@ def agentAllows (op : String) : Bool :=
     || op = "tareas_ready" || op = "tomar_tarea"
 
 -- Tether (política): mirror COMPLETO de monitor_channels.AGENT_OPS / GOVERNANCE_OPS (el de antes
--- era parcial). La disjunción agentAllows/governanceOp se verifica por instancias + test
--- diferencial (test_lean_differential.py enumera AGENT_OPS y GOVERNANCE_OPS reales contra #eval).
--- No es una prueba general ∀ op (el String es infinito; no se puede case-analyze).
+-- era parcial). La disjunción agentAllows/governanceOp se verifica de forma GENERAL:
+-- `agentAllows` es una disjunción FINITA de 12 literales, así que case-analyzing la hipótesis
+-- `agentAllows op = true` sustituye `op` por cada literal (rfl) y `governanceOp` reduce a false.
+-- (#262) cierra la disjunción general — antes se afirmaba (mal) que era indemostrable por infinitud
+-- de String; en realidad no se case-analyza todo String, sino las 12 ramas finitas de la hipótesis.
+theorem policy_agent_gov_disjoint (op : String) :
+    agentAllows op = true → governanceOp op = false := by
+  unfold agentAllows
+  simp only [Bool.or_eq_true, decide_eq_true_eq, or_assoc]
+  intro h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [governanceOp]
+
 theorem policy_agent_cannot_delete : agentAllows "eliminar_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_register : agentAllows "registrar_pubkey_hecho" = false := by simp [agentAllows]
 theorem policy_agent_cannot_promote : agentAllows "promote_claim" = false := by simp [agentAllows]
@@ -960,26 +970,50 @@ theorem policy_agent_cannot_ratify : agentAllows "ratificar_teorema" = false := 
 theorem policy_agent_can_propose : agentAllows "propuesta_write" = true := by simp [agentAllows]
 
 -- ── Tether (política): el agente NO escribe namespaces reservados ───────────
--- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (31 prefijos) + CASE-INSENSITIVO (ASCII vía
--- `toLower`). La fachada aplica NFKC + casefold antes del `startswith`; Lean modela el casefold
--- ASCII (toLower) — cubre el bypass por mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`). El NFKC
+-- Mirror 1:1 de monitor_facade.RESERVADOS_AGENTE (46 prefijos) + CASE-INSENSITIVO (ASCII vía
+-- `asciiLower`). La fachada aplica NFKC + casefold antes del `startswith`; Lean modela el casefold
+-- ASCII (asciiLower) — cubre el bypass por mayúsculas (`Chunk:`, `U:alice:`, `Revocado:`). El NFKC
 -- (full-width/homoglifos, ej. `Ｃｈｕｎｋ:`) es un endurecimiento del CÓDIGO que Lean NO modela
 -- (gap de fidelidad documentado: el código es estrictamente más estricto que el modelo).
 
--- ¿La key empieza por un namespace reservado? (solo ASCII toLower, sin NFKC; 31 prefijos, mirror de RESERVADOS_AGENTE).
+-- Fold ASCII (A-Z → a-z) REDUCIBLE en el kernel (a diferencia de String.toLower, opaco). Es el
+-- espejo del "solo ASCII toLower" que el modelo documenta: la NFKC+casefold+confusables del CÓDIGO
+-- NO se modela (gap de fidelidad documentado).
+def asciiLower (c : Char) : Char :=
+  if 'A' ≤ c && c ≤ 'Z' then Char.ofNat (c.toNat + 32) else c
+
+-- Chequeo de prefijo REDUCIBLE (List Char, char por char), reemplaza String.startsWith (opaco:
+-- reduce a toSlice.utf8ByteSize.ble que el kernel no evalúa). (#103) permite demostrar las
+-- instancias `policy_agent_*` con `decide` en lugar de `native_decide` (saca el axioma del evaluador).
+def asciiPrefix (s : List Char) (pre : List Char) : Bool :=
+  match pre with
+  | [] => true
+  | p :: ps =>
+    match s with
+    | [] => false
+    | c :: cs => if c == p then asciiPrefix cs ps else false
+
+-- ¿La key empieza por un namespace reservado? (46 prefijos, mirror 1:1 de RESERVADOS_AGENTE; solo
+-- ASCII toLower, sin NFKC — la higiene del código NO se modela).
 def reservedNamespace (key : String) : Bool :=
-  let k := key.toLower
-  k.startsWith "incidente:" || k.startsWith "herramienta:" || k.startsWith "tarea:"
-    || k.startsWith "sesion:" || k.startsWith "pubkey:" || k.startsWith "accion_gobernada:"
-    || k.startsWith "autorizacion:" || k.startsWith "necesidad:" || k.startsWith "revocacion_pendiente:"
-    || k.startsWith "revocado:" || k.startsWith "intento:"
-    || k.startsWith "resp:" || k.startsWith "quorum_cambio_pendiente" || k.startsWith "alias:"
-    || k.startsWith "u:" || k.startsWith "chunk:" || k.startsWith "forecast:"
-    || k.startsWith "skill:" || k.startsWith "test:" || k.startsWith "skill_test:"
-    || k.startsWith "skill_uso:" || k.startsWith "doc:" || k.startsWith "cota:"
-    || k.startsWith "fuente:" || k.startsWith "tool:" || k.startsWith "entregable:"
-    || k.startsWith "verificacion:" || k.startsWith "manifiesto:" || k.startsWith "chat:"
-    || k.startsWith "artefacto:" || k.startsWith "spec_ratificacion:"
+  let k := (key.toList).map asciiLower
+  asciiPrefix k "incidente:".toList || asciiPrefix k "herramienta:".toList || asciiPrefix k "tarea:".toList
+    || asciiPrefix k "sesion:".toList || asciiPrefix k "pubkey:".toList || asciiPrefix k "accion_gobernada:".toList
+    || asciiPrefix k "autorizacion:".toList || asciiPrefix k "necesidad:".toList || asciiPrefix k "revocacion_pendiente:".toList
+    || asciiPrefix k "revocado:".toList || asciiPrefix k "intento:".toList
+    || asciiPrefix k "resp:".toList || asciiPrefix k "quorum_cambio_pendiente".toList || asciiPrefix k "alias:".toList
+    || asciiPrefix k "u:".toList || asciiPrefix k "chunk:".toList || asciiPrefix k "forecast:".toList
+    || asciiPrefix k "skill:".toList || asciiPrefix k "test:".toList || asciiPrefix k "skill_test:".toList
+    || asciiPrefix k "skill_uso:".toList || asciiPrefix k "doc:".toList || asciiPrefix k "cota:".toList
+    || asciiPrefix k "fuente:".toList || asciiPrefix k "tool:".toList || asciiPrefix k "entregable:".toList
+    || asciiPrefix k "verificacion:".toList || asciiPrefix k "manifiesto:".toList || asciiPrefix k "chat:".toList
+    || asciiPrefix k "artefacto:".toList || asciiPrefix k "spec_ratificacion:".toList
+    || asciiPrefix k "mcp:".toList || asciiPrefix k "mcp_receta:".toList || asciiPrefix k "mcp_obs:".toList
+    || asciiPrefix k "prop:".toList || asciiPrefix k "uso:".toList || asciiPrefix k "inventario:".toList
+    || asciiPrefix k "evento:".toList || asciiPrefix k "resultado:".toList || asciiPrefix k "dominio:".toList
+    || asciiPrefix k "eval:".toList || asciiPrefix k "plan:".toList
+    || asciiPrefix k "evidencia:".toList || asciiPrefix k "obligacion:".toList || asciiPrefix k "sim:".toList
+    || asciiPrefix k "registro_fuentes:".toList
 
 -- ¿El agente puede escribir la key? = NO empieza por un namespace reservado (solo ASCII toLower, sin NFKC).
 def agentWriteAllowed (key : String) : Bool := ! reservedNamespace key
@@ -995,28 +1029,29 @@ theorem policy_agent_can_write_normal (key : String) (hr : reservedNamespace key
   simp [agentWriteAllowed, hr]
 
 -- Tether (instancias): prefijos reservados concretos se rechazan; un key normal se acepta.
--- (native_decide: evalúa `toLower` sobre literales; `simp` no reduce `String.toLower`.)
+-- (#103) `decide` (kernel): gracias a asciiLower/asciiPrefix (reducibles) ya NO hace falta
+-- native_decide — se elimina el axioma del evaluador compilado para estas instancias.
 theorem policy_agent_cannot_write_private : agentWriteAllowed "u:alice:color" = false := by
-  native_decide
+  decide
 theorem policy_agent_cannot_write_chunk : agentWriteAllowed "chunk:abc123" = false := by
-  native_decide
+  decide
 -- (case-insensitive) el bypass por mayúsculas que cerramos en monitor_facade (NFKC+casefold).
 theorem policy_agent_cannot_write_chunk_uppercase : agentWriteAllowed "Chunk:x" = false := by
-  native_decide
+  decide
 theorem policy_agent_cannot_write_private_uppercase : agentWriteAllowed "U:alice:x" = false := by
-  native_decide
+  decide
 theorem policy_agent_cannot_write_forecast : agentWriteAllowed "forecast:drift:x" = false := by
-  native_decide
+  decide
 theorem policy_agent_cannot_write_tool_en : agentWriteAllowed "tool:hammer:estado" = false := by
-  native_decide
+  decide
 theorem policy_agent_cannot_write_herramienta_es : agentWriteAllowed "herramienta:x:estado" = false := by
-  native_decide
+  decide
 theorem policy_agent_cannot_write_quorum_no_colon : agentWriteAllowed "quorum_cambio_pendiente:abc" = false := by
-  native_decide
+  decide
 theorem policy_agent_cannot_write_spec_ratificacion : agentWriteAllowed "spec_ratificacion:T6_recall_puro_iff" = false := by
-  native_decide
+  decide
 theorem policy_agent_can_write_normal_key : agentWriteAllowed "color_perro" = true := by
-  native_decide
+  decide
 
 
 

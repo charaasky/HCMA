@@ -36,6 +36,10 @@ SCRIPT_DIRS = (
     "spec/thread",
     "architecture/firecracker",
     "architecture/px-motor",
+    "architecture/deploy",
+    # Quirófano (fuera del TCB): script-style — sus `def test_*` usan check() sin assert, así que
+    # recolectados in-process darían verde siempre; corren como subproceso (exit code manda).
+    "tools/weight_surgery/tests",
 )
 
 _ROOT = pathlib.Path(__file__).resolve().parent

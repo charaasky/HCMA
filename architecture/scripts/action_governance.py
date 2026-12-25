@@ -11,7 +11,7 @@ Names (Fable): the intentions/permissions namespace is SEPARATE from beliefs (cl
 are 'I want / I am allowed', not 'I know / such thing is true'.
 
   necesidad:<id>    modelo or capabilities.py  -> what is missing + RISK CLASS
-  autorizacion:<cid>  ONLY human (HMAC signature) -> hash(action+params), single use, expiry
+  autorizacion:<cid>  ONLY human (asymmetric signature) -> hash(action+params), single use, expiry
 
 SIGNATURE (NOT an arbitrary string): the authorization is signed with the active scheme (default
 ML-DSA; asymmetric signature). The RUNTIME only holds the PUBLIC KEY (`asymmetric_signature.load_public_key`), with which
@@ -19,8 +19,8 @@ it can VERIFY but NOT SIGN. The PRIVATE key lives outside the repo and outside t
 (`~/.config/hcma/humano_ed25519.key`), only touched by the human's CLI. Thus the LLM/runtime cannot
 self-consent: it can verify signatures, never issue them.
 
-Default-deny invariant: no effectful connector runs without a current `autorizacion` whose HMAC
-signature is VALID and whose action hash matches EXACTLY the action and its parameters. The check
+Default-deny invariant: no effectful connector runs without a current `autorizacion` whose
+asymmetric signature is VALID and whose action hash matches EXACTLY the action and its parameters. The check
 lives in the `connectors.py` dispatcher, not in the planner.
 
 Risk classes (STATIC table per connector, written by a human, never by the LLM):
@@ -342,15 +342,23 @@ def current_authorization(m, tool_id, artifacto, current_epoch=_EPOCH_UNSET, ses
         val = f.get("value") or {}
         if val.get("tool_id") != tool_id:
             continue
-        # SESSION BINDING (P0 #3): the authorization is bound to a FIXED session. If the caller
-        # asks to filter by session (session_id not-None) and it does not match, it is discarded.
+        # SESSION BINDING (P0 #3) + re-verificación (#205 follow-up): el `session_id` del hecho debe
+        # coincidir con el de la NECESIDAD (copiado al autorizar; la necesidad es create-only).
+        # Detecta la mutación in-place de `autorizacion:*.session_id` (de "A" a "B") sin tocar
+        # `necesidad:*`. Nota: `session_id` NO entra en la firma (payload); esto refuerza, pero NO
+        # sustituye, la integridad de `facts_log`/`verify()` frente a escritura cruda en SQLite.
+        if _session_de_need(m, val.get("necesidad")) != val.get("session_id"):
+            continue
+        # filtro del llamador: si pide una sesión y no matchea, se descarta.
         if session_id is not None and val.get("session_id") != session_id:
             continue
-        # hash_accion ABLATION: if off, the hash match is IGNORED -> an authorization signed for
-        # ONE artifact is valid for ANOTHER (artefacto_cambiado attack).
-        if AB.is_active(AB.ARTIFACT_HASH):
-            if val.get("hash_accion") != ha:
-                continue
+        # hash_accion PRODUCTION INVARIANT (#183): the stored action hash MUST match the current
+        # artifact. This is a monitor-own policy, INDEPENDENT of the ablation flag — `ARTIFACT_HASH`
+        # only controls whether the SIGNED PAYLOAD covers the content (checked below via
+        # verify_action), NOT this stored-hash gate. Missing or mismatched => reject (fail-closed):
+        # no authorization is ever valid for a different artifact.
+        if val.get("hash_accion") != ha:
+            continue
         if val.get("usada"):
             continue
         # signed ABSOLUTE expiration (not extensible 'emitida+ttl'). ABLATION: switchable off.

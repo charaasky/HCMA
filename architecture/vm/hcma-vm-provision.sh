@@ -38,13 +38,17 @@ apt-get update -y
 echo "==> installing git (to clone HCMA)"
 apt-get install -y git
 
-echo "==> cloning HCMA (main branch) into /opt/hcma"
+echo "==> cloning HCMA into /opt/hcma"
+# (revisión #187) clonar la rama por variable para validar el E2E verde ANTES del merge a main.
+HCMA_BRANCH="${HCMA_BRANCH:-main}"
 rm -rf /opt/hcma
-git clone --depth 1 https://github.com/charaasky/HMCA.git /opt/hcma
+git clone --depth 1 -b "$HCMA_BRANCH" https://github.com/charaasky/HCMA.git /opt/hcma
 
 echo "==> running installer (preflight + steps 1..6)"
 cd /opt/hcma
-bash architecture/hcma-install.sh
+# El installer propaga el exit del health-check (fail-closed): en dev (skips) sale non-zero.
+# El E2E debe correr IGUAL para reportar el estado real; no abortamos acá.
+bash architecture/hcma-install.sh || true
 
 echo ""
 echo "==> health check"
@@ -52,9 +56,13 @@ bash architecture/setup/hcma-health-check.sh || true
 
 echo ""
 echo "==> service status"
-for s in hcma-monitor hcma-proxy hcma-dashboard hcma-firecracker hcma-px-motor; do
+for s in hcma-monitor hcma-proxy hcma-dashboard hcma-signer hcma-firecracker hcma-px-motor; do
   printf '  %-22s %s\n' "$s" "$(systemctl is-active "$s.service" 2>/dev/null || echo inactive)"
 done
+
+echo ""
+echo "==> E2E checks (A–E: hardening block — firmas/signer, nft, ttyS0, ancla_firmada, negativos)"
+bash architecture/vm/hcma-vm-e2e.sh
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 if [ -f /etc/hcma/dash.env ]; then

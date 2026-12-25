@@ -9,9 +9,8 @@ replace the vision LLM, which today is used only as a comparative reference.
 """
 import os, re, sys
 
-import fitz  # pymupdf
-
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fitz_worker  # extract_lines aislado en bwrap (PDFs externos)
 
 MATEMATICA = re.compile(
     r"[=×÷√∑∫±·∈≤≥]|[α-ωΑ-Ω]|\b(MPa|kN|mm|cm|m²|mm²|kPa)\b|\$|\\frac|\\sum"
@@ -19,19 +18,8 @@ MATEMATICA = re.compile(
 
 
 def extract_lines(pdf, paginas):
-    """Reconstructs lines (sorted by x) grouping words by (block, line)."""
-    doc = fitz.open(pdf)
-    by_page = {}
-    for i in paginas:
-        lines = {}
-        for w in doc[i].get_text("words"):
-            x0, y0, x1, y1, text, block, line_no, wn = w
-            lines.setdefault((block, line_no), []).append((x0, text))
-        by_page[i + 1] = []
-        for (_b, _l), ws in sorted(lines.items(), key=lambda kv: kv[0]):
-            ws.sort(key=lambda t: t[0])
-            by_page[i + 1].append(" ".join(t for _, t in ws).strip())
-    return by_page
+    """Reconstructs lines (sorted by x) grouping words by (block, line), aislado en bwrap."""
+    return fitz_worker.extract_lines(pdf, paginas)
 
 
 def extract_ecuaciones_local(pdf, paginas):

@@ -31,7 +31,7 @@ El agente es un **cliente fino** que NUNCA importa el store ni las tools:
 |---|---|---|---|
 | Calculator | Gateway (`hcma-dashboard`, plano de gobernanza) | subprocess + RLIMIT_CPU/AS + AST allowlist | `llm_gateway.py:1667,1692,1778`; `calculator.py:201-209` |
 | Skills | plano confiable (`skill_lib`) | subprocess + RLIMIT_CPU/AS | `skill_lib.py:171,210-211,218` |
-| Verificadores (work/Lean) | plano confiable / sandbox dedicado | subprocess / systemd cgroup | `hcma-lean-sandbox.service` |
+| Verificadores (work/Lean) | plano confiable / sandbox dedicado | `bwrap` (`run_sandboxed`) · gVisor (`runsc`, cgroup) · microVM (Firecracker, `tool_supervisor`) — fail-closed | `lean_verifier.py`; `hcma-lean-sandbox.service`; `tool_isolation.md` |
 
 El monitor **no ejecuta** el calculator; **persiste** el resultado ya calculado de forma
 determinista, exigiendo lineage (un cálculo sin `derived_from` no se auto-certifica):

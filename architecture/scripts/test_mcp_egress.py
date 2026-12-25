@@ -148,7 +148,7 @@ def test_tools_call_ok_y_ledger():
     calls = []
     ledger = {}
 
-    def fake_post(server, payload, session_id=None, resolver=None, ssl_context=None):
+    def fake_post(server, payload, session_id=None, resolver=None, ssl_context=None, keys_dir=None):
         calls.append((payload.get("method"), session_id))
         if payload.get("method") == "initialize":
             return 200, {"Mcp-Session-Id": "sess-1"}, b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}'
@@ -201,7 +201,7 @@ def test_ingest_ok_y_ledger():
     calls = []
     ledger = {}
 
-    def fake_post(server, payload, session_id=None, resolver=None, ssl_context=None):
+    def fake_post(server, payload, session_id=None, resolver=None, ssl_context=None, keys_dir=None):
         calls.append(payload.get("method"))
         if payload.get("method") == "initialize":
             return 200, {"Mcp-Session-Id": "sess-1"}, b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"x"}}'
@@ -287,6 +287,44 @@ def test_parse_jsonrpc():
     check("parse jsonrpc error", ok is None and isinstance(err, dict))
 
 
+def test_credencial_keyfile_confined():
+    """(issue #224) _credencial solo acepta key_file dentro de keys_dir (bloquea ../ y symlinks)."""
+    with tempfile.TemporaryDirectory() as d:
+        keys_dir = os.path.join(d, "mcp-keys")
+        os.makedirs(keys_dir)
+        ok_key = os.path.join(keys_dir, "api.key")
+        with open(ok_key, "w", encoding="utf-8") as f:
+            f.write("SECRETO\n")
+
+        k, kind = MD._credencial({"host": "mcp.example.com", "key_file": ok_key}, keys_dir=keys_dir)
+        check("key_file dentro de keys_dir => credencial", k == "SECRETO" and kind == "custodia")
+
+        outside = os.path.join(d, "fuera.key")
+        with open(outside, "w", encoding="utf-8") as f:
+            f.write("X\n")
+
+        try:
+            MD._credencial({"host": "h", "key_file": os.path.join(keys_dir, "..", "fuera.key")},
+                           keys_dir=keys_dir)
+            check("key_file ../ fuera de keys_dir => Blocked", False, "no lanzó")
+        except MD.Blocked:
+            check("key_file ../ fuera de keys_dir => Blocked", True)
+
+        link = os.path.join(keys_dir, "link.key")
+        os.symlink(outside, link)
+        try:
+            MD._credencial({"host": "h", "key_file": link}, keys_dir=keys_dir)
+            check("key_file symlink fuera de keys_dir => Blocked", False, "no lanzó")
+        except MD.Blocked:
+            check("key_file symlink fuera de keys_dir => Blocked", True)
+
+        try:
+            MD._credencial({"host": "h", "key_file": keys_dir}, keys_dir=keys_dir)
+            check("key_file == keys_dir => Blocked", False, "no lanzó")
+        except MD.Blocked:
+            check("key_file == keys_dir => Blocked", True)
+
+
 if __name__ == "__main__":
     test_config()
     test_decision_without_network()
@@ -296,5 +334,6 @@ if __name__ == "__main__":
     test_ingest_drift_and_args_blocked()
     test_ledger_real_registra()
     test_parse_jsonrpc()
+    test_credencial_keyfile_confined()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     sys.exit(1 if FAIL else 0)

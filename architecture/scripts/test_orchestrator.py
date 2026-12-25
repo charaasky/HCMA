@@ -12,7 +12,8 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-os.environ.setdefault("HCMA_HUMANO_HMAC_KEY", "clave-test-orquestador")
+import asymmetric_signature as FA  # noqa: E402
+_PRIV = FA.install_test_key()
 
 from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import objective as OBJ                          # noqa: E402
@@ -38,7 +39,7 @@ def objective_signed(n_sub=2):
     obj = OBJ.build_objective(
         "oid", "pedido demo", "interpretacion demo", "criterio demo",
         subobjetivos=[f"so{i}" for i in range(n_sub)])
-    return obj, OBJ.sign_objective(obj)
+    return obj, OBJ.sign_objective(obj, private_key_bytes=_PRIV)
 
 
 def plan_basico():
@@ -55,7 +56,7 @@ def objective_v2_signed():
     ]
     obj = OBJ.build_objective_v2("oid2", "pedido demo", "interp demo", "criterio demo",
                                     sub, "merge")
-    return obj, OBJ.sign_objective(obj)
+    return obj, OBJ.sign_objective(obj, private_key_bytes=_PRIV)
 
 
 def _rejects(fn):
