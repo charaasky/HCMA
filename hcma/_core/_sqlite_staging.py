@@ -443,6 +443,7 @@ class _SQLiteStagingMixin:
                 ep_kind = r["epistemic_kind"]
                 meta_in = dict(_dec(r["meta"]) or {})
                 df_in = dict(_dec(r["derived_from"]) or {})
+                verifier_meta = {}
 
                 prot_reason = self._staging_key_protected_reason(k_name)
                 if prot_reason is not None:
@@ -521,7 +522,11 @@ class _SQLiteStagingMixin:
                         continue
                     if verifier is not None:
                         v_res = verifier(ev_view, self)
-                        v_ok, v_why = v_res if isinstance(v_res, tuple) else (bool(v_res), "verifier_failed")
+                        if isinstance(v_res, dict):
+                            v_ok = bool(v_res.get("ok"))
+                            v_why = v_res.get("why") or "verifier_failed"
+                        else:
+                            v_ok, v_why = v_res if isinstance(v_res, tuple) else (bool(v_res), "verifier_failed")
                         if not v_ok:
                             _mark_rejected(eid, k_name, v_why or "verifier_failed")
                             rejected_ids.add(eid)
@@ -533,12 +538,27 @@ class _SQLiteStagingMixin:
                         rejected_ids.add(eid)
                         continue
                     v_res = verifier(ev_view, self)
-                    v_ok, v_why = v_res if isinstance(v_res, tuple) else (bool(v_res), "verifier_failed")
+                    if isinstance(v_res, dict):
+                        v_ok = bool(v_res.get("ok"))
+                        v_why = v_res.get("why") or "verifier_failed"
+                    else:
+                        v_ok, v_why = v_res if isinstance(v_res, tuple) else (bool(v_res), "verifier_failed")
                     if not v_ok:
                         _mark_rejected(eid, k_name, v_why or "verifier_failed")
                         rejected_ids.add(eid)
                         continue
-                    promoted_source = src if (src in TRUSTED_SOURCES and (src not in ("calculator", "calculadora") or resolved_df)) else "tabla"
+                    # El verificador (dict) dicta la fuente verifier:* y la evidencia; el evento no
+                    # puede forjar proof_digest/verifier_config_hash (los calcula el Monitor).
+                    fuente_verifier = v_res.get("fuente") if isinstance(v_res, dict) else None
+                    if fuente_verifier in ("verifier:calculator", "verifier:lean", "verifier:symbolic"):
+                        promoted_source = fuente_verifier
+                        verifier_meta = {
+                            "verifier_config_hash": v_res.get("verifier_config_hash"),
+                            "proof_digest": v_res.get("proof_digest"),
+                            "isolation": v_res.get("isolation"),
+                        }
+                    else:
+                        promoted_source = src if (src in TRUSTED_SOURCES and (src not in ("calculator", "calculadora") or resolved_df)) else "tabla"
 
                 # Upsert canónico en facts + lineage + facts_log (I1, I2, I3, I4, H7).
                 cur = self.current(k_name)
@@ -546,6 +566,13 @@ class _SQLiteStagingMixin:
                         and cur["derived_from"] == resolved_df):
                     version = cur["version"]
                 else:
+                    # TOCTOU (parte 2): re-validar linaje dentro de la transacción, justo antes del
+                    # INSERT. Un retract concurrente de derived_from durante el sandbox no puede
+                    # promover un hecho huérfano (la revocación de config la cubre facts_verifier_bi).
+                    if self._auto_dependency(k_name, resolved_df) or not self._lineage_ok(resolved_df):
+                        _mark_rejected(eid, k_name, "lineage_invalidated_during_verify")
+                        rejected_ids.add(eid)
+                        continue
                     version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
                     self._invalidate_descendants(k_name, cause_key=k_name, cause_version=version)
                     c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", (k_name,))
@@ -559,6 +586,8 @@ class _SQLiteStagingMixin:
                     })
                     if consumed_receipt_id is not None:
                         meta_out["quorum_receipt"] = consumed_receipt_id
+                    if verifier_meta:
+                        meta_out.update({k: v for k, v in verifier_meta.items() if v is not None})
                     c.execute(
                         "INSERT INTO facts("
                         "version,key,value,unit,verified,authority,stale,fuente,meta,derived_from"
