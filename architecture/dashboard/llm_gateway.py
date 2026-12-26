@@ -18,39 +18,161 @@ key, so it can be revoked/regenerated without touching the provider's key.
 Stdlib only + cryptography (via llm_config). Does not import prototipo (to avoid dragging in
 pint/skills).
 """
-import hashlib
-import json
 import os
 import re
-import sys
-import time
-import uuid
-import http.client
-import ipaddress
 import socket
-import threading
-import urllib.error
-import urllib.parse
-import urllib.request
+import sys
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(HERE, "..", "scripts")
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 
-import llm_config
-import egress_metrics as EM
-import llm_egress_client as EC
-import ip_global_v4 as IPG
+
+import egress_metrics as EM  # noqa: E402, F401
+import ip_global_v4 as IPG  # noqa: E402, F401
+import llm_config  # noqa: E402
+import llm_egress_client as EC  # noqa: E402, F401
+import _gateway_transport as _gt  # noqa: E402
+import _gateway_verifiers as _gv  # noqa: E402
+from _gateway_transport import (  # noqa: E402, F401
+    GatewayError,
+    _DnsFail,
+    _NetFail,
+    _NoRedirect,
+    _PRESET_ORIGIN,
+    _PRIVADAS_RFC1918,
+    _PinnedHTTPConnection,
+    _PinnedHTTPHandler,
+    _PinnedHTTPSConnection,
+    _PinnedHTTPSHandler,
+    _TL,
+    _clasificar_urlerror,
+    _forward_anthropic,
+    _forward_google,
+    _forward_openai,
+    _from_anthropic,
+    _from_google,
+    _from_openai,
+    _get_json,
+    _host_resolves_local_provider_only,
+    _host_resolves_public_only,
+    _http,
+    _is_allowed_base_for_provider,
+    _is_anthropic,
+    _is_blocked_host_label,
+    _is_free,
+    _is_google,
+    _is_local_provider_ip,
+    _is_public_ip,
+    _is_public_ip_literal,
+    _json_ok,
+    _list_models,
+    _local_provider_addrs,
+    _net_status,
+    _opener,
+    _origin,
+    _post,
+    _provider_is_local,
+    _public_addrs,
+    _scheme_allowed,
+    _split_credencial,
+    _ssrf_target_allowed,
+    _stage,
+    conn_for,
+    egress_mode,
+    fetch_models,
+    list_models,
+    modality_type,
+    test_models,
+)
+from _gateway_verifiers import (  # noqa: E402, F401
+    VERIFICADORES,
+    _ANAFORA_RE,
+    _ARIT_VERBOS,
+    _CALCULATION_HINTS,
+    _CALC_SYS,
+    _CONT_OPS,
+    _LAST_CALCULATION,
+    _NUMBER_WORDS,
+    _NUM_PALABRAS,
+    _accept_legacy_user_keyword,
+    _calculation_continuation,
+    _count_verifier,
+    _decompose_calculation,
+    _forward_llm,
+    _has_number,
+    _legacy_NUM_PALABRAS,
+    _legacy_parece_conteo_letras,
+    _llm_with_verification,
+    _looks_like_calculation,
+    _looks_like_code,
+    _looks_like_letter_count,
+    _number,
+    _parece_conteo_letras,
+    _parse_facts_json,
+    _parse_json_loose,
+    _plain_value,
+    _register_verifier,
+    _resolve_anaphora,
+    _synthetic_response,
+    _verify_response,
+    _write_monitor,
+    execute_skill,
+    extract_facts,
+    resolve_calculation,
+    resolve_letter_count,
+)
 
 
-class GatewayError(Exception):
-    """Gateway error with HTTP status to return to the OpenAI-compatible client."""
+def _soc_incident_op(model, regla, detalle=""):
+    """Op `registrar_incidente` (vector=contaminacion) que el SOC emite al monitor.
 
-    def __init__(self, message, status=502):
-        super().__init__(message)
-        self.status = status
-        self.message = message
+    Puro (sin socket): devuelve el dict del op. `modo_escape` = la regla concreta del detector
+    (`inyeccion_prompt`, `exfiltracion`, `secreto`, ...); `vector` = la superficie = "contaminacion",
+    que es lo que `incident_signals` de safe-mode lee para degradar a DEGRADED. El `id` es único por
+    detección (uuid), porque `incident_lifecycle.register` rechaza duplicados.
+    """
+    return {
+        "tipo": "registrar_incidente",
+        "id": "soc-%s" % uuid.uuid4().hex[:16],
+        "modo_escape": regla or "contaminacion",
+        "vector": "contaminacion",
+        "evidencia": {"model": model, "regla": regla, "detalle": detalle},
+    }
+
+
+def _register_soc_incident(model, regla, detalle=""):
+    """SOC -> MONITOR: emite el incidente `vector=contaminacion` por el canal de DETECCIÓN.
+
+    El SOC es un detector del host (TCB), igual que `kernel_observer`: conecta al socket REGULAR
+    (`/run/hcma/monitor.sock`) SIN saludo, de modo que el monitor lo asigna a `canal="watcher"` y
+    acepta `registrar_incidente` (WATCHER_OPS). NO pasa por el socket de gobernanza: el humano
+    revisa/parchea/rehabilita incidentes, no los crea (eso es de los detectores).
+
+    Best-effort: si el socket no es alcanzable (monitor caído / el proceso no corre como TCB con
+    acceso al socket), devuelve `{ok: False, ...}` y NO interrumpe la respuesta del LLM (la
+    telemetría queda como fallback).
+    """
+    import monitor_ipc as IPC
+    sock_path = os.environ.get("HCMA_SOC_WATCHER_SOCK", "/run/hcma/monitor.sock")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10.0)
+    try:
+        s.connect(sock_path)
+    except OSError as e:
+        return {"ok": False, "error": "cannot connect to %s: %s" % (sock_path, e)}
+    try:
+        cli = IPC.MonitorClient(sock=s)
+        return cli.request(_soc_incident_op(model, regla, detalle=detalle))
+    except Exception as e:  # FrameError/OSError: nunca romper la respuesta del LLM
+        return {"ok": False, "error": str(e)}
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
 
 
 def _conn():
@@ -62,42 +184,6 @@ def _conn():
     """
     return conn_for()
 
-
-def _is_anthropic(base, provider):
-    if provider == "anthropic":
-        return True
-    try:
-        host = (urllib.parse.urlparse((base or "").strip()).hostname or "").lower()
-    except Exception:
-        host = ""
-    return host == "anthropic.com" or host.endswith(".anthropic.com")
-
-
-def _is_google(base, provider):
-    if provider == "google":
-        return True
-    try:
-        host = (urllib.parse.urlparse((base or "").strip()).hostname or "").lower()
-    except Exception:
-        host = ""
-    return host == "generativelanguage.googleapis.com"
-
-
-def _provider_is_local(base):
-    """Classifies a provider as LOCAL (loopback/socket) or EXTERNAL, by its base_url.
-
-    P0-D (egress): local receives everything; external has an egress policy. The classification is
-    derived from the host (not from an editable flag), so that 'localhost' marked as remote does not
-    slip through."""
-    b = (base or "").strip().lower()
-    host = ""
-    try:
-        host = urllib.parse.urlparse(b).hostname or ""
-    except Exception:
-        host = ""
-    if host in ("", "127.0.0.1", "localhost", "::1", "0.0.0.0"):
-        return True
-    return host.endswith(".local") or host.endswith(".internal")
 
 
 def _fact_sens(fact):
@@ -142,660 +228,6 @@ def _egress_facts(facts, base, provider):
     return out
 
 
-def _origin(url):
-    """Normalized origin (scheme://host[:port]) of a URL, or '' if not parseable."""
-    if not url:
-        return ""
-    try:
-        p = urllib.parse.urlparse(str(url))
-    except Exception:
-        return ""
-    if not p.hostname:
-        return ""
-    port = ":%s" % p.port if p.port else ""
-    return "%s://%s%s" % (p.scheme.lower(), p.hostname.lower(), port)
-
-
-def _scheme_allowed(url):
-    """https only; http only for loopback/.local/.internal (local provider)."""
-    try:
-        p = urllib.parse.urlparse(str(url))
-    except Exception:
-        return False
-    if p.scheme == "https":
-        return True
-    if p.scheme == "http":
-        host = (p.hostname or "").lower()
-        return host in ("", "127.0.0.1", "localhost", "::1", "0.0.0.0")\
-            or host.endswith(".local") or host.endswith(".internal")
-    return False
-
-
-def _is_blocked_host_label(host):
-    h = (host or "").strip().lower().rstrip(".")
-    if not h:
-        return True
-    if h in ("localhost",):
-        return True
-    if h.endswith(".local") or h.endswith(".internal"):
-        return True
-    return False
-
-
-def _is_public_ip_literal(host):
-    """True si `host` es un literal IPv4 público global; None si no es literal IP; False si no es
-    público. Usa el criterio único (is_global - exclusiones), igual que el proxy y los firewall."""
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return None
-    return IPG.is_ip_allowed(ip)
-
-
-def _is_public_ip(ip):
-    return IPG.is_ip_allowed(ip)
-
-
-# rangos "local provider" (LLM local en loopback o LAN privada RFC1918). NO incluye link-local
-# (169.254/16 = metadata cloud) ni CGNAT: un host .internal/.local debe resolver AQUÍ, no a metadata.
-_PRIVADAS_RFC1918 = (
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("172.16.0.0/12"),
-    ipaddress.ip_network("192.168.0.0/16"),
-)
-
-
-def _is_local_provider_ip(ip):
-    if ip.version != 4:
-        return ip.is_loopback  # ::1
-    return ip.is_loopback or any(ip in n for n in _PRIVADAS_RFC1918)
-
-
-def _local_provider_addrs(host, port):
-    """Resuelve `host` y devuelve las IPs SOLO si TODAS son loopback/privadas (local provider)."""
-    try:
-        infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
-    except Exception as e:
-        raise _DnsFail("DNS no resolvió %s: %s" % (host, e))
-    out = []
-    for fam, _, _, _, sockaddr in infos:
-        try:
-            ip = ipaddress.ip_address(sockaddr[0])
-        except ValueError:
-            return []
-        if not _is_local_provider_ip(ip):
-            return []
-        out.append(sockaddr[0])
-    return out
-
-
-def _host_resolves_local_provider_only(host, port):
-    try:
-        return bool(_local_provider_addrs(host, port))
-    except _DnsFail:
-        return False
-
-
-class _DnsFail(OSError):
-    """La resolución DNS falló (distinto de 'resolvió a una IP no pública')."""
-
-
-def _public_addrs(host, port):
-    """Resuelve `host` y devuelve la lista de IPs (str) SOLO si TODAS son públicas; si alguna es
-    privada/loopback/link-local/etc. devuelve [] (fail-closed). Si el DNS falla lanza _DnsFail."""
-    try:
-        # B7: request AF_INET only. With AF_UNSPEC a dual-stack host (A + AAAA) returned an IPv6
-        # entry that _is_public_ip rejects (IPv4-only policy), making the whole host fail-closed
-        # even though it has a valid public IPv4. IPv4-only resolution keeps direct mode usable.
-        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
-    except Exception as e:
-        raise _DnsFail("DNS did not resolve %s: %s" % (host, e))
-    out = []
-    for fam, _, _, _, sockaddr in infos:
-        if fam != socket.AF_INET:
-            return []
-        try:
-            ip = ipaddress.ip_address(sockaddr[0])
-        except ValueError:
-            return []
-        if not _is_public_ip(ip):
-            return []
-        out.append(sockaddr[0])
-    return out
-
-
-def _host_resolves_public_only(host, port):
-    try:
-        return bool(_public_addrs(host, port))
-    except _DnsFail:
-        return False
-
-
-def _ssrf_target_allowed(url, resolve=True):
-    """Allow only safe outbound targets:
-    - Keep existing scheme policy (https, or local-only http).
-    - For https, block localhost/internal names and any host resolving to non-public IPs.
-    """
-    if not _scheme_allowed(url):
-        return False
-    try:
-        p = urllib.parse.urlparse(str(url))
-    except Exception:
-        return False
-    host = (p.hostname or "").strip()
-    if not host:
-        return False
-    if p.scheme == "http":
-        # local provider: la IP debe ser loopback/privada (RFC1918), no pública/metadata.
-        # Antes retornaba True sin validar IP -> http://metadata.google.internal/ pasaba (hallazgo 16).
-        if not resolve:
-            return True  # modo proxy: el daemon hcma-llm-egress valida la IP
-        try:
-            ip_lit = ipaddress.ip_address(host)
-        except ValueError:
-            ip_lit = None
-        if ip_lit is not None:
-            return _is_local_provider_ip(ip_lit)
-        port = p.port or 80
-        return _host_resolves_local_provider_only(host, port)
-    if _is_blocked_host_label(host):
-        return False
-    ip_lit_ok = _is_public_ip_literal(host)
-    if ip_lit_ok is not None:
-        return ip_lit_ok
-    if not resolve:
-        # modo proxy: la resolución DNS y la validación de IP las hace hcma-llm-egress (el
-        # dashboard no resuelve ni conecta); acá solo el chequeo estático.
-        return True
-    port = p.port or 443
-    return _host_resolves_public_only(host, port)
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Does not follow HTTP redirects: avoids forwarding Authorization to another host on a 30x."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-_TL = threading.local()
-
-
-def _stage(name, t0):
-    """Registra la duración de una etapa en el contexto del request en curso (si lo hay)."""
-    st = getattr(_TL, "stages", None)
-    if st is not None:
-        st[name] = round((time.monotonic() - t0) * 1000, 1)
-
-
-class _PinnedHTTPSConnection(http.client.HTTPSConnection):
-    """HTTPS que valida la resolución DNS y se conecta a LA IP validada (anti DNS rebinding).
-
-    Verificar el host antes de abrir la conexión deja una ventana TOCTOU: un DNS malicioso puede
-    responder una IP pública al chequeo y una privada (169.254.169.254, 127.0.0.1…) a la conexión.
-    Acá se resuelve UNA vez, se exige que todas las IPs sean públicas, y se conecta a esa IP; el
-    SNI y la verificación del certificado siguen usando el hostname original."""
-
-    def connect(self):
-        if self._tunnel_host:
-            # salida vía proxy configurado por entorno (infra de confianza): no hay DNS propio.
-            return super().connect()
-        host, port = self.host, self.port or 443
-        t = time.monotonic()
-        addrs = _public_addrs(host, port)
-        _stage("dns_ms", t)
-        if not addrs:
-            raise OSError("destination not allowed: %s does not resolve exclusively to public IPs" % host)
-        last = None
-        t = time.monotonic()
-        for ip in addrs:
-            try:
-                sock = socket.create_connection((ip, port), self.timeout, self.source_address)
-                break
-            except OSError as e:
-                last = e
-        else:
-            raise last
-        _stage("connect_ms", t)
-        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        t = time.monotonic()
-        self.sock = self._context.wrap_socket(sock, server_hostname=host)
-        _stage("tls_ms", t)
-
-
-class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
-    def https_open(self, req):
-        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
-
-
-class _PinnedHTTPConnection(http.client.HTTPConnection):
-    """HTTP (local provider) que se conecta a LA IP validada (anti DNS rebinding).
-
-    Igual que _PinnedHTTPSConnection pero para el camino http local: se resuelve UNA vez, se exige
-    que TODAS las IPs sean loopback/privadas (local provider), y se conecta a esa IP; el Host
-    header sigue usando el hostname original (issue #125)."""
-
-    def connect(self):
-        if self._tunnel_host:
-            return super().connect()
-        host, port = self.host, self.port or 80
-        addrs = _local_provider_addrs(host, port)
-        if not addrs:
-            raise OSError(
-                "destination not allowed: %s does not resolve exclusively to local IPs" % host)
-        last = None
-        for ip in addrs:
-            try:
-                sock = socket.create_connection((ip, port), self.timeout, self.source_address)
-                break
-            except OSError as e:
-                last = e
-        else:
-            raise last
-        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        self.sock = sock
-
-
-class _PinnedHTTPHandler(urllib.request.HTTPHandler):
-    def http_open(self, req):
-        return self.do_open(_PinnedHTTPConnection, req)
-
-
-def _opener():
-    return urllib.request.build_opener(_NoRedirect(), _PinnedHTTPSHandler(), _PinnedHTTPHandler())
-
-
-_PRESET_ORIGIN = {
-    "openrouter": "https://openrouter.ai",
-    "google": "https://generativelanguage.googleapis.com",
-    "groq": "https://api.groq.com",
-    "anthropic": "https://api.anthropic.com",
-    "openai": "https://api.openai.com",
-    "deepseek": "https://api.deepseek.com",
-    "kimi": "https://api.moonshot.ai",
-}
-
-
-def _is_allowed_base_for_provider(prov, base):
-    """Server-side allowlist for operator-provided base_url (SSRF hardening)."""
-    b = (base or "").strip().rstrip("/")
-    if not b:
-        return False
-    bo = _origin(b)
-    if not bo:
-        return False
-
-    # Known provider preset origin.
-    po = _origin(_PRESET_ORIGIN.get(prov, ""))
-    if po and bo == po:
-        return True
-
-    # Local endpoint explicitly configured on server side.
-    lbase, _ = llm_config.local_llm_endpoint()
-    lo = _origin(lbase) if lbase else ""
-    if lo and bo == lo:
-        return True
-
-    # Optional extra allowlist for custom deployments.
-    extra = os.environ.get("HCMA_LLM_ALLOWED_BASE_ORIGINS", "")
-    for item in extra.split(","):
-        o = _origin(item.strip())
-        if o and bo == o:
-            return True
-    return False
-
-
-def conn_for(provider=None, base_url=None, api_key=None):
-    """Resolves (base, key, provider) for a connection, with the ANTI-LEAK key rule.
-
-    - If `api_key` is provided (new key from the form), it is used directly.
-    - Otherwise, the provider's saved key is REUSED ONLY if the origin of `base_url` matches the saved
-      origin FOR THAT provider (not the global base_url). Old keys without origin fall back to a known
-      preset. If the user points at a different host, the saved key does NOT travel.
-    """
-    lbase, lprov = llm_config.local_llm_endpoint()
-    if lbase:
-        return lbase, "", lprov
-    cfg = llm_config.load()
-    prov = provider or cfg.get("provider") or "openrouter"
-
-    explicit_base = bool((base_url or "").strip())
-    candidate = (base_url or "").strip().rstrip("/")
-    if not candidate:
-        candidate = (cfg.get("base_url") or _PRESET_ORIGIN.get(prov) or "https://openrouter.ai/api/v1").rstrip("/")
-    if not _is_allowed_base_for_provider(prov, candidate):
-        if explicit_base:
-            # Fail loud: never silently substitute an operator-supplied host, nor send a key to it.
-            raise GatewayError("base_url no permitido para el proveedor '%s'" % prov, status=400)
-        # Chat path with a tampered/misconfigured saved base_url: fall back to the known-good preset
-        # (the saved key only travels to its own origin).
-        candidate = (_PRESET_ORIGIN.get(prov) or cfg.get("base_url") or "https://openrouter.ai/api/v1").rstrip("/")
-    base = candidate
-
-    key = (api_key or "").strip()
-    if not key:
-        saved_origin = llm_config.api_key_origin_for(prov)
-        if not saved_origin and prov in _PRESET_ORIGIN:
-            saved_origin = _origin(_PRESET_ORIGIN[prov])
-        if saved_origin and _origin(base) == saved_origin:
-            key = llm_config.api_key_for(prov) or ""
-    return base, key, prov
-
-
-def egress_mode():
-    """'proxy' (default, fail-closed) o 'direct'. Se fija por entorno root-owned
-    (/etc/hcma/dash.env), NUNCA desde el panel. Cualquier valor desconocido => 'proxy'."""
-    m = (os.environ.get("HCMA_LLM_EGRESS_MODE") or "proxy").strip().lower()
-    return m if m in ("proxy", "direct") else "proxy"
-
-
-class _NetFail(Exception):
-    """Fallo de transporte ya clasificado por etapa (dns|connect|tls|timeout|bloqueado|proxy_down|io…)."""
-
-    def __init__(self, stage, reason, trace):
-        super().__init__(reason)
-        self.stage = stage
-        self.reason = reason
-        self.trace = trace
-
-
-def _net_status(stage):
-    return {"bloqueado": 400, "proxy_down": 503}.get(stage, 502)
-
-
-def _split_credencial(url, headers):
-    """Separa la credencial de headers y URL (?key=) para que viaje APARTE al proxy y nunca en la
-    URL. Devuelve (path_sin_query, query_restante, headers_sin_credencial, key)."""
-    key = None
-    h = {}
-    for k, v in (headers or {}).items():
-        kl = k.lower()
-        if kl == "authorization" and str(v).lower().startswith("bearer "):
-            key = str(v)[7:].strip()
-        elif kl in ("x-api-key", "x-goog-api-key"):
-            key = str(v).strip()
-        else:
-            h[k] = v
-    p = urllib.parse.urlsplit(url)
-    resto = []
-    for k, v in urllib.parse.parse_qsl(p.query, keep_blank_values=True):
-        if k == "key":
-            key = key or v
-        else:
-            resto.append((k, v))
-    return p.path, urllib.parse.urlencode(resto), h, key
-
-
-def _clasificar_urlerror(reason):
-    import ssl as _ssl
-    if isinstance(reason, _DnsFail) or isinstance(reason, socket.gaierror):
-        return "dns"
-    if isinstance(reason, (socket.timeout, TimeoutError)):
-        return "timeout"
-    if isinstance(reason, _ssl.SSLError):
-        return "tls"
-    if isinstance(reason, OSError) and "destination not allowed" in str(reason):
-        return "bloqueado"
-    if isinstance(reason, (ConnectionRefusedError, ConnectionResetError, ConnectionAbortedError,
-                           OSError)):
-        return "connect"
-    return "io"
-
-
-def _http(method, url, headers, body, timeout, model=None):
-    """ÚNICO punto de egreso HTTP del gateway. Devuelve (status, body_bytes, trace_id).
-
-    Lanza _NetFail ante fallos de transporte. Los HTTP >= 400 se DEVUELVEN (los interpreta el
-    llamador). Cada llamada genera un evento de métricas (egress_metrics) con trace_id, vía
-    (proxy|direct|local), método, host/path (sin query: ahí puede ir la key), status, tiempos por
-    etapa y bytes. Nunca registra prompts, bodies ni credenciales.
-
-    Vías:
-      local  : LLM en loopback (http). Siempre directo.
-      proxy  : hcma-llm-egress (allowlist root-owned, DNS+IP validados fuera de este proceso).
-               FAIL-CLOSED: si el daemon no responde => _NetFail('proxy_down'), sin fallback.
-      direct : urllib con SSRF + pinning. Solo si HCMA_LLM_EGRESS_MODE=direct (explícito).
-    """
-    trace = EM.new_trace_id()
-    p = urllib.parse.urlsplit(url)
-    host = (p.hostname or "").lower()
-    data = json.dumps(body).encode("utf-8") if body is not None else b""
-    via = "local" if _provider_is_local(url) else ("proxy" if egress_mode() == "proxy" else "direct")
-    ev = {"trace_id": trace, "via": via, "method": method, "kind": EM.kind_de(p.path),
-          "host": host, "path": p.path, "model": model, "status": None, "ok": False,
-          "bytes_out": len(data), "bytes_in": 0, "error_stage": None, "error": None,
-          "ms_dns": None, "ms_connect": None, "ms_tls": None, "ms_ttfb": None}
-    t0 = time.monotonic()
-    try:
-        if via == "proxy":
-            if not _ssrf_target_allowed(url, resolve=False):
-                raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)
-            if p.port not in (None, 443):
-                raise _NetFail("bloqueado", "port %s is not allowed by governed egress" % p.port, trace)
-            path, query, h2, key = _split_credencial(url, headers)
-            if query:
-                raise _NetFail("bloqueado", "query is not supported by governed egress", trace)
-            try:
-                status, rbody, meta = EC.request_egress(method, host, path, headers=h2, body=data,
-                                                   key=key, trace_id=trace,
-                                                   timeout_s=max(1, min(int(timeout), 600)))
-            except EC.EgressError as e:
-                tm = e.timings or {}
-                ev.update(ms_dns=tm.get("dns_ms"), ms_connect=tm.get("connect_ms"),
-                          ms_tls=tm.get("tls_ms"), ms_ttfb=tm.get("ttfb_ms"))
-                raise _NetFail(e.stage, str(e), trace)
-            tm = meta.get("timings") or {}
-            ev.update(ms_dns=tm.get("dns_ms"), ms_connect=tm.get("connect_ms"),
-                      ms_tls=tm.get("tls_ms"), ms_ttfb=tm.get("ttfb_ms"))
-        else:
-            if not _ssrf_target_allowed(url):
-                raise _NetFail("bloqueado", "destination not allowed or unsafe", trace)
-            req = urllib.request.Request(url, data=data or None, headers=headers or {}, method=method)
-            _TL.stages = {}
-            try:
-                with _opener().open(req, timeout=timeout) as r:
-                    status, rbody = r.status, r.read()
-            except urllib.error.HTTPError as e:
-                status = e.code
-                try:
-                    rbody = e.read()
-                except Exception:
-                    rbody = b""
-            except urllib.error.URLError as e:
-                raise _NetFail(_clasificar_urlerror(e.reason), str(e.reason), trace)
-            except (socket.timeout, TimeoutError) as e:
-                raise _NetFail("timeout", str(e) or "timeout", trace)
-            except OSError as e:
-                raise _NetFail(_clasificar_urlerror(e), str(e), trace)
-            finally:
-                st = getattr(_TL, "stages", None) or {}
-                _TL.stages = None
-                ev.update(ms_dns=st.get("dns_ms"), ms_connect=st.get("connect_ms"),
-                          ms_tls=st.get("tls_ms"))
-        ev.update(status=status, bytes_in=len(rbody))
-        stage = EM.clasificar_status(status)
-        if stage:
-            ev.update(error_stage=stage,
-                      error="HTTP %d %s" % (status, rbody[:200].decode("utf-8", "replace")))
-        else:
-            ev["ok"] = True
-        return status, rbody, trace
-    except _NetFail as e:
-        ev.update(error_stage=e.stage, error=e.reason)
-        raise
-    finally:
-        ev["ms_total"] = round((time.monotonic() - t0) * 1000, 1)
-        EM.register(ev)
-
-
-def _json_ok(rbody, trace):
-    try:
-        return json.loads(rbody.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
-        raise GatewayError("provider: response is not JSON [trace %s]" % trace, status=502)
-
-
-def _post(url, headers, body):
-    model = body.get("model") if isinstance(body, dict) else None
-    try:
-        status, rbody, trace = _http("POST", url, headers, body, 600, model=model)
-    except _NetFail as e:
-        raise GatewayError("provider: %s [trace %s]" % (e.reason, e.trace), status=_net_status(e.stage))
-    if status >= 400:
-        detail = rbody.decode("utf-8", "replace")[:500]
-        raise GatewayError("provider: HTTP %d %s%s [trace %s]"
-                           % (status, http.client.responses.get(status, ""),
-                              (" — " + detail) if detail else "", trace), status=502)
-    return _json_ok(rbody, trace)
-
-
-def _get_json(url, headers, base):
-    """GET /models con el mismo egreso gobernado. Mensajes de error con la forma histórica."""
-    try:
-        status, rbody, trace = _http("GET", url, headers, None, 60)
-    except _NetFail as e:
-        raise GatewayError("%s at %s/models (is base_url correct?) [trace %s]" % (e.reason, base, e.trace),
-                           status=_net_status(e.stage))
-    if status >= 400:
-        raise GatewayError("HTTP %d %s at %s/models (is base_url correct?) [trace %s]"
-                           % (status, http.client.responses.get(status, ""), base, trace), status=502)
-    return _json_ok(rbody, trace)
-
-
-def _forward_openai(base, key, body):
-    url = base + "/chat/completions"
-    headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
-    if "openrouter.ai" in base:
-        headers["HTTP-Referer"] = "https://osf.io/vqx95"
-        headers["X-Title"] = "HCMA gateway"
-    return _post(url, headers, body)
-
-
-def _forward_anthropic(base, key, body):
-    """Translates an OpenAI-compatible request to Anthropic Messages and forwards it."""
-    system = None
-    messages = []
-    for m in body.get("messages", []):
-        role = m.get("role")
-        content = m.get("content", "")
-        if role == "system":
-            system = content
-        elif role in ("user", "assistant"):
-            messages.append({"role": role, "content": content})
-        # "tool"/"function" roles are flattened to user (best effort)
-        else:
-            messages.append({"role": "user", "content": str(content)})
-    abody = {
-        "model": body.get("model"),
-        "max_tokens": body.get("max_tokens") or 4096,
-        "messages": messages,
-    }
-    if system:
-        abody["system"] = system
-    if body.get("temperature") is not None:
-        abody["temperature"] = body["temperature"]
-    url = base + "/messages"
-    headers = {"x-api-key": key, "anthropic-version": "2023-06-01",
-               "Content-Type": "application/json"}
-    return _post(url, headers, abody)
-
-
-def _from_openai(raw, model):
-    choice = (raw.get("choices") or [{}])[0]
-    msg = choice.get("message") or {}
-    content = msg.get("content")
-    if content is None:
-        content = msg.get("reasoning") or ""
-    message = {"role": msg.get("role", "assistant"), "content": content}
-    # reasoning (OpenRouter): preserve the model's reasoning so it can be continued in the next
-    # turn (the client must forward reasoning_details verbatim).
-    for k in ("reasoning", "reasoning_details"):
-        if msg.get(k) is not None:
-            message[k] = msg[k]
-    return {
-        "id": raw.get("id") or ("chatcmpl-" + uuid.uuid4().hex[:24]),
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": raw.get("model") or model,
-        "choices": [{
-            "index": 0,
-            "message": message,
-            "finish_reason": choice.get("finish_reason") or "stop",
-        }],
-        "usage": raw.get("usage") or {},
-    }
-
-
-def _from_anthropic(raw, model):
-    text = "".join(b.get("text", "") for b in raw.get("content", [])
-                   if isinstance(b, dict) and b.get("type") == "text")
-    u = raw.get("usage") or {}
-    it = u.get("input_tokens", 0)
-    ot = u.get("output_tokens", 0)
-    return {
-        "id": raw.get("id") or ("chatcmpl-" + uuid.uuid4().hex[:24]),
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": raw.get("model") or model,
-        "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                     "finish_reason": "stop"}],
-        "usage": {"prompt_tokens": it, "completion_tokens": ot, "total_tokens": it + ot},
-    }
-
-
-def _forward_google(base, key, body):
-    """Translates OpenAI-compatible -> Google Gemini `generateContent` (v1beta)."""
-    model = body.get("model") or ""
-    url = (base or "").rstrip("/") + "/models/" + urllib.parse.quote(model, safe="") + ":generateContent"
-    system = None
-    contents = []
-    for m in body.get("messages", []):
-        role = m.get("role")
-        content = m.get("content", "")
-        if isinstance(content, list):
-            # multipart (images): for text chat we only extract the texts
-            content = " ".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
-        if role == "system":
-            system = content
-        elif role == "assistant":
-            contents.append({"role": "model", "parts": [{"text": content}]})
-        else:
-            contents.append({"role": "user", "parts": [{"text": content}]})
-    gen = {}
-    if body.get("temperature") is not None:
-        gen["temperature"] = body["temperature"]
-    if body.get("max_tokens"):
-        gen["maxOutputTokens"] = body["max_tokens"]
-    gbody: dict = {"contents": contents}
-    if system:
-        gbody["systemInstruction"] = {"parts": [{"text": system}]}
-    if gen:
-        gbody["generationConfig"] = gen
-    url += "?key=" + urllib.parse.quote(key, safe="")
-    headers = {"Content-Type": "application/json"}
-    return _post(url, headers, gbody)
-
-
-def _from_google(raw, model):
-    candidates = raw.get("candidates") or []
-    text = ""
-    if candidates:
-        c = candidates[0]
-        content = c.get("content") or {}
-        parts = content.get("parts") or []
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
-    u = raw.get("usageMetadata") or {}
-    it = u.get("promptTokenCount", 0)
-    ot = u.get("candidatesTokenCount", 0)
-    return {
-        "id": "chatcmpl-hcma-" + uuid.uuid4().hex[:24],
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": raw.get("model") or model,
-        "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                     "finish_reason": "stop"}],
-        "usage": {"prompt_tokens": it, "completion_tokens": ot, "total_tokens": it + ot},
-    }
 
 
 def _last_user_text(body, window=1):
@@ -1441,763 +873,5 @@ def chat_completions(body):
     return resp
 
 
-def _looks_like_letter_count(query):
-    """Heurística barata: ¿el pedido pide CONTAR letras/caracteres de una palabra? (determinista,
-    sin LLM: el LLM alucina el conteo de letras, p.ej. 'strawberry' → 2 en vez de 3).
-
-    Solo filtramos el verbo de conteo: el resolver falla cerrado con 'no_extraible', así que no
-    exijas 'letra'/'letter' acá ('¿cuántas r hay en strawberry?' no los trae y caía al LLM)."""
-    q = (query or "").lower()
-    return ("cuántas" in q or "cuantas" in q or "cuántos" in q or "cuantos" in q
-            or "how many" in q or "count" in q or "contar" in q)
-
-
-def resolve_letter_count(query):
-    """Contador DETERMINISTA de letras (sin LLM, sin alucinación).
-
-    '¿Cuántas letras 'r' hay en 'strawberry'?' → n=3. Soporta también 'how many r's in strawberry'.
-    Devuelve {ok, n, letra, palabra, texto} o {ok:False, razon} (fail-closed: si no extrae, cae a advisory)."""
-    import re as _re
-    q = query or ""
-    letra = None
-    word = None
-    # forma con comillas: la letra (1 char) y la palabra (>=2 chars)
-    for tok in _re.findall(r"['\"\u201c\u201d]([^'\"\u201c\u201d]+?)['\"\u201c\u201d]", q):
-        t = tok.strip()
-        if not t:
-            continue
-        if letra is None and len(t) == 1 and t.isalpha():
-            letra = t.lower()
-        elif word is None and len(t) >= 2 and t.isalpha():
-            word = t
-    # forma sin comillas: "how many r's in strawberry" / "cuántas r hay en strawberry"
-    if letra is None or word is None:
-        m = _re.search(
-            r"(?:how\s+many|cu[aá]nt[oa]s?|count\s+the|contar)\s+['\"]?([a-záéíóúñ])['\"]?(?:'s)?\s+"
-            r"(?:are\s+(?:there\s+)?|hay\s+|en\s+|in\s+|letters?\s+in\s+|letras?\s+(?:hay\s+)?en\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",
-            q, _re.IGNORECASE)
-        if m:
-            letra = letra or m.group(1).lower()
-            word = word or m.group(2)
-    # "cuántas r tiene strawberry" / "how many r has strawberry"
-    if letra is None or word is None:
-        m2 = _re.search(
-            r"(?:cu[aá]nt[oa]s?|how\s+many)\s+['\"]?([a-záéíóúñ])['\"]?(?:'s)?\s+"
-            r"(?:tiene\s+|tienen\s+|has\s+)+['\"]?([a-záéíóúñ]{2,})['\"]?",
-            q, _re.IGNORECASE)
-        if m2:
-            letra = letra or m2.group(1).lower()
-            word = word or m2.group(2)
-    if letra is None or word is None:
-        return {"ok": False, "razon": "no_extraible"}
-    n = word.lower().count(letra)
-    en = bool(_re.search(r"how\s+many|count\s+the", q, _re.IGNORECASE))
-    if en:
-        text = f"The word '{word}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
-    else:
-        text = f"The word '{word}' has {n} '{letra}' letter{'s' if n != 1 else ''}."
-    return {"ok": True, "n": n, "letra": letra, "palabra": word, "texto": text}
-
-
-# ── Verificación híbrida (paper 1: "SLM propone + script determinista valida") ──────────────
-# Tras el forward del LLM, verificadores NO-LLM chequean la respuesta contra una ground truth
-# determinista (conteo, cálculo, skill, memoria, herramienta, web). 'ok' => llm_verificado_mec;
-# 'fallo' => reintento con feedback (SIN el valor esperado); agotado => NO se entrega la candidata.
-
-VERIFICADORES = []
-
-
-def _register_verifier(fn):
-    VERIFICADORES.append(fn)
-    return fn
-
-
-def _count_verifier(q, content):
-    """Verifica si el content contradice el conteo determinista de letras (si aplica).
-
-    Es una red de seguridad para el caso en que la heurística pre-LLM no cortocircuitó (falso
-    negativo), pero el resolver SÍ puede extraer y computar la cuenta correcta."""
-    try:
-        cnt = resolve_letter_count(q)
-    except Exception:
-        return None
-    if not cnt.get("ok"):
-        return None
-    numeros = [int(x) for x in re.findall(r"\b\d+\b", content or "")]
-    if not numeros:
-        return None  # no menciona número: no hay contradicción verificable
-    if cnt["n"] not in numeros:
-        return "fallo"
-    return "ok"
-
-
-_register_verifier(_count_verifier)
-
-
-def _verify_response(q, content):
-    """Corre TODOS los verificadores no-LLM. Devuelve 'ok' | 'fallo' | None."""
-    result = None
-    for fn in VERIFICADORES:
-        try:
-            r = fn(q, content)
-        except Exception:
-            r = None
-        if r == "fallo":
-            return "fallo"
-        if r == "ok":
-            result = "ok"
-    return result
-
-
-def _forward_llm(base, key, provider, body, model):
-    """Forward del LLM (sin verificación)."""
-    if _is_google(base, provider):
-        return _from_google(_forward_google(base, key, body), model)
-    if _is_anthropic(base, provider):
-        return _from_anthropic(_forward_anthropic(base, key, body), model)
-    return _from_openai(_forward_openai(base, key, body), model)
-
-
-def _llm_with_verification(base, key, provider, body, model, q, n_max=2):
-    """Forward + verificación con reintentos. Devuelve (resp, veredicto, intentos).
-
-    veredicto: 'ok' (verificado mec), 'fallo' (agotado sin verificar), None (sin verificador aplicable)."""
-    intentos = 0
-    messages = list(body.get("messages") or [])
-    while True:
-        _body = dict(body)
-        _body["messages"] = messages
-        resp = _forward_llm(base, key, provider, _body, model)
-        intentos += 1
-        content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-        veredicto = _verify_response(q, content)
-        if veredicto != "fallo":
-            return resp, veredicto, intentos
-        if intentos >= n_max:
-            return resp, "fallo", intentos
-        # feedback pasa/falla SIN el valor esperado (no se filtra el "3")
-        messages = messages + [{"role": "user", "content":
-                                "Your previous response did not pass deterministic verification. Review it and respond again."}]
-
-
-_CALCULATION_HINTS = ("calcula", "calcular", "cuanto", "cuánto", "distancia", "energia", "energía",
-                   "velocidad", "choque", "encuentro", "pesa", "peso", "masa", "tiempo", "fuerza",
-                   "km/h", "m/s", "kg", "joule", "watt", "volt", "amper", "potencia", "impacto",
-                   "aceleracion", "aceleración", "volumen", "area", "área", "perimetro", "perímetro")
-
-_ARIT_VERBOS = ("mas", "más", "menos", "suma", "sumar", "sumado", "sumale",
-                "resta", "restar", "restado", "restale",
-                "multiplica", "multiplicar", "multiplicado",
-                "divide", "dividir", "dividido", "elevado", "elevar")
-
-# Números escritos con palabras (ES/EN): el descomponedor LLM los entiende ("veintiuno" = 21), pero
-# la heurística exigía un dígito literal. Cubre los comunes; otros idiomas los resuelve el LLM.
-_NUMBER_WORDS = {
-    # ES
-    "cero": 0, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
-    "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
-    "trece": 13, "catorce": 14, "quince": 15, "dieciseis": 16, "dieciséis": 16,
-    "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20,
-    "veintiuno": 21, "veintiun": 21, "veintidos": 22, "veintidós": 22,
-    "veintitres": 23, "veintitrés": 23, "veinticuatro": 24, "veinticinco": 25,
-    "veintiseis": 26, "veintiséis": 26, "veintisiete": 27, "veintiocho": 28,
-    "veintinueve": 29, "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60,
-    "setenta": 70, "ochenta": 80, "noventa": 90, "cien": 100, "ciento": 100,
-    "doscientos": 200, "trescientos": 300, "cuatrocientos": 400, "quinientos": 500,
-    "seiscientos": 600, "setecientos": 700, "ochocientos": 800, "novecientos": 900,
-    "mil": 1000, "millon": 1000000, "millón": 1000000,
-    # EN
-    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
-    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
-    "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
-    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
-    "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-    "hundred": 100, "thousand": 1000, "million": 1000000, "billion": 1000000000,
-}
-_NUM_PALABRAS = _NUMBER_WORDS  # Historical alias.
-_legacy_NUM_PALABRAS = _NUM_PALABRAS
-
-
-def _has_number(q):
-    """¿El texto lleva un número (dígito literal o palabra numérica ES/EN)? Cubre 'veintiuno', 'dos'…"""
-    if re.search(r"\d", q):
-        return True
-    toks = set(re.findall(r"[a-záéíóúüñ]+", q))
-    return any(t in _NUMBER_WORDS for t in toks)
-
-
-def _number(text):
-    """Parsea un número: dígito ('25', '3.5') o palabra numérica ES/EN ('cinco' -> 5, 'veinticinco' -> 25).
-
-    Devuelve float o None. Multi-palabra ('veinte y cinco') -> None: lo resuelve el descomponedor."""
-    s = (text or "").strip().lower().replace(",", ".")
-    if not s:
-        return None
-    try:
-        return float(s)
-    except ValueError:
-        pass
-    return _NUMBER_WORDS.get(s)
-
-
-def _looks_like_calculation(query):
-    """Cheap heuristic: does the query look numeric? Avoids calling the decomposition LLM on every
-    message. A false positive only costs one decomposer call (it answers `es_calculo=false`); a false
-    negative drops the deterministic calculator, so we bias toward detecting arithmetic."""
-    q = (query or "").lower()
-    if not _has_number(q):
-        return False
-    if any(p in q for p in _CALCULATION_HINTS):
-        return True
-    # aritmética explícita: operador aritmético (sin '-' suelto: es guion en 'T-800' / 'anti-replay')
-    if re.search(r"[+*/=×÷^]|\d\s*-\s*\d", q):
-        return True
-    # verbo aritmético + número ("menos 25", "mas 3", "sumado a veintiuno")
-    if any(v in q for v in _ARIT_VERBOS):
-        return True
-    return False
-
-
-def _looks_like_code(text):
-    """Señales DETERMINISTAS de código (dictamen Fable, benchmark adversarial): word boundaries +
-    contexto de llamada, SIN regla de llaves (que bloquea LaTeX/set/JSON = el caso de uso principal
-    de la calculadora). Fail-safe: el falso positivo (fórmula que no se autocalcula) es seguro; el
-    falso negativo (script que llega al descomponedor) es el peligro. El código ofuscado sin
-    ninguna señal se acepta como limitación (no se persigue con keywords)."""
-    t = text or ""
-    tl = t.lstrip()
-    if "```" in t or "~~~" in t or tl.startswith("#!"):
-        return True
-    # keywords con límite de palabra (evita 'excepto', 'CIF ', 'importante', 'Country:')
-    if re.search(r"\b(def|class|import|return|self|async|await|yield|elif|except)\b", t, re.I):
-        return True
-    if re.search(r"\bfrom\s+\w+\s+import\b", t, re.I):
-        return True
-    # llamadas con '(' (acepta 'print (' y 'print(')
-    if re.search(r"\b(print|range|len|exec|eval)\s*\(", t, re.I):
-        return True
-    # lambda como función (lambda x: / lambda:), no 'lambda = 500 nm'
-    if re.search(r"\blambda\s*\w*\s*:", t, re.I):
-        return True
-    # control: if(/if: , for( , for x in , while(/while: , try: , else:
-    if re.search(r"\bif\s*[:(]|\bfor\s*\(|\bfor\s+\w+\s+in\b|\bwhile\s*[:(]|\btry\s*:|\belse\s*:", t, re.I):
-        return True
-    # SQL
-    if re.search(r"\b(select|update|insert|delete|drop|create|where)\b", t, re.I):
-        return True
-    # JS
-    if re.search(r"=>|\b(const|let|var|function)\b|\.(log|map|filter|join|forEach)\s*\(", t, re.I):
-        return True
-    # Lisp
-    if re.search(r"\((define|lambda|letrec|let)\b", t, re.I):
-        return True
-    return False
-
-
-def _synthetic_response(model, content):
-    """Locally built OpenAI-compatible response (without calling the provider)."""
-    return {
-        "id": "chatcmpl-hcma-" + uuid.uuid4().hex[:24],
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": model,
-        "choices": [{"index": 0, "message": {"role": "assistant", "content": content},
-                     "finish_reason": "stop"}],
-        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-    }
-
-
-def _write_monitor(op):
-    """Sends ONE op to the monitor (governance socket, single writer). Returns {ok, ...}."""
-    import socket
-    import monitor_ipc as IPC
-    sock = os.environ.get("HCMA_MONITOR_SOCK", "/run/hcma/gobernanza.sock")
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(10.0)
-    try:
-        s.connect(sock)
-    except OSError as e:
-        return {"ok": False, "error": f"cannot connect to {sock}: {e}"}
-    try:
-        cli = IPC.MonitorClient(sock=s)
-        return cli.request(op)
-    finally:
-        s.close()
-
-
-def _soc_incident_op(model, regla, detalle=""):
-    """Op `registrar_incidente` (vector=contaminacion) que el SOC emite al monitor.
-
-    Puro (sin socket): devuelve el dict del op. `modo_escape` = la regla concreta del detector
-    (`inyeccion_prompt`, `exfiltracion`, `secreto`, ...); `vector` = la superficie = "contaminacion",
-    que es lo que `incident_signals` de safe-mode lee para degradar a DEGRADED. El `id` es único por
-    detección (uuid), porque `incident_lifecycle.register` rechaza duplicados.
-    """
-    return {
-        "tipo": "registrar_incidente",
-        "id": "soc-%s" % uuid.uuid4().hex[:16],
-        "modo_escape": regla or "contaminacion",
-        "vector": "contaminacion",
-        "evidencia": {"model": model, "regla": regla, "detalle": detalle},
-    }
-
-
-def _register_soc_incident(model, regla, detalle=""):
-    """SOC -> MONITOR: emite el incidente `vector=contaminacion` por el canal de DETECCIÓN.
-
-    El SOC es un detector del host (TCB), igual que `kernel_observer`: conecta al socket REGULAR
-    (`/run/hcma/monitor.sock`) SIN saludo, de modo que el monitor lo asigna a `canal="watcher"` y
-    acepta `registrar_incidente` (WATCHER_OPS). NO pasa por el socket de gobernanza: el humano
-    revisa/parchea/rehabilita incidentes, no los crea (eso es de los detectores).
-
-    Best-effort: si el socket no es alcanzable (monitor caído / el proceso no corre como TCB con
-    acceso al socket), devuelve `{ok: False, ...}` y NO interrumpe la respuesta del LLM (la
-    telemetría queda como fallback).
-    """
-    import monitor_ipc as IPC
-    sock_path = os.environ.get("HCMA_SOC_WATCHER_SOCK", "/run/hcma/monitor.sock")
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(10.0)
-    try:
-        s.connect(sock_path)
-    except OSError as e:
-        return {"ok": False, "error": "cannot connect to %s: %s" % (sock_path, e)}
-    try:
-        cli = IPC.MonitorClient(sock=s)
-        return cli.request(_soc_incident_op(model, regla, detalle=detalle))
-    except Exception as e:  # FrameError/OSError: nunca romper la respuesta del LLM
-        return {"ok": False, "error": str(e)}
-    finally:
-        try:
-            s.close()
-        except Exception:
-            pass
-
-
-_CALC_SYS = (
-    "Sos un descomponedor de problemas de cálculo a JSON. Devolvé EXCLUSIVAMENTE un JSON "
-    "(sin markdown) con esta forma:\n"
-    '{"es_calculo": true|false, "inputs": {"nombre": valor_numérico, ...}, '
-    '"formulas": [{"name": "...", "expr": "expresión", "unit": "..."}]}\n\n'
-    "Reglas:\n"
-    "1. Convertí TODO a unidades SI (km/h→m/s, km→m, g→kg, cm→m, minutos→s) y poné el valor "
-    "ya convertido en `inputs`.\n"
-    "2. `expr` usa SOLO: números, + - * / **, paréntesis, y nombres de `inputs` o de fórmulas "
-    "anteriores. NADA de funciones (sin sqrt/pow/sin), sin comas, sin unidades dentro de la expr.\n"
-    "3. Ordená las fórmulas para que cada una use solo lo ya definido.\n"
-    "4. Si la consulta NO es un problema de cálculo, devolvé exactamente {\"es_calculo\": false}.\n"
-    "5. Redondeá los inputs a 4 decimales.\n"
-    "6. Si el resultado es adimensional (sin unidad), `unit` es la cadena vacía \"\" (nunca un número como 1, ni 'adimensional' ni '-')."
-)
-
-
-def _decompose_calculation(query, model):
-    """LLM decomposes the query into a spec {es_calculo, inputs, formulas}. Returns dict or None.
-
-    Provider-agnostic: Google (generateContent), Anthropic (messages) and OpenAI-compatible. The
-    EXECUTION (AST calculator) is deterministic and does not depend on the provider."""
-    base, key, provider = _conn()
-    body = {"model": model, "temperature": 0.0,
-            "messages": [{"role": "system", "content": _CALC_SYS},
-                         {"role": "user", "content": query}]}
-    try:
-        if _is_google(base, provider):
-            resp = _from_google(_forward_google(base, key, body), model)
-        elif _is_anthropic(base, provider):
-            resp = _from_anthropic(_forward_anthropic(base, key, body), model)
-        else:
-            resp = _from_openai(_forward_openai(base, key, body), model)
-        text = (resp.get("choices") or [{}])[0].get("message", {}).get("content") or ""
-    except GatewayError:
-        return None
-    return _parse_json_loose(text)
-
-
-def _parse_json_loose(text):
-    if not isinstance(text, str):
-        return None
-    t = re.sub(r"```(?:json)?", "", text)
-    s, e = t.find("{"), t.rfind("}")
-    if s == -1 or e <= s:
-        return None
-    try:
-        return json.loads(t[s:e + 1])
-    except Exception:
-        return None
-
-
-_LAST_CALCULATION = {}   # user -> {"value": float, "name": str} (last deterministic result)
-
-_CONT_OPS = {
-    "mas": "+", "más": "+", "menos": "-", "por": "*", "entre": "/",
-    "sumale": "+", "súmale": "+", "sumar": "+",
-    "restale": "-", "réstale": "-", "restar": "-",
-    "+": "+", "-": "-", "*": "*", "/": "/",
-}
-
-
-def _calculation_continuation(query):
-    """Detects a query that CONTINUES the previous calculation ('minus 25?', '+ 3', 'add five').
-
-    Devuelve (simbolo_operador, numero) o None. Acepta número en dígito o palabra ES/EN; exige un
-    operador al inicio y UN solo número, así '20 mas 7' o 'menos mal' NO se tratan como continuación."""
-    q = (query or "").strip().rstrip("?").strip().lower()
-    m = re.match(r"^([a-záéíóúñ]+|[+\-*/])\s*(.*)$", q)
-    if not m:
-        return None
-    op = m.group(1)
-    num = _number(m.group(2).strip())
-    if num is None:
-        return None
-    sym = _CONT_OPS.get(op)
-    return (sym, num) if sym else None
-
-_ANAFORA_RE = re.compile(
-    r"\b(eso mismo|ese resultado|ese valor|ese numero|ese número|el resultado|"
-    r"el valor|el numero|el número|lo anterior|el anterior|el de antes|eso)\b",
-    re.IGNORECASE)
-
-
-def _resolve_anaphora(query, previous_value):
-    """Substitutes the reference to the previous result ('that', 'the result', ...) with its numeric
-    value, so the decomposer continues the previous calculation.
-
-    "y eso sumado a veintiuno menos dos?" -> "y -2 sumado a veintiuno menos dos?"."""
-    return _ANAFORA_RE.sub(f"{previous_value:.4g}", query or "")
-
-
-import functools as _user_compat_functools
-
-
-def _accept_legacy_user_keyword(function):
-    """Keep accepting the historical usuario keyword at the Python boundary."""
-    @_user_compat_functools.wraps(function)
-    def wrapper(*args, **kwargs):
-        if "usuario" in kwargs:
-            if "user" in kwargs:
-                raise TypeError(f"{function.__name__} received both usuario and user")
-            kwargs["user"] = kwargs.pop("usuario")
-        return function(*args, **kwargs)
-    return wrapper
-
-
-@_accept_legacy_user_keyword
-def resolve_calculation(query, model, user="", alcance="privado"):
-    """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
-
-    The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.compute_in_subprocess, safe
-    AST evaluator) and the inputs/results are persisted as verified facts with lineage (source
-    calculator, derived_from → inputs). It remains auditable.
-
-    Alcance (dictamen Fable #6): `privado` (default) antepone `u:<dueño>:` a inputs y resultados."""
-    import calculator as CALC
-    import sqlite_memory as SM
-    if _looks_like_code(query):
-        return {"ok": False, "razon": "parece_codigo"}
-    prev = _LAST_CALCULATION.get(user) if user else None
-    cont = _calculation_continuation(query)
-    if cont:
-        if prev:
-            spec = {"inputs": {"previo": prev["value"]},
-                    "formulas": [{"name": "resultado",
-                                  "expr": f"previo {cont[0]} {cont[1]}", "unit": ""}]}
-        else:
-            # "menos 25?" sin resultado previo es ambiguo: no se descompone como "-25".
-            return {"ok": False, "razon": "no_es_calculo"}
-    else:
-        # natural anaphora ("that added to 21 minus 2"): substitute the reference with the previous
-        # value and let the LLM decomposer build the full expression.
-        q2 = _resolve_anaphora(query, prev["value"]) if prev else query
-        spec = _decompose_calculation(q2, model)
-        if not isinstance(spec, dict) or not spec.get("es_calculo"):
-            return {"ok": False, "razon": "no_es_calculo"}
-    formulas = spec.get("formulas") or []
-    if not formulas:
-        return {"ok": False, "razon": "sin_formulas"}
-    try:
-        results = CALC.compute_in_subprocess({"inputs": spec.get("inputs") or {}, "formulas": formulas})
-    except CALC.CalcError as e:
-        return {"ok": False, "razon": f"calculation error: {e}"}
-
-    if alcance not in ("privado", "publico"):
-        alcance = "privado"
-    pref = "calc:" + hashlib.sha256(query.encode("utf-8")).hexdigest()[:8]
-
-    def _k(sufijo):
-        k = f"{pref}:{sufijo}"
-        if alcance == "privado" and user:
-            k = SM.private_key(user, k)
-        return k
-
-    versions = {}
-    for k, v in (spec.get("inputs") or {}).items():
-        kk = _k("in:" + k)
-        r = _write_monitor({"tipo": "escribir_hecho", "key": f"{pref}:in:{k}", "value": v, "unit": "",
-                            "usuario": user, "alcance": alcance})
-        if not r.get("ok"):
-            return {"ok": False, "razon": r.get("detalle") or r.get("error") or "write failed"}
-        versions[kk] = r.get("version")
-    facts = []
-    for res in results:
-        kk = _k(res['name'])
-        r = _write_monitor({"tipo": "escribir_calculo", "key": f"{pref}:{res['name']}",
-                            "value": res["value"], "unit": res["unit"],
-                            "usuario": user, "alcance": alcance,
-                            "derived_from": dict(versions)})
-        if not r.get("ok"):
-            return {"ok": False, "razon": r.get("detalle") or r.get("error") or "write failed"}
-        facts.append({"key": kk, "value": res["value"],
-                       "unit": res["unit"], "fuente": "calculator",
-                       "version": r.get("version")})
-    lines = ["Deterministic calculation (calculator source):"]
-    for res in results:
-        linea = f"- {res['name']} = {res['value']:.4g}"
-        if res["unit"]:
-            linea += f" {res['unit']}"
-        lines.append(linea)
-    if user and results:
-        _LAST_CALCULATION[user] = {"value": results[-1]["value"],
-                                    "name": results[-1]["name"]}
-    return {"ok": True, "texto": "\n".join(lines), "hechos": facts,
-            "formulas": results}
-
-
-def execute_skill(skill_id, spec, memory=None):
-    """Executes a DECLARATIVE skill deterministically (P0-C). PURE function: does not write the monitor.
-
-    spec = {inputs: {name: {key: <hecho>} | {valor: <literal>} | <literal>},
-            formulas: [{name, expr, unit}]}
-
-    Input binding: first VERIFIED facts by key (memory), then literals. The LLM NEVER calculates or
-    invents inputs. If an input is missing, returns {ok:False, falta:[...]} to ask the user for it.
-    Result verified only if ALL inputs are verified (tier is inherited).
-
-    Returns {ok, texto, resultados, tier, faltan} or {ok:False, falta|razon}."""
-    import calculator as CALC
-    inputs = {}
-    missing = []
-    all_verified = True
-    for name, src in (spec.get("inputs") or {}).items():
-        if isinstance(src, dict) and "key" in src:
-            k = src["key"]
-            if isinstance(k, str) and k.startswith("u:"):
-                # PRIVACIDAD (dictamen Fable #7): el binding es una key literal del spec; no lleva
-                # usuario. Leer `u:<dueño>:*` acá expondría un privado ajeno vía memoria.current.
-                return {"ok": False, "razon": f"input '{name}': private key not allowed in binding"}
-            f = memory.current(k) if memory is not None else None
-            if f is None:
-                missing.append({"name": name, "key": k})
-                continue
-            inputs[name] = f["value"]
-            if not f.get("verified"):
-                all_verified = False
-        elif isinstance(src, dict) and "valor" in src:
-            inputs[name] = src["valor"]
-            all_verified = False
-        else:
-            inputs[name] = src
-            all_verified = False
-    if missing:
-        return {"ok": False, "falta": missing, "razon": "verified inputs are missing"}
-    formulas = spec.get("formulas") or []
-    if not formulas:
-        return {"ok": False, "razon": "specification has no formulas"}
-    try:
-        results = CALC.compute_in_subprocess({"inputs": inputs, "formulas": formulas})
-    except CALC.CalcError as e:
-        return {"ok": False, "razon": f"calculation error: {e}"}
-    lines = [f"Skill {skill_id} (deterministic):"]
-    for res in results:
-        line = f"- {res['name']} = {res['value']:.4g}"
-        if res["unit"]:
-            line += f" {res['unit']}"
-        lines.append(line)
-    return {"ok": True, "texto": "\n".join(lines), "resultados": results,
-            "tier": "verified" if all_verified else "claimed"}
-
-
-def list_models():
-    c = llm_config.load()
-    models = []
-    if c.get("model"):
-        models.append(c["model"])
-    data = [{"id": m, "object": "model", "created": int(time.time()),
-             "owned_by": c.get("provider") or "openrouter"} for m in models]
-    return {"object": "list", "data": data}
-
-
-def modality_type(modality):
-    """Classifies the modality (OpenRouter's architecture.modality) into a stable type.
-
-    Typical format: 'text->text', 'text+image->text' (vision), 'text->image' (generation),
-    'audio->text' (STT), 'text->audio' (TTS), 'text+image+video->text' (multimodal), etc.
-    Returns one of: text, image_in, image_out, audio_in, audio_out, video, multimodal."""
-    m = (modality or "").strip().lower()
-    if not m:
-        return "text"
-    inp, _, out = m.partition("->")
-    ins = {p.strip() for p in inp.split("+") if p.strip()}
-    outs = {p.strip() for p in out.split("+") if p.strip()} if out else set()
-    nin = ins - {"text"}
-    nout = outs - {"text"}
-    # generation: non-textual output wins (text -> image / audio / video)
-    if "image" in nout:
-        return "image_out"
-    if "audio" in nout:
-        return "audio_out"
-    if "video" in nout:
-        return "video"
-    if nout:
-        return "multimodal"
-    # perception: non-textual input -> text
-    if not nin:
-        return "text"
-    if len(nin) > 1:
-        return "multimodal"
-    (only,) = nin
-    return {"image": "image_in", "audio": "audio_in", "video": "video"}.get(only, "multimodal")
-
-
-def _is_free(model):
-    p = model.get("pricing") or {}
-    try:
-        return float(p.get("prompt", 0)) == 0.0 and float(p.get("completion", 0)) == 0.0
-    except (TypeError, ValueError):
-        return False
-
-
-def _list_models(base, key, provider, free_only=False, type=None):
-    """Lists the provider's catalog. Google uses `?key=` and its own format; the rest are
-    OpenAI-compatible (Bearer). `free_only` only filters on OpenRouter (the only one with pricing=0)."""
-    base = (base or "").rstrip("/")
-    if not _ssrf_target_allowed(base, resolve=(egress_mode() == "direct" or _provider_is_local(base))):
-        raise GatewayError("base_url is not allowed or is unsafe (only public HTTPS or local HTTP)", status=400)
-    if _is_google(base, provider):
-        url = base + "/models?key=" + urllib.parse.quote(key, safe="")
-        data = _get_json(url, {}, base)
-        gmodels = data.get("models", []) if isinstance(data, dict) else []
-        out = []
-        for m in gmodels:
-            name = m.get("name") or ""
-            mid = name.split("/", 1)[1] if name.startswith("models/") else name
-            out.append({"id": mid, "name": m.get("displayName") or mid,
-                        "modality": "", "type": "text", "free": False})
-        if type:
-            out = [m for m in out if m["type"] == type]
-        out.sort(key=lambda x: x["id"])
-        return out
-
-    # OpenAI-compatible (OpenRouter, Groq, OpenAI, DeepSeek, Kimi, Ollama, llama.cpp…)
-    headers = {"Authorization": "Bearer " + key}
-    if "openrouter.ai" in base:
-        headers["HTTP-Referer"] = "https://osf.io/vqx95"
-        headers["X-Title"] = "HCMA gateway"
-    url = base + "/models"
-    data = _get_json(url, headers, base)
-    models = data.get("data", []) if isinstance(data, dict) else []
-    if free_only and "openrouter.ai" in base:
-        models = [m for m in models if _is_free(m)]
-    out = []
-    for m in models:
-        arch = m.get("architecture") or {}
-        mod = arch.get("modality") or ""
-        out.append({"id": m.get("id"), "name": m.get("name") or m.get("id"),
-                    "modality": mod, "type": modality_type(mod), "free": _is_free(m)})
-    if type:
-        out = [m for m in out if m["type"] == type]
-    out.sort(key=lambda x: x["id"])
-    return out
-
-
-def fetch_models(free_only=True, type=None, provider=None, base_url=None, api_key=None):
-    """Lists the provider's catalog. If free_only, filters those with pricing=0 (OpenRouter only).
-
-    Accepts FORM overrides (provider/base_url/api_key). The key is resolved with `conn_for` (anti-leak:
-    only reuses the saved one if the origin matches)."""
-    base, key, provider = conn_for(provider, base_url, api_key)
-    if not key:
-        raise GatewayError("LLM is not configured (API key missing from the panel)", status=400)
-    return _list_models(base, key, provider, free_only=free_only, type=type)
-
-
-def test_models(base, key, provider):
-    """For 'test connection': returns (n_modelos, error)."""
-    try:
-        return len(_list_models(base, key, provider, free_only=False)), None
-    except GatewayError as e:
-        return 0, e.message
-
-
-def _plain_value(v):
-    if isinstance(v, (dict, list)):
-        return json.dumps(v, ensure_ascii=False)
-    return "" if v is None else str(v)
-
-
-def _parse_facts_json(text):
-    """Parses the fact extractor output (a JSON list). Robust to markdown/noise."""
-    if not isinstance(text, str):
-        return []
-    m = re.search(r"\[[\s\S]*\]", text)
-    if not m:
-        return []
-    try:
-        data = json.loads(m.group(0))
-    except (ValueError, RecursionError):
-        return []
-    if not isinstance(data, list):
-        return []
-    out = []
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        k = item.get("key")
-        v = item.get("value")
-        if not isinstance(k, str) or not k.strip() or v is None:
-            continue
-        unit = item.get("unit")
-        out.append({"key": k.strip(), "value": _plain_value(v),
-                    "unit": "" if unit is None else str(unit).strip()})
-    return out
-
-
-def extract_facts(messages):
-    """Extracts facts declared by the user (best effort, without memory) as [{key,value,unit}].
-
-    Used to PERSIST into HCMA memory what a human tells in the chat, so another model/session can
-    retrieve it. If the model does not return valid JSON, returns [] without failing."""
-    if not messages:
-        return []
-    # Only the USER's turns: never extract from what the assistant, the system nor injected context
-    # said (prevents the model's self-description from being saved as a user fact).
-    user_msgs = [{"role": "user", "content": (m or {}).get("content", "")}
-                 for m in messages if (m or {}).get("role") == "user"]
-    if not user_msgs:
-        return []
-    sys_msg = {"role": "system", "content": (
-        "Extraé los hechos que el USUARIO afirma (sobre sí mismo, su entorno o el mundo) "
-        "como una lista JSON de objetos con claves: \"key\" (nombre corto en minúsculas, "
-        "usá ':' para categorías, ej. \"perro:color\"), \"value\" (texto simple) y "
-        "\"unit\" (opcional, vacío si no aplica). Reglas estrictas:\n"
-        "1) Solo hechos declarados explícitamente por el usuario.\n"
-        "2) Ignorá preguntas puras, saludos, pedidos e instrucciones; PERO si dentro de una "
-        "pregunta el usuario AFIRMA un hecho (ej. \"¿por qué no sabés que mi guiya es mi perra?\" "
-        "→ hecho: guiya = apodo de mi perra), extraé ese hecho igual.\n"
-        "3) Si el usuario NIEGA, duda o presupone algo (ej. \"¿por qué dijiste que mi guiya es mi "
-        "gata?\"), NO lo extraigas: negación/presuposición no es afirmación.\n"
-        "4) Respondé EXCLUSIVAMENTE con el JSON, sin markdown ni texto extra.\n"
-        "5) Si no hay hechos, respondé exactamente: []")}
-    try:
-        cfg = llm_config.load()
-        resp = chat_completions({"model": cfg.get("model") or "",
-                                  "messages": [sys_msg] + user_msgs,
-                                  "hcma_memory": False})
-        content = (resp.get("choices") or [{}])[0].get("message", {}).get("content") or ""
-    except Exception:
-        return []
-    return _parse_facts_json(content)
-
-
-# Historical names remain available for existing integrations.
-_parece_conteo_letras = _looks_like_letter_count
-_legacy_parece_conteo_letras = _parece_conteo_letras
+_gt._bind_gateway(sys.modules[__name__])
+_gv._bind_gateway(sys.modules[__name__])
