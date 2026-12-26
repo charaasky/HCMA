@@ -165,6 +165,12 @@ _OPERATION_HANDLERS = {
     'procesar_log_gvisor': '_op_process_gvisor_log',
     'procesar_log_audit': '_op_process_audit_log',
     'procesar_log_px': '_op_process_px_log',
+    'registrar_verificador': '_op_register_verifier',
+    'rotar_verificador': '_op_rotate_verifier',
+    'revocar_verificador': '_op_revoke_verifier',
+    'register_verifier': '_op_register_verifier',
+    'rotate_verifier': '_op_rotate_verifier',
+    'revoke_verifier': '_op_revoke_verifier',
 }
 
 # Canonical governance operations use the same handlers as older clients.
