@@ -35,13 +35,17 @@ by the monitor (the trusted plane), never declared by the writer.**
 
 ## Auditing this system? Start here
 
-If you're auditing HCMA (security, integrity, or papers↔code fidelity), the **first** document to
-read is the **refinement matrix** — the traceability table that maps every formal invariant and
-transition to its enforcement point in the code and its adversarial test:
+If you're auditing HCMA (security, integrity, or papers↔code fidelity), start with the **30-minute
+human auditor guide** and the **live AST TCB inspector** (stdlib-only, zero dependencies, enforces
+`<= 1,000 LOC` per module and resolves exact current `file:Lstart-Lend` line numbers):
 
+- **[`docs/AUDITOR_GUIDE.md`](docs/AUDITOR_GUIDE.md)** + **`python3 tools/audit_tcb.py --check`** —
+  explicit **TCB vs. non-TCB perimeter** (23 modular TCB files, ~6,150 code SLOC), 30-minute guided
+  reading order, physical channel isolation check (`AGENT_OPS` vs `GOVERNANCE_OPS`), and the 5
+  independent verification commands. **← start here.**
 - **[`docs/refinement.md`](docs/refinement.md)** — *invariante → código → test* (I1–I13 + the
-  deterministic gate, and transitions T-Write / T-Consume / T-Promote / T-Delete / T-Epoch),
-  including the honest **gaps** and the exact commands to re-verify. **← start here.**
+  deterministic gate, and transitions T-Write / T-Consume / T-Promote / T-Delete / T-BatchPromote /
+  T-Epoch), including the honest **gaps** and the exact commands to re-verify.
 - [`docs/threat_model.md`](docs/threat_model.md) — the threat model (untrusted agent in the microVM,
   trusted human operator).
 - [`docs/safe_mode.md`](docs/safe_mode.md) — controlled degradation on detection (NORMAL → DEGRADED/FROZEN).

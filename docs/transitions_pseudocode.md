@@ -7,13 +7,14 @@ después verifique contra el código (conformance por ejecución `test_refinemen
 
 **Convención:** cada transición es **atómica** (una transacción SQLite `BEGIN IMMEDIATE …
 COMMIT/ROLLBACK`, o el single-writer del monitor / `fcntl.flock`). Las pre-condiciones que fallan
-lanzan excepción y hacen `ROLLBACK` (fail-closed). `→` = post-garantía. Los números de línea son de
-`hcma/_core/sqlite_memory.py` (salvo que se indique otro archivo).
+lanzan excepción y hacen `ROLLBACK` (fail-closed). `→` = post-garantía. Las anclas canónicas
+`` `ruta.py::Símbolo` `` se verifican contra el AST real en CI (`tests/test_auditor_map.py`); corré
+`python3 tools/audit_tcb.py` para ver los números de línea exactos del árbol actual.
 
 ---
 
 ## T-Write — `write(key, value, unit, source, verified, meta, derived_from)`
-**Enforcement:** `sqlite_memory.py::write` (línea 947). Lean: `derive`/`appendFact`.
+**Enforcement:** `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.write`. Lean: `derive`/`appendFact`.
 
 ```
 BEGIN IMMEDIATE
@@ -42,7 +43,7 @@ preserva: I1, I2, I3, I4, I10, I11, I12, I13
 ---
 
 ## T-Consume — `consume_authorization_atomically(key, nonce, tool_id, action_hash, session_id)`
-**Enforcement:** `sqlite_memory.py::consume_authorization_atomically` (línea 888). Lean: `consume`.
+**Enforcement:** `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.consume_authorization_atomically`. Lean: `consume`.
 
 ```
 BEGIN IMMEDIATE
@@ -62,7 +63,7 @@ preserva: I5, I6
 ---
 
 ## T-Promote — `promote_claim(key, claimed_version, author, evidence, ...)`
-**Enforcement:** `sqlite_memory.py::promote_claim` (línea 1085). Lean: `promote`.
+**Enforcement:** `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.promote_claim`. Lean: `promote`.
 
 ```
 claim := get_version(key, claimed_version)
@@ -88,7 +89,7 @@ preserva: I1, I3, I11
 ---
 
 ## T-Retract — `retract(key, reason, author, session_id)`
-**Enforcement:** `sqlite_memory.py::retract` (línea 1183). Lean: `retract`.
+**Enforcement:** `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.retract`. Lean: `retract`.
 
 ```
 BEGIN IMMEDIATE
@@ -104,7 +105,7 @@ preserva: I3, I4, I13
 ---
 
 ## T-Delete — `delete(key, author, reason, category)`
-**Enforcement:** `sqlite_memory.py::delete` (línea 1564). Lean: `retract` + `Reach`/`retractSubtree` (lineage, cerrado).
+**Enforcement:** `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.delete`. Lean: `retract` + `Reach`/`retractSubtree` (lineage, cerrado).
 
 ```
 value_hash := HMAC-SHA256(valor vigente, monitor_key)      # hash con clave, no reversible
@@ -128,7 +129,7 @@ preserva: I3, I4, I13
 ---
 
 ## T-Epoch — `increment_epoch()`
-**Enforcement:** `architecture/scripts/epoch.py::increment_epoch` (línea 53). Lean: `I8_epoch_binding`.
+**Enforcement:** `architecture/scripts/epoch.py::increment_epoch`. Lean: `I8_epoch_binding`.
 
 ```
 flock(epoch.lock, LOCK_EX)                 # serializa read-modify-write
@@ -144,7 +145,7 @@ preserva: I8
 ---
 
 ## T6 — Gate determinista — `resolve(query, memory, top_k, usuario)`
-**Enforcement:** `hcma/_core/hcma_recall.py::resolve`/`_evaluate` (líneas 177/133). Lean: `gateDecision`.
+**Enforcement:** `hcma/_core/hcma_recall.py::resolve` / `hcma/_core/hcma_recall.py::_evaluate`. Lean: `gateDecision`.
 
 ```
 Q := tokens normalizados de la query (sin stopwords)
