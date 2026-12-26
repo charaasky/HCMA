@@ -1102,3 +1102,67 @@ theorem quorum_proposer_excluded : proposerExcluded "admin" ["alice"] = true := 
   simp [proposerExcluded]
 theorem quorum_proposer_rejected : proposerExcluded "admin" ["admin"] = false := by
   simp [proposerExcluded]
+
+
+-- ── Carril determinista: consolidación por verificador no-LLM ──────────────────────────
+-- `verifiedByVerifier` modela el carril determinista del diseño (docs/consolidacion-verificador-
+-- diseno.md): fuente verificador + linaje válido + sin veto. `LineageValid` y `Vetoed` son
+-- hipótesis opacas (espejo de `hashFn_injective`): el modelo prueba la propiedad ESTRUCTURAL
+-- (autoridad ⟹ verified ∧ fresh, y el verificador jamás es una fuente no-confiable), no la
+-- implementación de `_lineage_ok` / `quarantine_votes`.
+
+-- Fuentes de verificador no-LLM (Carril 1: calculator / symbolic / lean). Espejo del prefijo
+-- 'verifier:' de la implementación; disjunto de trustedSource (la vía base) y de chat/mcp/...
+def VerifierSource : String -> Bool
+  | "verifier:calculator" => true
+  | "verifier:symbolic" => true
+  | "verifier:lean" => true
+  | _ => false
+
+-- Hipótesis opacas (espejo de hashFn_injective):
+--   LineageValid f := _lineage_ok(f.derived_from)  (insumos canónicos vigentes en su versión exacta)
+--   Vetoed f       := existe un voto -1 activo para la key de f
+opaque LineageValid : Fact -> Prop
+opaque Vetoed : Fact -> Prop
+
+-- Predicado que el carril determinista exige ANTES de consolidar.
+def verifiedByVerifier (f : Fact) : Prop :=
+  VerifierSource f.source = true ∧ LineageValid f ∧ ¬ Vetoed f
+
+-- Derivación del monitor para el carril determinista (espejo de `derive`, con VerifierSource en
+-- vez de trustedSource). El linaje/no-veto ya los exige verifiedByVerifier antes de llamar.
+def deriveVerifier (f : Fact) : Fact :=
+  { key := f.key, source := f.source,
+    verified := f.verified && VerifierSource f.source,
+    authority := f.verified && VerifierSource f.source,
+    stale := false }
+
+-- I1 (carril determinista): authority=1 ⟹ verified=1 ∧ stale=0.
+theorem I1_verifier_authority (f : Fact) :
+    (deriveVerifier f).authority = true ->
+      (deriveVerifier f).verified = true ∧ (deriveVerifier f).stale = false := by
+  intro h
+  constructor
+  · simpa [deriveVerifier] using h
+  · simp [deriveVerifier]
+
+-- NoUntrustedCanonical (carril determinista): una fuente que NO es verificador jamás alcanza
+-- authority=1 por deriveVerifier. En particular chat/mcp/forecast/resp (no-verificador) quedan
+-- claimed/observed — el carril determinista no abre la puerta a fuentes no confiables (I11).
+theorem I11_verifier_non_verifier_never_canonical (f : Fact) (hu : VerifierSource f.source = false) :
+    (deriveVerifier f).authority = false := by
+  simp [deriveVerifier, hu]
+
+-- Disyunto de las fuentes no-confiables: 'verifier:*' jamás matchea chat/mcp/forecast/resp.
+-- (Instancias estructurales de NoUntrustedCanonical: el verificador no es un claim del LLM.)
+theorem verifier_rejects_chat : VerifierSource "chat:usuario" = false := by rfl
+theorem verifier_rejects_mcp : VerifierSource "mcp:tool:x" = false := by rfl
+theorem verifier_rejects_forecast : VerifierSource "forecast:drift:x" = false := by rfl
+theorem verifier_rejects_resp : VerifierSource "resp:x" = false := by rfl
+
+-- verifiedByVerifier IMPLICA consolidación (verified ∧ authority), asumiendo que el monitor
+-- declaró verified=true (el carril determinista lo fija al cerrar el predicado en sandbox).
+theorem verifier_consolidates (f : Fact) (hv : verifiedByVerifier f) (hdecl : f.verified = true) :
+    (deriveVerifier f).verified = true ∧ (deriveVerifier f).authority = true := by
+  rcases hv with ⟨hsrc, _hlin, _hveto⟩
+  simp [deriveVerifier, hsrc, hdecl]

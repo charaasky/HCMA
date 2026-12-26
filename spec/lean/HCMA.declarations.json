@@ -1912,9 +1912,126 @@
       "nl": "",
       "nombre": "quorum_proposer_rejected",
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def VerifierSource : String -> Bool\n  | \"verifier:calculator\" => true\n  | \"verifier:symbolic\" => true\n  | \"verifier:lean\" => true\n  | _ => false",
+      "derivado": false,
+      "hash": "9710bcf394ceeca7b83964ff1f25ad69f0ce26d7c3e4032cfe362e450552ce94",
+      "kind": "def",
+      "nl": "Fuentes de verificador no-LLM (Carril 1: calculator / symbolic / lean). Espejo del prefijo\n'verifier:' de la implementación; disjunto de trustedSource (la vía base) y de chat/mcp/...",
+      "nombre": "VerifierSource",
+      "tipo": "VerifierSource : String → Bool"
+    },
+    {
+      "axiomas": [],
+      "derivado": false,
+      "hash": "fc04ccf4be071d30298f579bef1ddd1df55f13c1bf90e4da5e17772c6074baaf",
+      "kind": "opaque",
+      "nl": "Hipótesis opacas (espejo de hashFn_injective):\nLineageValid f := _lineage_ok(f.derived_from)  (insumos canónicos vigentes en su versión exacta)\nVetoed f       := existe un voto -1 activo para la key de f",
+      "nombre": "LineageValid",
+      "tipo": "LineageValid : Fact → Prop"
+    },
+    {
+      "axiomas": [],
+      "derivado": false,
+      "hash": "f911dcf41e6b171907785f251e3b4b4537dbdce07b158fd91cd390cdd73827e3",
+      "kind": "opaque",
+      "nl": "",
+      "nombre": "Vetoed",
+      "tipo": "Vetoed : Fact → Prop"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def verifiedByVerifier (f : Fact) : Prop :=\n  VerifierSource f.source = true ∧ LineageValid f ∧ ¬ Vetoed f",
+      "derivado": false,
+      "hash": "4229e983d6971ac2bac07e1ad68492a7ba2e0806dac9c6ee5c5334301c189c09",
+      "kind": "def",
+      "nl": "Predicado que el carril determinista exige ANTES de consolidar.",
+      "nombre": "verifiedByVerifier",
+      "tipo": "verifiedByVerifier (f : Fact) : Prop"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def deriveVerifier (f : Fact) : Fact :=\n  { key := f.key, source := f.source,\n    verified := f.verified && VerifierSource f.source,\n    authority := f.verified && VerifierSource f.source,\n    stale := false }",
+      "derivado": false,
+      "hash": "8d3a9e2722ba2f68028a77803df08e787e53c5e7dbc5f0b93a058fc503443d33",
+      "kind": "def",
+      "nl": "Derivación del monitor para el carril determinista (espejo de `derive`, con VerifierSource en\nvez de trustedSource). El linaje/no-veto ya los exige verifiedByVerifier antes de llamar.",
+      "nombre": "deriveVerifier",
+      "tipo": "deriveVerifier (f : Fact) : Fact"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "fa0df26e285c1df89b19db5c4e05990e36405703679ba8db49d00f456be88df5",
+      "kind": "theorem",
+      "nl": "I1 (carril determinista): authority=1 ⟹ verified=1 ∧ stale=0.",
+      "nombre": "I1_verifier_authority",
+      "tipo": "I1_verifier_authority (f : Fact) :\n  (deriveVerifier f).authority = true → (deriveVerifier f).verified = true ∧ (deriveVerifier f).stale = false"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "fffc2e881d893d5e14396a74cf284a07f55bb4693da53ce2b6ec3e058f46ab1c",
+      "kind": "theorem",
+      "nl": "NoUntrustedCanonical (carril determinista): una fuente que NO es verificador jamás alcanza\nauthority=1 por deriveVerifier. En particular chat/mcp/forecast/resp (no-verificador) quedan\nclaimed/observed — el carril determinista no abre la puerta a fuentes no confiables (I11).",
+      "nombre": "I11_verifier_non_verifier_never_canonical",
+      "tipo": "I11_verifier_non_verifier_never_canonical (f : Fact) (hu : VerifierSource f.source = false) :\n  (deriveVerifier f).authority = false"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "0f705b5c7fd54bb5dd1f851b9fd1d68a53fa9951533f1854100bc09aa005c90e",
+      "kind": "theorem",
+      "nl": "Disyunto de las fuentes no-confiables: 'verifier:*' jamás matchea chat/mcp/forecast/resp.\n(Instancias estructurales de NoUntrustedCanonical: el verificador no es un claim del LLM.)",
+      "nombre": "verifier_rejects_chat",
+      "tipo": "verifier_rejects_chat : VerifierSource \"chat:usuario\" = false"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "99f75c467e508e2a333d820cf50d73f37762437cd8352df36b5c745076caf0c2",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "verifier_rejects_mcp",
+      "tipo": "verifier_rejects_mcp : VerifierSource \"mcp:tool:x\" = false"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "6f9261ac526b7707b99ac6e0d59067ec691a5fcc231cc5298d0c25e555ef42a9",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "verifier_rejects_forecast",
+      "tipo": "verifier_rejects_forecast : VerifierSource \"forecast:drift:x\" = false"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "b00da42bfdc77b0e9b2b42ad078afeecfed68bfa955ec73d2aeae0b8a63af782",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "verifier_rejects_resp",
+      "tipo": "verifier_rejects_resp : VerifierSource \"resp:x\" = false"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "f5705c68e249bc5a71c3f5aa6ee0fc9ba5eea45d9ec2eab2aae882c3370eb323",
+      "kind": "theorem",
+      "nl": "verifiedByVerifier IMPLICA consolidación (verified ∧ authority), asumiendo que el monitor\ndeclaró verified=true (el carril determinista lo fija al cerrar el predicado en sandbox).",
+      "nombre": "verifier_consolidates",
+      "tipo": "verifier_consolidates (f : Fact) (hv : verifiedByVerifier f) (hdecl : f.verified = true) :\n  (deriveVerifier f).verified = true ∧ (deriveVerifier f).authority = true"
     }
   ],
-  "lean_sha256": "83f201c5e170f562c02c67b4bb7eca6178276fcede9c4da67dce9cd222e7d956",
+  "lean_sha256": "4ba1635c83f5c7ab8a613afbec810112db5f9fe0ccf9a621a8ca84e93059c210",
   "nl_origen": "modelo",
   "schema": 3
 }

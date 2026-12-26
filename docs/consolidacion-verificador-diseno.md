@@ -106,17 +106,21 @@ Los votos son **transient**: no entran al hash-chain (el resultado sí). Viven e
 que se puede GC:
 
 ```sql
+-- Referencia el claim en staging_events; ON DELETE CASCADE limpia los votos al hacer GC del claim.
+-- UNIQUE(claim_hash, independence_class) impone anti-eco A NIVEL DB: una clase vota a lo sumo una
+-- vez por CONTENIDO (hash), aunque el mismo contenido se re-encole bajo otro staging_seq.
 CREATE TABLE quarantine_votes (
-    claim_key     TEXT NOT NULL,        -- key del claim en cuarentena (verified=0)
+    staging_seq        INTEGER NOT NULL REFERENCES staging_events(seq) ON DELETE CASCADE,
+    claim_hash         TEXT NOT NULL,   -- hash de contenido del claim (anti-eco entre re-ingestas)
     independence_class TEXT NOT NULL,   -- 'source:<id>' | 'verifier:<name>'
-    vote          INTEGER NOT NULL CHECK(vote IN (1, -1)),
-    ts            TEXT NOT NULL,
-    PRIMARY KEY (claim_key, independence_class)   -- anti-eco
+    vote               INTEGER NOT NULL CHECK(vote IN (1, -1)),
+    ts                 TEXT NOT NULL,
+    UNIQUE(claim_hash, independence_class)
 ) WITHOUT ROWID;
 ```
 
-El claim en cuarentena usa el patrón `staging_events` (ya fuera de `facts`/`facts_log`), con una
-columna `ttl_until` (o `meta.ttl`) para la retención.
+El claim en cuarentena usa `staging_events` (ya fuera de `facts`/`facts_log`), con una columna
+`ttl_until` (o `meta.ttl`) para la retención.
 
 ### 2.3 Semántica exacta del veto `-1`
 
@@ -133,12 +137,21 @@ ya canónico**; nunca por un `-1` aislado.
 
 ### 2.4 Umbral de consolidación y retención/TTL (escala a millones)
 
-- **Umbral:** `consolidar(claim)` ⟺ `count(+1 por independence_class) ≥ θ ∧ count(-1) = 0`, con
-  `θ=1` para deducible y `θ≥2` para contingente multi-fuente (configurable en `verifier_config`/política).
-- **TTL:** todo claim en cuarentena lleva `ttl_until`. Al vencer, el GC del Monitor hace
-  `DELETE` de `staging` + `quarantine_votes` **sin** appender a `facts_log` (nunca fue un hecho).
+- **Umbral (parametrizado por riesgo):** `consolidar(claim)` ⟺ `count(+1 por independence_class) ≥ θ
+  ∧ count(-1 activo) = 0`, con `θ = effective_risk` de `connectors.effective_risk`:
+  - riesgo bajo/medio (`0`/`1`) → **θ = 2** clases independientes distintas;
+  - riesgo alto (`2`) → **θ = 3** clases independientes distintas.
+  El modelo solo puede **subir** el riesgo (nunca bajarlo), así que `θ` nunca se reduce por input del agente.
+- **TTL (ventana fija, no deslizante):**
+  - **7d** para un claim **sin** ningún `+1` válido (desde `ts_enqueued`);
+  - **30d** desde el **primer `+1`** válido (no se extiende con votos posteriores);
+  - **tombstone ≥ 90d** (o atado al `epoch`) para claims **vetados con `-1`** (preserva la evidencia
+    del veto sin re-aprender el contenido, espejo de I13).
+- **GC:** al vencer la ventana, el GC del Monitor hace `DELETE` de `staging_events` + `quarantine_votes`
+  **sin** appender a `facts_log` (nunca fue un hecho). El tombstone de vetados no se borra por TTL
+  corto: queda hasta `90d`/epoch.
 - **Cota de store:** `max_pending` por key (el patrón `enqueue_staging` ya deduplica por `event_id`);
-  `quarantine_votes` se limpia en cascada con el claim. El único crecimiento no acotado es el de
+  `quarantine_votes` se limpia en cascada (ON DELETE CASCADE). El único crecimiento no acotado es el de
   hechos **consolidados**, que es legítimo (un write por hecho, con recibo compacto en la cadena).
 - **Recibo compacto en la cadena:** al consolidar, un único `write` lleva en su payload
   `meta.consolidation_receipt = {classes:[...], threshold:θ, vetoes:0, lineage:<hash>}` — el auditor
@@ -156,20 +169,41 @@ Se **mantienen** sin cambio: `facts_{chat,mcp,forecast,resp}_claimed_bi/bu` (I11
 Se **añade** (defensa en profundidad, espejo DB de la regla Python):
 
 ```sql
--- un verificador jamás consolida sin linaje (sin auto-certificación)
+-- Defensa en profundidad (espejo DB de la regla Python). Por TIPO de verificador:
+--   verifier:calculator       ⟹ derived_from ≠ ∅ (el cálculo exige insumos verificados)
+--   verifier:lean | symbolic  ⟹ proof_digest + verifier_config_hash no vacíos (teoremas puros SIN
+--                               insumos contingentes no quedan bloqueados por derived_from vacío)
 CREATE TRIGGER facts_verifier_bi BEFORE INSERT ON facts
-WHEN NEW.verified=1 AND NEW.fuente LIKE 'verifier:%' AND NEW.derived_from='{}' BEGIN
-    SELECT RAISE(ABORT, 'verifier fact cannot be verified without derived_from');
+WHEN NEW.verified=1 AND NEW.fuente LIKE 'verifier:%' BEGIN
+    SELECT CASE
+        WHEN NEW.fuente = 'verifier:calculator' AND NEW.derived_from = '{}'
+             THEN RAISE(ABORT, 'verifier:calculator requires non-empty derived_from')
+        WHEN NEW.fuente IN ('verifier:lean','verifier:symbolic')
+             AND (json_extract(NEW.meta,'$.proof_digest') IS NULL
+                  OR json_extract(NEW.meta,'$.verifier_config_hash') IS NULL)
+             THEN RAISE(ABORT, 'verifier:lean/symbolic requires proof_digest + verifier_config_hash')
+        ELSE NULL
+    END;
 END;
 CREATE TRIGGER facts_verifier_bu BEFORE UPDATE OF verified, authority ON facts
-WHEN NEW.verified=1 AND NEW.fuente LIKE 'verifier:%' AND NEW.derived_from='{}' BEGIN
-    SELECT RAISE(ABORT, 'verifier fact cannot become verified without derived_from');
+WHEN NEW.verified=1 AND NEW.fuente LIKE 'verifier:%' BEGIN
+    SELECT CASE
+        WHEN NEW.fuente = 'verifier:calculator' AND NEW.derived_from = '{}'
+             THEN RAISE(ABORT, 'verifier:calculator requires non-empty derived_from')
+        WHEN NEW.fuente IN ('verifier:lean','verifier:symbolic')
+             AND (json_extract(NEW.meta,'$.proof_digest') IS NULL
+                  OR json_extract(NEW.meta,'$.verifier_config_hash') IS NULL)
+             THEN RAISE(ABORT, 'verifier:lean/symbolic requires proof_digest + verifier_config_hash')
+        ELSE NULL
+    END;
 END;
 ```
 
-Nota: la **whitelist** (`verifier_config`) se valida en el write-path del Monitor (Python), no en un
-trigger (un trigger no puede hacer el join contra `verifier_config` con la misma claridad). El
-trigger solo garantiza la propiedad estructural "verificador ⟹ linaje no vacío".
+Nota: la **whitelist** (`verifier_config`) y el chequeo de **linaje real** (`_lineage_ok` sobre cada
+`derived_from`, si lo hubiera) se validan en el write-path del Monitor (Python), no en el trigger. El
+trigger solo impone la propiedad estructural por tipo: `calculator ⟹ derived_from ≠ ∅` y
+`lean/symbolic ⟹ proof_digest + verifier_config_hash ≠ ∅` (un teorema puro sin insumos contingentes
+puede tener `derived_from = {}`).
 
 ### 3.2 Firma Lean 4 (`spec/lean/HCMA.lean`)
 
