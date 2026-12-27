@@ -368,6 +368,32 @@ _CALC_JSON_SCHEMA = {
 }
 
 
+def _llm_json(sys_prompt, query, model, schema_name, schema, temperature=0.0):
+    """Una llamada LLM para salida JSON estructurada (provider-agnostic). Devuelve dict o None.
+
+    La salida viaja como `response_format` (json_schema para llama-server, json_object por defecto);
+    `cache_prompt` para llama-server. No ejecuta nada: solo propone JSON (plano no confiable)."""
+    base, key, provider = _gw()._conn()
+    body = {"model": model, "temperature": temperature,
+            "messages": [{"role": "system", "content": sys_prompt},
+                         {"role": "user", "content": query}],
+            "response_format": _structured_json_format(
+                schema_name, schema, prefer_schema=(provider == "local"))}
+    if provider == "local":
+        body["cache_prompt"] = True
+    try:
+        if _is_google(base, provider):
+            resp = _from_google(_gw()._forward_google(base, key, body), model)
+        elif _is_anthropic(base, provider):
+            resp = _from_anthropic(_gw()._forward_anthropic(base, key, body), model)
+        else:
+            resp = _from_openai(_gw()._forward_openai(base, key, body), model)
+        text = (resp.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+    except GatewayError:
+        return None
+    return _parse_json_loose(text)
+
+
 def _structured_json_format(name, schema, prefer_schema=False):
     """`response_format` para una salida JSON estructurada (compatible OpenAI).
 
@@ -393,29 +419,8 @@ def _decompose_calculation(query, model, temperature=0.0):
     """LLM decomposes the query into a spec {es_calculo, inputs, formulas}. Returns dict or None.
 
     Provider-agnostic: Google (generateContent), Anthropic (messages) and OpenAI-compatible. The
-    EXECUTION (AST calculator) is deterministic and does not depend on the provider. Structured
-    output (`response_format`) is requested on the OpenAI-compatible path; `cache_prompt` is set for
-    llama-server so the Best-of-N prefix is reused (KV-cache)."""
-    base, key, provider = _gw()._conn()
-    body = {"model": model, "temperature": temperature,
-            "messages": [{"role": "system", "content": _CALC_SYS},
-                         {"role": "user", "content": query}],
-            "response_format": _structured_json_format(
-                "hcmacalc", _CALC_JSON_SCHEMA, prefer_schema=(provider == "local"))}
-    if provider == "local":
-        # llama-server (llama.cpp): reutilizá el prefijo de KV-cache entre candidatos.
-        body["cache_prompt"] = True
-    try:
-        if _is_google(base, provider):
-            resp = _from_google(_gw()._forward_google(base, key, body), model)
-        elif _is_anthropic(base, provider):
-            resp = _from_anthropic(_gw()._forward_anthropic(base, key, body), model)
-        else:
-            resp = _from_openai(_gw()._forward_openai(base, key, body), model)
-        text = (resp.get("choices") or [{}])[0].get("message", {}).get("content") or ""
-    except GatewayError:
-        return None
-    return _parse_json_loose(text)
+    EXECUTION (AST calculator) is deterministic and does not depend on the provider."""
+    return _llm_json(_CALC_SYS, query, model, "hcmacalc", _CALC_JSON_SCHEMA, temperature=temperature)
 
 
 def _parse_json_loose(text):
@@ -581,17 +586,27 @@ def resolve_calculation(query, model, user="", alcance="privado", spec=None):
 _BEST_OF_N_DEFAULT = 3
 _BEST_OF_N_MAX = 5
 
-# Errores de GOBERNANZA/política: un candidato distinto NUNCA los arregla → abortar sin reintento
-# (a diferencia de un fallo de contenido/sandbox, que sí justifica probar el siguiente candidato).
+# Errores de GOBERNANZA/entorno/enunciado NO recuperables: un candidato distinto NUNCA los arregla
+# → abortar sin reintento. Los fallos de CONTENIDO (prueba no type-check, axiomas no permitidos,
+# valores que no cierran) se rechazan y se prueba el siguiente candidato.
 _BEST_OF_N_ABORT = frozenset({
+    # gobernanza / routing
     "verifier_not_active",
     "verifier_isolation_reject",
     "verifier_pin_no_coincide",
-    "axiomas_no_permitidos",
     "isolation_no_soportado",
     "unknown_verifier",
     "missing_verifier_source",
+    # entorno / enunciado confiable (estados de lean_verifier; no recuperables por otro candidato)
+    "SANDBOX_NO_DISPONIBLE",   # lean_verifier.SANDBOX_UNAVAILABLE
+    "FALTA_HERRAMIENTA",        # lean_verifier.TOOL_MISSING
+    "ENUNCIADO_NO_COINCIDE",    # lean_verifier.STATEMENT_MISMATCH
+    "AUDITORIA_FALLO",          # lean_verifier.AUDIT_FAILED
+    "RECHECK_FALLO",            # lean_verifier.RECHECK_FAILED
 })
+
+# Lean: el timeout (60s por prueba) es caro y no lo arregla otro candidato → abortar.
+_BEST_OF_N_ABORT_LEAN = _BEST_OF_N_ABORT | frozenset({"TIMEOUT"})
 
 
 def _best_of_n_config():
@@ -614,20 +629,23 @@ def _best_of_n_config():
     return n, timeout
 
 
-def best_of_n_verify(candidates, verify_fn, n=3, timeout=30.0):
+def best_of_n_verify(candidates, verify_fn, n=3, timeout=30.0, abort_set=None):
     """Bucle Best-of-N puro (sin I/O de LLM): valida candidatos hasta el primero válido.
 
     verify_fn(ev_view) -> {"ok": True, ...} | {"ok": False, "why": str}.
+    abort_set: conjunto de `why` NO recuperables (gobernanza/entorno/enunciado). Por defecto
+    `_BEST_OF_N_ABORT`; el carril Lean pasa `_BEST_OF_N_ABORT_LEAN` (suma TIMEOUT).
 
     Reglas:
       - early-exit en el primer `ok` (devuelve el resultado verificado + `intentos`).
-      - ABORTA de inmediato ante un error de gobernanza (`why` en `_BEST_OF_N_ABORT`): reintentar
-        un candidato distinto nunca lo arregla.
-      - fallo de contenido/sandbox (`verifier_sandbox_error`, `lean_failed`, ...) → siguiente candidato.
+      - ABORTA de inmediato ante un `why` en `abort_set` (reintentar no lo arregla).
+      - fallo de contenido/sandbox (prueba rechazada, axiomas, valores que no cierran) → siguiente candidato.
       - tope duro de `n` candidatos y timeout global de pared.
 
     Devuelve {ok, ...} (éxito) o {ok:False, why, intentos, abort, t_ms}.
     """
+    if abort_set is None:
+        abort_set = _BEST_OF_N_ABORT
     t0 = time.monotonic()
     cands = list(candidates or [])[:max(1, n)]
     for i, ev in enumerate(cands, start=1):
@@ -646,7 +664,7 @@ def best_of_n_verify(candidates, verify_fn, n=3, timeout=30.0):
             r["t_ms"] = round((time.monotonic() - t0) * 1000.0, 2)
             return r
         why = r.get("why") or "verifier_failed"
-        if why in _BEST_OF_N_ABORT:
+        if why in abort_set:
             return {"ok": False, "why": why, "intentos": i, "abort": True,
                     "t_ms": round((time.monotonic() - t0) * 1000.0, 2)}
     return {"ok": False, "why": "best_of_n_exhausted", "intentos": len(cands),
@@ -677,15 +695,16 @@ def _generate_candidates(query, model, n):
     return out
 
 
-def _calculator_verify(ev, mem):
-    """Resuelve la config activa + corre el sandbox del verificador calculator (read-only).
+def _verify_with_sandbox(name, ev, mem):
+    """Resuelve la config activa + corre el sandbox del verificador `name` (read-only).
 
-    No es `verify_deducible` completo: Best-of-N valida candidatos de cálculo con inputs literales
-    (sin `derived_from` de hechos canónicos), así que no aplica el chequeo de linaje del Monitor;
-    sí mantiene el aislamiento de autoridad (config SOLO de SQLite) y el fail-closed de isolation/pin.
+    No es `verify_deducible` completo: Best-of-N valida candidatos con inputs literales (sin
+    `derived_from` de hechos canónicos), así que no aplica el chequeo de linaje del Monitor; sí
+    mantiene el aislamiento de autoridad (config SOLO de SQLite) y el fail-closed de isolation/pin.
+    Aplica a calculator/symbolic/lean por igual (name ∈ VERIFIER_SOURCES).
     """
     from verifier_dispatch import run_verifier_sandbox
-    config = mem.active_verifier("verifier:calculator")
+    config = mem.active_verifier(name)
     if config is None:
         return {"ok": False, "why": "verifier_not_active"}
     if config.get("isolation") == "reject":
@@ -693,9 +712,14 @@ def _calculator_verify(ev, mem):
     ok, digest, artifact, isolation = run_verifier_sandbox(config, ev)
     if not ok:
         return {"ok": False, "why": digest or "verifier_failed"}
-    return {"ok": True, "fuente": "verifier:calculator", "proof_digest": digest,
+    return {"ok": True, "fuente": name, "proof_digest": digest,
             "verifier_config_hash": config["config_hash"], "isolation": isolation,
             "artifact": artifact}
+
+
+def _calculator_verify(ev, mem):
+    """Compat: verificación del carril calculator (read-only)."""
+    return _verify_with_sandbox("verifier:calculator", ev, mem)
 
 
 def best_of_n_calculation(query, model, user="", alcance="privado", mem=None):
