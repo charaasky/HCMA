@@ -79,6 +79,7 @@ from _monitor_ops_base import (  # noqa: E402, F401
 )
 from _monitor_ops_incidents import _MonitorIncidentOpsMixin  # noqa: E402
 from _monitor_ops_memory_gov import _MonitorMemoryGovOpsMixin  # noqa: E402
+from _monitor_ops_quarantine import _MonitorQuarantineOpsMixin  # noqa: E402
 from _monitor_ops_tools_mcp import _MonitorToolsMcpOpsMixin  # noqa: E402
 
 
@@ -245,6 +246,7 @@ class MonitorFacade(
     _MonitorMemoryGovOpsMixin,
     _MonitorIncidentOpsMixin,
     _MonitorToolsMcpOpsMixin,
+    _MonitorQuarantineOpsMixin,
 ):
     """In-process monitor facade. The agent runtime uses only `request(op)`."""
 

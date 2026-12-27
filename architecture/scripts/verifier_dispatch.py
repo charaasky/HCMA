@@ -175,3 +175,44 @@ def verify_deducible(ev_view, mem, *, run_verifier=None):
         "verifier_config_hash": config["config_hash"],
         "isolation": isolation_ejecutado,
     }
+
+
+def run_cross_check(ev_view, mem):
+    """Runner REAL de `verifier:cross_check` (Carril 2): consistencia topología↔magnitudes.
+
+    Corre `cross_check_resonance` (ngspice en bwrap, timeout fail-closed) FUERA de cualquier
+    `BEGIN IMMEDIATE`. Devuelve `{"vote": 1|-1|None, ...}`:
+
+      - `vote=1`: consistente (afirmación verificada por vía determinista no-LLM).
+      - `vote=-1`: inconsistente (contradicción verificada → veto).
+      - `vote=None`: no pudo correr/decidir (config ausente/revocada, `isolation != bwrap`,
+        magnitudes inválidas, ngspice/bwrap ausente, timeout) → NO emite voto (fail-closed:
+        nunca afirma; una dependencia ausente no puede valer como `+1`, pero tampoco se planta
+        un veto de 90d sin una contradicción verificada).
+
+    Aislamiento de autoridad: la config sale SOLO de SQLite (`active_verifier`), nunca del evento.
+    """
+    config = mem.active_verifier("verifier:cross_check")
+    if config is None:
+        return {"vote": None, "why": "cross_check_not_active"}
+    if config.get("isolation") == "reject":
+        return {"vote": None, "why": "cross_check_isolation_reject"}
+    if config.get("isolation") != "bwrap":
+        # cross_check solo corre en subproceso bwrap (ngspice); pedir microVM/gVisor no aplica.
+        return {"vote": None, "why": "cross_check_isolation_no_soportado"}
+
+    value = (ev_view or {}).get("value")
+    if not isinstance(value, dict) or "L_mH" not in value or "C_uF" not in value:
+        return {"vote": None, "why": "cross_check_magnitudes_invalidas"}
+
+    try:
+        from cross_check import cross_check_resonance
+        res = cross_check_resonance(value)
+    except Exception as e:  # ngspice/bwrap ausente, timeout, parse: fail-closed
+        return {"vote": None, "why": f"cross_check_sandbox_error: {type(e).__name__}"}
+
+    if not res.get("aplicable"):
+        return {"vote": None, "why": "cross_check_no_aplicable", "resultado": res}
+    if res.get("consistente") is True:
+        return {"vote": 1, "resultado": res}
+    return {"vote": -1, "why": "cross_check_inconsistente", "resultado": res}

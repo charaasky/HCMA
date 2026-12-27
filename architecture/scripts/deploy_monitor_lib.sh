@@ -60,6 +60,18 @@ audit_observer.py
 px_observer.py
 sessions.py
 task_pool.py
+# Carril 2 (Issue #274): wiring interno del Monitor — runner real de cross_check en sandbox
+# bwrap (ngspice). El daemon ahora depende de esta cadena (fail-closed si falta el binario).
+_monitor_ops_quarantine.py
+verifier_dispatch.py
+cross_check.py
+simulator.py
+sandbox.py
+vcs.py
+topology.py
+calculator.py
+lean_verifier.py
+symbolic_verification.py
 "
 
 t "==> Deploying monitor modules to ${LIB_DIR} ..." "==> Desplegando módulos del monitor a ${LIB_DIR} ..."
