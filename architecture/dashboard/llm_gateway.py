@@ -92,6 +92,7 @@ from _gateway_verifiers import (  # noqa: E402, F401
     _ANAFORA_RE,
     _ARIT_VERBOS,
     _BEST_OF_N_ABORT,
+    _BEST_OF_N_ABORT_LEAN,
     _BEST_OF_N_DEFAULT,
     _BEST_OF_N_MAX,
     _CALC_JSON_SCHEMA,
@@ -111,6 +112,7 @@ from _gateway_verifiers import (  # noqa: E402, F401
     _has_number,
     _legacy_NUM_PALABRAS,
     _legacy_parece_conteo_letras,
+    _llm_json,
     _llm_with_verification,
     _looks_like_calculation,
     _looks_like_code,
@@ -122,9 +124,10 @@ from _gateway_verifiers import (  # noqa: E402, F401
     _plain_value,
     _register_verifier,
     _resolve_anaphora,
-    _synthetic_response,
     _structured_json_format,
+    _synthetic_response,
     _verify_response,
+    _verify_with_sandbox,
     _write_monitor,
     best_of_n_calculation,
     best_of_n_verify,
@@ -132,6 +135,25 @@ from _gateway_verifiers import (  # noqa: E402, F401
     extract_facts,
     resolve_calculation,
     resolve_letter_count,
+)
+from _gateway_bestofn import (  # noqa: E402, F401
+    _LEAN_JSON_SCHEMA,
+    _LEAN_SYS,
+    _SYMBOLIC_JSON_SCHEMA,
+    _SYMBOLIC_SYS,
+    _generate_lean_candidates,
+    _generate_symbolic_candidates,
+    _looks_like_symbolic,
+    _looks_like_theorem,
+    _open_store,
+    _query_numbers,
+    _symbolic_verify,
+    _theorem_name,
+    _values_grounded,
+    best_of_n,
+    best_of_n_lean,
+    best_of_n_symbolic,
+    render_bestofn_winner,
 )
 
 
@@ -694,6 +716,17 @@ def chat_completions(body):
             resp["formulas"] = calc["formulas"]
             resp["procedencia"] = "calculator"
             return resp
+
+    # Symbolic / Lean Best-of-N (issue #278a): verificación READ-ONLY (cero escrituras a SQLite).
+    # Solo cuando HCMA_BEST_OF_N > 0. Un ganador devuelve un completion sintético con
+    # `persisted: False`; sin ganador o aborto de gobernanza → cae al flujo advisory normal.
+    bon_n, _ = _best_of_n_config()
+    if bon_n > 0 and not _looks_like_calculation(q):
+        won = best_of_n(q, model, body, user=user, alcance=alcance)
+        if won.get("ok"):
+            resp = render_bestofn_winner(model, won)
+            if resp is not None:
+                return resp
 
     # Skill router (metacognition): decide WHICH tool/skill the agent needs.
     # If there is a skill for the context, its spec (lineage) is injected so the LLM uses it, and the
