@@ -141,3 +141,6 @@ spec/tla/states/
 # Local GitLab configuration is not part of this repository.
 /.gitlab-ci/
 /.gitlab-ci.yml
+
+# Helper local de ratificación (usa claves privadas + sudo del operador). No es fuente del TCB.
+/ratify_spec.sh
