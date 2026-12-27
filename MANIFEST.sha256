@@ -1,5 +1,5 @@
 {
- "commit": "9b5bfe0e4569a00a02cf74b0c1e6f6d2457a7f48",
+ "commit": "1cb992922e8a7d99cdcb76e4333596e24c2a3a6b",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -315,7 +315,7 @@
   "architecture/scripts/ip_global_v4.py": "d4d9465aa5b04ae2fe42eaf5a3e76aa3e4dd81358e569b577daa000db39551ca",
   "architecture/scripts/kernel_observer.py": "2b0969fa3e57d6dabf99ad56c49fd8e087614fc0ae8b6dfbadfc3c14e00e36e4",
   "architecture/scripts/lean_spec_audit.py": "74488e946ce5b535e42bf1cb679ee01533e54d29012b5f524eb4f767b002c436",
-  "architecture/scripts/lean_verifier.py": "bf1c46654435905b9c6b2487fe43d6195bf8221c38b79082328254efae51729a",
+  "architecture/scripts/lean_verifier.py": "97383ab6233c7fbe0f9e762f08628071564f67298e96e54a8c84d757672838ff",
   "architecture/scripts/led_luminaire_domain.py": "5ff3cb32631c6d3704574daeb8f853c882f02e40e3e29cb28ea3a71bc4dc990d",
   "architecture/scripts/lineage.py": "dab23cf3b2ce6ed40b51171b28fb8e79fa0fc8b61a15ed4b3cecda53baa57667",
   "architecture/scripts/llm_egress_client.py": "39ded2c250b23aba999d29fc4478441e21e65b99fdacf7a12fd99af0010abc3a",
@@ -593,7 +593,7 @@
   "architecture/scripts/topology_ratification.py": "d6e55268ed41eef3708efcbee780b792da7af042fce6037f18752600dddcf401",
   "architecture/scripts/topology_to_schematic.py": "e33e344e202535663b5871b76e9a6aa801c7f59c4bcf6cf2de878146abfc3fde",
   "architecture/scripts/vcs.py": "70d4978115a4f8f0652c39f011b55892325b5118259d4c77c44639055c62389a",
-  "architecture/scripts/verifier_dispatch.py": "40d6840ad19c4096943875803f5a0057d6e57699f927e59ecc500a68af73e55f",
+  "architecture/scripts/verifier_dispatch.py": "bd4b157cd19bc01ec0a5e513e232f41276aaabbb42c1de07ffdc70eb55057caa",
   "architecture/scripts/verify_omega_94_case.py": "49607aa8bc0f0f7b308e973225b3d9db5f6e1dddfea8ec3a35df385071479209",
   "architecture/scripts/vm_config.py": "ba05ed021c66f4a0adaef0515889ab5f2c81310e08e7d2b9ceb14a05eaa4ff16",
   "architecture/scripts/work_verification.py": "8978a2eb63a5c9bdca1900018d954e64bab37d2796039e95949efc27517baee8",
@@ -680,7 +680,7 @@
   "tests/test_sqlite_memory_api.py": "d6e42bf3fa6cec4d76a79375418e1da9a5debc70cc36547f3b4ccfa5f42b8faf",
   "tests/test_switchboard_promote_batch.py": "b55f2233b8ba50886db08e72742eada806f1440c720dea6b978cb58675331a62",
   "tests/test_upgrade_architecture.py": "2120b53b2d820312bbac14ffc336a295ec0e2ff3bdc62f14e28981e3b2ef2e7a",
-  "tests/test_verifier_adversarial.py": "758aef6720297d3af06ad1ab93f6f4723e4cc502b759ee759db200c7a6314b02",
+  "tests/test_verifier_adversarial.py": "b41c09bd64b63b6c7dd51be5d9172cc2f671f12cafa6be77f52e8986127f1c21",
   "tests/test_verifier_audit.py": "7857fae0ed0193e341e2099c179be347828dd417686eb7a2f5f09c6c29840f1d",
   "tests/test_verifier_config.py": "844dc4b85c7dfb0212c363ab8a30081a10b43ec6569299b8b4d71b85ac81292a",
   "tests/test_verifier_dispatch.py": "6bef554f2bb20b6a4b372bef1f40ea95755fc867b1b718c7cc52e1af89fa8d0f",
