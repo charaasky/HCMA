@@ -62,6 +62,9 @@ ALLOWED_SKIP_PATTERNS = (
     "prototype",
     "web_search",
     "ngspice",
+    "hhem",          # HHEM-2.1-Open (Vectara) — modelo de faithfulness, ausente en CI
+    "reranker",      # cross-encoder de rerank (mmarco/bge-reranker) — ausente en CI
+    "mmarco",
     "openfoam",
     "numpy",
     "psutil",         # dependencia del dashboard (unittest.skipIf en tests/)

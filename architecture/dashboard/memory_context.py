@@ -218,6 +218,42 @@ def _dense_remote(query, top_k, user):
         s.close()
 
 
+def _dense_rerank(query, candidates, top_k, user):
+    """Pide el RERANK cross-encoder al servicio dense sobre `candidates` (unión). Degrada a [] si
+    el servicio no responde o el reranker no está disponible (el caller cae a hybrid/sparse)."""
+    import socket
+    try:
+        import monitor_ipc as IPC
+    except Exception:
+        return []
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10.0)
+    try:
+        s.connect(_DENSE_SOCK)
+        IPC.send_frame(s, {"op": "rerank", "query": query, "candidates": candidates,
+                           "top_k": top_k})
+        resp = IPC.receive_frame(s)
+        return resp.get("facts", []) if isinstance(resp, dict) else []
+    except Exception:
+        return []
+    finally:
+        s.close()
+
+
+def _union_facts(rankings):
+    """Unión de listas de hechos (dedup por key, preservando orden de aparición)."""
+    out = []
+    seen = set()
+    for ranking in (rankings or []):
+        for f in (ranking or []):
+            key = f.get("key") if isinstance(f, dict) else None
+            if key is None or key in seen:
+                continue
+            seen.add(key)
+            out.append(f)
+    return out
+
+
 def _rrf_facts(rankings, top_k, k=60):
     """Reciprocal-rank fusion de listas de hechos (sparse + dense)."""
     scores = {}
@@ -335,8 +371,11 @@ def retrieve_semantic(query, top_k=5, user=None, modo="off"):
 
     modo: 'off' (default) -> []; 'sparse' -> FTS5 bm25 (cero deps, scope-aware); 'char' ->
     n-gramas de caracteres Unicode (cero deps, robusto a erratas/dislexia y a scripts no-latinos);
-    'hybrid' -> sparse (local) + dense (servicio aparte, MiniLM multilingüe, RRF). 'hybrid' degrada
-    a 'sparse' si el servicio dense no está disponible."""
+    'hybrid' -> sparse (local) + dense (servicio aparte, MiniLM multilingüe, RRF). 'hybrid+rerank' ->
+    unión sparse+dense re-ordenada por un cross-encoder (mmarco, opt-in de PRECISIÓN: útil para facts
+    CORTOS, ~13 ms/par). Para textos largos (turnos de conversación) el cross-encoder re-ordena mal;
+    ahí se recomienda 'hybrid' (RRF). Ambos modos 'hybrid*' degradan a 'sparse' si el servicio dense
+    no está disponible."""
     modo = (modo or "off").lower()
     if modo == "off" or not query:
         return []
@@ -359,6 +398,16 @@ def retrieve_semantic(query, top_k=5, user=None, modo="off"):
             if not dense:
                 return sparse
             return _rrf_facts([sparse, dense], top_k)
+        if modo == "hybrid+rerank":
+            dense = _dense_remote(query, top_k, user)
+            union = _union_facts([sparse, dense])
+            if not union:
+                return sparse
+            reranked = _dense_rerank(query, union, top_k, user)
+            if not reranked:
+                # degradación limpia: sin reranker/servicio, caer a hybrid (RRF) o sparse.
+                return _rrf_facts([sparse, dense], top_k) if dense else sparse
+            return reranked
         return []
     except Exception as e:
         _mem_error(e)

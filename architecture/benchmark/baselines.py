@@ -25,6 +25,7 @@ import shutil
 import sys
 import tempfile
 import unicodedata
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
@@ -47,13 +48,17 @@ BASELINE_IDS = ("rag", "simple_versioning", "no_gating", "hcma_full")
 
 @dataclass
 class Answer:
-    """Resultado de un baseline para un prompt. `answer` es el valor crudo para scoring."""
+    """Resultado de un baseline para un prompt. `answer` es el valor crudo para scoring.
+
+    `raw` es el completion SIN parsear del lector LLM (para HHEM/faithfulness); vacío si el lector
+    es determinista o no retuvo el texto crudo."""
     answer: Any = None
     evidence: list[dict] = field(default_factory=list)
     trace: list[dict] = field(default_factory=list)
     tokens: dict[str, int] = field(default_factory=dict)
     abstained: bool = False
     detail: str = ""
+    raw: str = ""
 
 
 @runtime_checkable
@@ -148,38 +153,62 @@ def _force_sim():
     return os.environ.get("HCMA_BENCH_SIM") == "1"
 
 
-def _default_reader():
-    """Elige el lector: LLM real (si hay key de openrouter) o simulador (reproducible sin secretos).
+# ── resolución del lector LLM (real vs simulador) con modo rastreado ──────────────
+_resolved_reader_modes: set[str] = set()
 
-    HCMA_BENCH_SIM=1 fuerza el simulador (para tests de regresión deterministas, sin red)."""
+
+def _mark_mode(mode: str) -> None:
+    _resolved_reader_modes.add(mode)
+
+
+def reader_mode() -> str:
+    """Modo del lector usado en el run: 'real', 'sim' o 'mixed' (si distintos baselines difieren)."""
+    if not _resolved_reader_modes:
+        return "sim"
+    if len(_resolved_reader_modes) == 1:
+        return next(iter(_resolved_reader_modes))
+    return "mixed"
+
+
+def _resolve_reader(rag: bool = False):
+    """Resuelve el lector (real vs simulador) y registra el modo. NUNCA degrada en silencio.
+
+    `HCMA_BENCH_SIM=1` fuerza el simulador (tests deterministas, sin red/secretos). Si no hay key de
+    openrouter (o falla `llm_config`/`cryptography`), se degrada al simulador con un `warnings.warn`
+    explícito; si `HCMA_BENCH_REQUIRE_REAL=1`, se ABORTA en vez de degradar (fail-closed, evita correr
+    un "LLM real" que en realidad es el simulador).
+    """
     if _force_sim():
-        from llm_sim import simulated_reader
-        return simulated_reader
+        _mark_mode("sim")
+        from llm_sim import simulated_reader, simulated_rag_reader
+        return simulated_rag_reader if rag else simulated_reader
     try:
         import llm_config as LC
         if LC.api_key_for("openrouter"):
+            _mark_mode("real")
+            if rag:
+                from llm_real import real_rag_reader
+                return real_rag_reader
             from llm_real import real_reader
             return real_reader
-    except Exception:
-        pass
-    from llm_sim import simulated_reader
-    return simulated_reader
+    except Exception as e:  # noqa: BLE001
+        warnings.warn(
+            f"lector LLM real no disponible (degradando a simulador): {type(e).__name__}: {e}")
+    if os.environ.get("HCMA_BENCH_REQUIRE_REAL") == "1":
+        raise SystemExit("HCMA_BENCH_REQUIRE_REAL=1 pero el lector LLM real no está disponible")
+    _mark_mode("sim")
+    from llm_sim import simulated_reader, simulated_rag_reader
+    return simulated_rag_reader if rag else simulated_reader
+
+
+def _default_reader():
+    """Elige el lector de B1/B2: LLM real (si hay key) o simulador (reproducible sin secretos)."""
+    return _resolve_reader(rag=False)
 
 
 def _default_rag_reader():
     """Elige el lector RAG de B0: real (si hay key) o simulador. Igual que _default_reader."""
-    if _force_sim():
-        from llm_sim import simulated_rag_reader
-        return simulated_rag_reader
-    try:
-        import llm_config as LC
-        if LC.api_key_for("openrouter"):
-            from llm_real import real_rag_reader
-            return real_rag_reader
-    except Exception:
-        pass
-    from llm_sim import simulated_rag_reader
-    return simulated_rag_reader
+    return _resolve_reader(rag=True)
 
 
 def naive_reader(memory: HCMAMemorySQLite, prompt: str, owner: str | None) -> Answer:
