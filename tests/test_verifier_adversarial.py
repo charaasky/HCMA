@@ -162,6 +162,9 @@ def _sym_ev(v, ecuacion, valores):
 
 
 def test_e2e_symbolic_real():
+    from symbolic_verification import symbolic_subprocess_available
+    if not symbolic_subprocess_available():
+        pytest.skip("sympy no disponible en el sandbox bwrap (requisito de deployment)")
     m = _mem()
     try:
         v, h = _parent_and_config(m, verifier="verifier:symbolic")
@@ -176,6 +179,9 @@ def test_e2e_symbolic_real():
 
 
 def test_e2e_symbolic_rejects_incoherent():
+    from symbolic_verification import symbolic_subprocess_available
+    if not symbolic_subprocess_available():
+        pytest.skip("sympy no disponible en el sandbox bwrap (requisito de deployment)")
     m = _mem()
     try:
         v, _ = _parent_and_config(m, verifier="verifier:symbolic")

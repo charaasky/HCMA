@@ -203,6 +203,24 @@ def verify_ecuaciones_in_subprocess(ecuaciones, cpu=SUBPROCESS_CPU, mem_mib=SUBP
     return {"todas_ok": data.get("todas_ok"), "resultados": data.get("resultados", {})}
 
 
+def symbolic_subprocess_available():
+    """¿Se puede correr `verify_ecuaciones_in_subprocess`?
+
+    Requiere bwrap Y sympy importable por el intérprete del sandbox (`python_interpreter()`). En CI
+    con setup-python, sympy vive en el python del runner (`/opt/hostedtoolcache`), no en
+    `/usr/bin/python3`; el subproceso falla cerrado (SymbolicError) y el caller debe skip/fallar.
+    """
+    from sandbox import sandbox_available, python_interpreter
+    if not sandbox_available():
+        return False
+    try:
+        r = subprocess.run([python_interpreter(), "-c", "import sympy"],
+                           capture_output=True, timeout=10)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
 if __name__ == "__main__":
     import json
     # potencia: P=220W, V=220, I=1 -> coherent

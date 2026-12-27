@@ -921,7 +921,7 @@ inductive Channel where
   | governance | agent | watcher
 deriving DecidableEq
 
--- Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (47 ops).
+-- Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (50 ops).
 def governanceOp (op : String) : Bool :=
   op = "aprobar_cableado_herramienta" || op = "aprobar_instalacion_herramienta"
     || op = "bloquear_incidente"
@@ -937,9 +937,9 @@ def governanceOp (op : String) : Bool :=
     || op = "promote_claim" || op = "promover_claim" || op = "proponer_accion_gobernada"
     || op = "proponer_revocacion_hecho" || op = "propose_governed_action"
     || op = "ratificar_teorema" || op = "rechazar_herramienta" || op = "registrar_mcp_tool"
-    || op = "registrar_pubkey_hecho" || op = "rehabilitar_incidente" || op = "restaurar_hecho"
+    || op = "registrar_pubkey_hecho" || op = "registrar_verificador" || op = "rehabilitar_incidente" || op = "restaurar_hecho"
     || op = "retirar" || op = "revisar_incidente" || op = "revocar_mcp_server"
-    || op = "revocar_mcp_tool" || op = "set_quorum_revocacion_hecho" || op = "vote_governed_action"
+    || op = "revocar_mcp_tool" || op = "revocar_verificador" || op = "rotar_verificador" || op = "set_quorum_revocacion_hecho" || op = "vote_governed_action"
     || op = "votar_accion_gobernada" || op = "votar_revocacion_hecho"
 
 -- Op que el canal AGENTE puede invocar: mirror COMPLETO de monitor_channels.AGENT_OPS (12 ops).
