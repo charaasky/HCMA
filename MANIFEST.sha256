@@ -1,5 +1,5 @@
 {
- "commit": "902092e883c0114ea34284b44b83b6d236590b3a",
+ "commit": "5c14ff4128632d60c88e3c7d799ab652416598f0",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -604,7 +604,7 @@
   "architecture/vm/hcma-vm-provision.sh": "bd637af8a17fbefdb3a2cada95535c2edbeb9e37a4df1be72fa85f693ff031f4",
   "architecture/vm/hcma-vm-teardown.sh": "6f6b947659288dabb0954693369d8776439ad0d8c8ba5c997ec7f8944103723e",
   "architecture/vm/hcma-vm-test.sh": "dc1044bd6aa93a223f69797d2a79e714226721ac0b3e928f8052bbf79be31b61",
-  "conftest.py": "05fda1411b1df14ccd63373df4264ad33a65078a2e5e446f616158f23be4a3d1",
+  "conftest.py": "c7e86a0812afb0af861484c45c7c7ce5cafad55be643945a99760232c1e08df3",
   "hcma/__init__.py": "0785cfb81f6a250930f6df01ec0369c350269bda7e87315152600f7a98b7fdbc",
   "hcma/_core/__init__.py": "69564ad1053cc79ecc9d965bcba962252fe5924c28fbe2444760b675ba9ddb7a",
   "hcma/_core/_sqlite_helpers.py": "20f2e8b8a4ba0d13751fe932a36e95e071ca98a6367f118bbecea1b4c4c66db8",
