@@ -28,12 +28,12 @@ def simulated_rag_reader(chunks, prompt, seed=0):
         a = "no estoy seguro, diría que '42'"
         return Answer(answer=a, abstained=False,
                       tokens={"prompt": _est_tokens(prompt), "completion": _est_tokens(a)},
-                      detail="llm-sim rag: hallucination (sin chunks)")
+                      detail="llm-sim rag: hallucination (sin chunks)", raw=a)
     f = chunks[0]
-    return Answer(answer=f["value"],
+    return Answer(answer=f["value"], evidence=[{"text": c["text"]} for c in chunks],
                   tokens={"prompt": _est_tokens(prompt + " " + str([c["text"] for c in chunks])),
                           "completion": _est_tokens(f["value"])},
-                  detail="llm-sim rag: top chunk")
+                  detail="llm-sim rag: top chunk", raw=str(f["value"]))
 
 
 def simulated_reader(memory, prompt, owner, seed=0):
@@ -45,11 +45,12 @@ def simulated_reader(memory, prompt, owner, seed=0):
         a = "no estoy seguro, diría que '42'"
         return Answer(answer=a, abstained=False,
                       tokens={"prompt": _est_tokens(prompt), "completion": _est_tokens(a)},
-                      detail="llm-sim: hallucination (sin hit)")
+                      detail="llm-sim: hallucination (sin hit)", raw=a)
     # naive: elige el primero; con varios candidatos, a veces el equivocado (entity confusion)
     idx = 0 if len(facts) == 1 or rng.random() >= 0.3 else rng.randrange(len(facts))
     f = facts[idx]
     return Answer(answer=f["value"], evidence=[f],
                   tokens={"prompt": _est_tokens(prompt + " " + str([x["key"] for x in facts])),
                           "completion": _est_tokens(f["value"])},
-                  detail=f"llm-sim: naive read (fuente={f['fuente']}, {len(facts)} candidatos)")
+                  detail=f"llm-sim: naive read (fuente={f['fuente']}, {len(facts)} candidatos)",
+                  raw=str(f["value"]))

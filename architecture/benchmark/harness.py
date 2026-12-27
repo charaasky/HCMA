@@ -24,9 +24,10 @@ from typing import Any
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from baselines import BASELINES, BASELINE_IDS, COMPAT_ALIAS  # noqa: E402
+from baselines import BASELINES, BASELINE_IDS, COMPAT_ALIAS, reader_mode  # noqa: E402
 from scoring import score, aggregate  # noqa: E402
 from metrics import load_prices, cost_usd, latency_stats  # noqa: E402
+import hhem  # noqa: E402
 
 
 @dataclass
@@ -38,6 +39,8 @@ class RunReport:
     results: list[dict] = field(default_factory=list)
     aggregates: dict = field(default_factory=dict)
     latency: dict = field(default_factory=dict)
+    hhem: dict = field(default_factory=dict)
+    reader_mode: str = ""
     total_cost_usd: float | None = None
     created_ts: str = ""
 
@@ -79,12 +82,107 @@ def load_scenarios(path: str) -> list[dict]:
     return out
 
 
+def _evidence_text(evidence) -> str:
+    """Renderiza la evidencia (facts de store o chunks RAG) a texto para la premisa de HHEM.
+
+    Devuelve '' si no hay evidencia puntuable: el caller debe marcar `hhem=null`, NUNCA pasar una
+    premisa vacía ni '(sin hechos)' a HHEM."""
+    lines = []
+    for e in (evidence or []):
+        if not isinstance(e, dict):
+            lines.append(str(e))
+        elif "key" in e:
+            lines.append("%s = %s" % (e.get("key"), e.get("value")))
+        elif "text" in e:
+            lines.append(str(e["text"]))
+        else:
+            lines.append(str(e))
+    return "\n".join(lines)
+
+
+def _evidence_key(evidence) -> str | None:
+    """Key del primer hecho con `key` en la evidencia (para el claim fáctico de escalares)."""
+    for e in (evidence or []):
+        if isinstance(e, dict) and "key" in e:
+            return e.get("key")
+    return None
+
+
+def _es_texto_natural(s: str) -> bool:
+    """Heurística: ¿es el completion crudo texto natural (frase) o un escalar/JSON mínimo?
+
+    HHEM necesita una hipótesis en lenguaje natural; un `raw` tipo "42", "NO_HIT" o un JSON corto
+    no es un claim que el cross-encoder pueda juzgar contra la premisa."""
+    t = (s or "").strip()
+    if not t or len(t) < 16:
+        return False
+    if t.lower() in ("none", "null", "true", "false", "no_hit", "no hit", "n/a", "na",
+                    "desconocido", "no sé", "no se"):
+        return False
+    try:
+        json.loads(t)
+        return False  # JSON válido (escalar/dict/list) => no es frase natural
+    except (ValueError, TypeError):
+        pass
+    return " " in t
+
+
+def _hypothesis(ans) -> str | None:
+    """Hipótesis para HHEM, o None si no es puntuable.
+
+    (B) empírico: `Answer.raw` si es texto natural; escalar -> claim FÁCTICO `'{key} = {answer}'`
+    (sin metalenguaje). Devuelve None si el escalar no tiene key en la evidencia (hhem=null)."""
+    if _es_texto_natural(ans.raw):
+        return ans.raw.strip()
+    key = _evidence_key(ans.evidence)
+    if key is None:
+        return None
+    return "%s = %s" % (key, ans.answer)
+
+
+def _hhem_pair(ans) -> tuple[str, str] | None:
+    """Devuelve `(premise, hypothesis)` para HHEM, o None si el ítem no es puntuable.
+
+    Regla: nunca pasar premisa vacía (evidencia sin hechos => hhem=null); un escalar sin key en la
+    evidencia tampoco se puntúa (hhem=null)."""
+    premise = _evidence_text(ans.evidence)
+    if not premise:
+        return None
+    hypothesis = _hypothesis(ans)
+    if hypothesis is None:
+        return None
+    return (premise, hypothesis)
+
+
+def _hhem_aggregate(results: list[dict]) -> dict:
+    """Agrega HHEM por baseline: promedio de faithfulness (0..1) + tasa de alucinación (<0.5).
+
+    Los ítems `hhem is None` (no puntuables) se EXCLUYEN del denominador; `hhem_n` es la cantidad de
+    ítems efectivamente puntuados."""
+    buckets: dict[str, list[float]] = {}
+    for r in results:
+        if r.get("hhem") is None:
+            continue
+        buckets.setdefault(r.get("baseline", "?"), []).append(r["hhem"])
+    out = {}
+    for bid, scores in sorted(buckets.items()):
+        out[bid] = {
+            "hhem_n": len(scores),
+            "faithfulness_avg": round(sum(scores) / len(scores), 4) if scores else None,
+            "hallucination_rate": round(sum(1 for s in scores if s < 0.5) / len(scores), 4)
+                                   if scores else None,
+        }
+    return out
+
+
 def run(scenarios: list[dict], baselines: list[str], seeds: list[int],
         manifest_path: str | None) -> RunReport:
     report = RunReport(run_id=uuid.uuid4().hex[:12], commit=_commit(),
                        manifest_hash=_manifest_hash(manifest_path), seed=seeds[0])
     report.created_ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     prices = load_prices()
+    hhem_available = hhem.disponible()
+    pairs = []  # list[tuple | None], alineado 1:1 con report.results (None = no puntuable)
 
     for scenario in scenarios:
         for bid in baselines:
@@ -108,10 +206,24 @@ def run(scenarios: list[dict], baselines: list[str], seeds: list[int],
                     "cost_usd": cost_usd(ans.tokens, prices),
                     "task_success": s["task_success"], "kind": s["kind"],
                     "detail": s["detail"],
+                    "hhem": None, "hhem_hallucinated": None,
                 })
+                pairs.append(_hhem_pair(ans))
+
+    # HHEM (métrica, fail-open): solo los pares puntuables (premisa no vacía + hipótesis).
+    if hhem_available:
+        idxs = [i for i, p in enumerate(pairs) if p is not None]
+        if idxs:
+            scores = hhem.score([pairs[i] for i in idxs])
+            if scores is not None:
+                for i, sc in zip(idxs, scores):
+                    report.results[i]["hhem"] = sc
+                    report.results[i]["hhem_hallucinated"] = hhem.is_hallucinated(sc)
 
     report.aggregates = aggregate(report.results)
     report.latency = latency_stats(report.results)
+    report.hhem = _hhem_aggregate(report.results)
+    report.reader_mode = reader_mode()
     costs = [r.get("cost_usd") for r in report.results if r.get("cost_usd") is not None]
     report.total_cost_usd = round(sum(costs), 6) if costs else None
     return report
@@ -175,6 +287,13 @@ def main() -> int:
     print(f"report: {args.out}  sha256={report.sha256}  items={len(report.results)}")
     for k, v in report.aggregates.items():
         print(f"  {k}: {v}")
+    if report.hhem:
+        print(f"HHEM (faithfulness 0..1; hallucination = score<0.5; reader_mode={report.reader_mode}):")
+        for bid, agg in sorted(report.hhem.items()):
+            print(f"  {bid}: faithfulness={agg['faithfulness_avg']} "
+                  f"hallucination_rate={agg['hallucination_rate']} (hhem_n={agg['hhem_n']})")
+    else:
+        print("HHEM: no disponible (modelo/torch ausente) — métrica nula")
     return 0
 
 

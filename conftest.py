@@ -62,6 +62,7 @@ ALLOWED_SKIP_PATTERNS = (
     "prototype",
     "web_search",
     "ngspice",
+    "hhem",          # HHEM-2.1-Open (Vectara) — modelo de faithfulness, ausente en CI
     "openfoam",
     "numpy",
     "psutil",         # dependencia del dashboard (unittest.skipIf en tests/)
