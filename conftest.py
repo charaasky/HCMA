@@ -57,6 +57,7 @@ ALLOWED_SKIP_PATTERNS = (
     "sandbox, lean",
     "fitz",           # PyMuPDF (extracción de PDFs)
     "pymupdf",
+    "sympy",         # verificación simbólica (verify_ecuaciones en bwrap; ausente en CI setup-python)
     "pint",           # web_search / prototype (solo en .deps)
     "prototype",
     "web_search",
