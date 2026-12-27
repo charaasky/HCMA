@@ -146,12 +146,63 @@ class _SQLiteQuarantineMixin:
         ).fetchall()
         return sorted({r["independence_class"] for r in rows})
 
+    def _negative_classes(self, claim_hash):
+        rows = self.conn.execute(
+            "SELECT independence_class FROM quarantine_votes WHERE claim_hash=? AND vote=-1",
+            (claim_hash,),
+        ).fetchall()
+        return sorted({r["independence_class"] for r in rows})
+
     def has_active_veto(self, claim_hash):
         """¿Hay un veto -1 activo (tombstone no vencido) para este claim_hash?"""
         row = self.conn.execute(
             "SELECT 1 FROM veto_tombstones WHERE claim_hash=?", (claim_hash,)
         ).fetchone()
         return row is not None
+
+    def quarantine_decision(self, staging_seq, theta):
+        """Decide el outcome de un claim en cuarentena (Capa Monitor, STOP-AND-ASK acotado).
+
+        - `stop_and_ask`: (a) hay un veto -1 de una clase fuerte Y Y existe +1 de OTRA clase
+          fuerte X (X≠Y) — desacuerdo entre vías independientes fuertes; o (b) el valor del claim
+          contradice un hecho vigente en `current(key)`.
+        - `veto`: hay un veto -1 SIN conflicto fuerte (descarte silencioso en cuarentena).
+        - `consolidate`: quórum θ alcanzado y sin veto/tombstone.
+        - `pending`: todavía no alcanza quórum.
+        """
+        row = self.conn.execute(
+            "SELECT key, value, unit FROM staging_events WHERE seq=?", (staging_seq,)
+        ).fetchone()
+        if row is None:
+            return {"decision": "pending", "detalle": "no_claim"}
+        key = row["key"]
+        value = _dec(row["value"])
+        unit = row["unit"]
+        claim_hash = self._claim_hash(key, value, unit)
+
+        pos = self._positive_classes(claim_hash)
+        neg = self._negative_classes(claim_hash)
+        vetoed = self.has_active_veto(claim_hash)
+
+        # desacuerdo entre vías fuertes independientes: -1 de Y y +1 de X (X ≠ Y)
+        if vetoed and pos:
+            return {"decision": "stop_and_ask", "detalle": "conflicto_vias_fuertes",
+                    "pos": pos, "neg": neg, "claim_hash": claim_hash}
+
+        # choque contra un hecho vigente: el claim propone un valor distinto al canónico
+        cur = self.current(key)
+        if cur is not None and json.dumps(cur["value"], sort_keys=True) != json.dumps(value, sort_keys=True):
+            return {"decision": "stop_and_ask", "detalle": "contradice_current",
+                    "key": key, "claim_hash": claim_hash}
+
+        if vetoed:
+            return {"decision": "veto", "detalle": "veto_sin_conflicto", "claim_hash": claim_hash}
+
+        if len(pos) >= theta:
+            return {"decision": "consolidate", "detalle": "quorum", "claim_hash": claim_hash}
+
+        return {"decision": "pending", "detalle": "quorum_incompleto",
+                "n_pos": len(pos), "theta": theta, "claim_hash": claim_hash}
 
     def record_vote(self, staging_seq, claim_hash, independence_class, vote, *,
                     author="monitor"):
