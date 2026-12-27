@@ -91,6 +91,10 @@ from _gateway_verifiers import (  # noqa: E402, F401
     VERIFICADORES,
     _ANAFORA_RE,
     _ARIT_VERBOS,
+    _BEST_OF_N_ABORT,
+    _BEST_OF_N_DEFAULT,
+    _BEST_OF_N_MAX,
+    _CALC_JSON_SCHEMA,
     _CALCULATION_HINTS,
     _CALC_SYS,
     _CONT_OPS,
@@ -98,10 +102,12 @@ from _gateway_verifiers import (  # noqa: E402, F401
     _NUMBER_WORDS,
     _NUM_PALABRAS,
     _accept_legacy_user_keyword,
+    _best_of_n_config,
     _calculation_continuation,
     _count_verifier,
     _decompose_calculation,
     _forward_llm,
+    _generate_candidates,
     _has_number,
     _legacy_NUM_PALABRAS,
     _legacy_parece_conteo_letras,
@@ -117,8 +123,11 @@ from _gateway_verifiers import (  # noqa: E402, F401
     _register_verifier,
     _resolve_anaphora,
     _synthetic_response,
+    _structured_json_format,
     _verify_response,
     _write_monitor,
+    best_of_n_calculation,
+    best_of_n_verify,
     execute_skill,
     extract_facts,
     resolve_calculation,
@@ -251,7 +260,10 @@ def _last_user_text(body, window=1):
 
 
 def _inject_memory(body, ctx):
-    """Injects the memory block as a system message (or prepends it to the existing system)."""
+    """Injects the memory block as a system message (or prepends it to the existing system).
+
+    Kept for backward compatibility. `chat_completions` now assembles the final system[0] via
+    `_assemble_system` (byte-stable head first, volatile blocks last)."""
     b = dict(body)
     msgs = [dict(m) for m in (b.get("messages") or [])]
     if msgs and msgs[0].get("role") == "system":
@@ -259,6 +271,45 @@ def _inject_memory(body, ctx):
         msgs[0] = {"role": "system", "content": ctx + ("\n\n" + prev if prev else "")}
     else:
         msgs.insert(0, {"role": "system", "content": ctx})
+    b["messages"] = msgs
+    return b
+
+
+def _extract_client_system(body):
+    """Returns the client's own system message (str or None), if the request already carries one."""
+    msgs = body.get("messages") or []
+    if msgs and msgs[0].get("role") == "system":
+        return str(msgs[0].get("content", ""))
+    return None
+
+
+def _assemble_system(body, memory_block, volatile_blocks):
+    """Assembles the single system[0] for KV-cache-stable injection.
+
+    Layout: STABLE_HEAD + fixed separator + memory block (deterministically ordered facts) + the
+    per-turn volatile blocks (attachment, mcp, chunks, semantic, skill) at the END, with the
+    client's own system prompt (if any) as the tail.
+
+    When there is NOTHING to inject (e.g. the `extract_facts` structured path supplies its own
+    system prompt), the request is returned unchanged so that prompt is not polluted.
+    """
+    import memory_context as MC
+    blocks = []
+    if memory_block:
+        blocks.append(memory_block)
+    blocks.extend(v for v in volatile_blocks if v)
+    if not blocks:
+        return body
+    client_system = _extract_client_system(body)
+    parts = [MC.stable_head(), MC.MEMORY_SEPARATOR] + blocks
+    if client_system:
+        parts.append(client_system)
+    content = "\n\n".join(p for p in parts if p)
+    msgs = [dict(m) for m in (body.get("messages") or [])]
+    if msgs and msgs[0].get("role") == "system":
+        msgs = msgs[1:]
+    msgs.insert(0, {"role": "system", "content": content})
+    b = dict(body)
     b["messages"] = msgs
     return b
 
@@ -424,13 +475,18 @@ def chat_completions(body):
         raise GatewayError("'model' is required in the request", status=400)
     user = body.get("usuario") or ""
     alcance = body.get("alcance") or "privado"
+    # Injected context, split into a byte-stable memory block (facts, ordered deterministically)
+    # and per-turn volatile blocks (attachment, mcp, chunks, semantic, skill) that go at the END of
+    # system[0]. Assembled once via `_assemble_system` right before the LLM call.
+    memory_block = None
+    volatile_blocks = []
 
     # Attached documents (PDF): text already extracted by the dashboard. Injected as document
     # context (NOT memory) BEFORE recall, so the LLM answers about the attachment.
     if body.get("attachments"):
         actx = _attachment_block(body["attachments"])
         if actx:
-            body = _inject_memory(body, actx)
+            volatile_blocks.append(actx)
 
     # MCP grounding (M4): governed external tool results injected BEFORE the LLM call as UNVERIFIED
     # evidence. Distinct from memory (the user's own data) and orthogonal to `hcma_memory`. Because
@@ -443,7 +499,7 @@ def chat_completions(body):
         import memory_context as MC
         blk = MC.mcp_block(mcp_evidence)
         if blk:
-            body = _inject_memory(body, blk)
+            volatile_blocks.append(blk)
             mcp_grounded = True
             mcp_summary = [
                 {"server_id": (e or {}).get("server_id"), "tool": (e or {}).get("tool"),
@@ -530,7 +586,7 @@ def chat_completions(body):
                 resp["procedencia"] = "recall_held"
                 resp["hcma_egress"] = egress_info
                 return resp
-            body = _inject_memory(body, MC.entity_block(alias_res, inject))
+            memory_block = MC.entity_block(alias_res, inject)
             facts = alias_res["facts"]
             tier = "verified"
             entity_alias = {"surface": alias_res["surface"], "entidad": alias_res["entidad"],
@@ -573,9 +629,9 @@ def chat_completions(body):
                     resp["hcma_egress"] = egress_info
                     return resp
                 if tier == "claimed":
-                    body = _inject_memory(body, MC.claimed_block(inject, usuario=user or None))
+                    memory_block = MC.claimed_block(inject, usuario=user or None)
                 else:
-                    body = _inject_memory(body, MC.context_block(inject))
+                    memory_block = MC.context_block(inject)
             else:
                 # (B) recuperación semántica OPCIONAL (HCMA_SEMANTIC_NOHIT; off por defecto):
                 # ofrece hechos vigentes (authority=1) semánticamente cercanos como contexto
@@ -588,8 +644,10 @@ def chat_completions(body):
                     inject = _egress_facts(sem_facts, base, provider)
                     egress_info = {"injected": len(inject), "held": len(sem_facts) - len(inject),
                                    "semantic": True}
-                    body = _inject_memory(body,
-                                          MC.semantic_block(inject) if inject else MC.no_memory_block())
+                    if inject:
+                        volatile_blocks.append(MC.semantic_block(inject))
+                    else:
+                        memory_block = MC.no_memory_block()
                 else:
                     # CORTEX (P0): if the hippocampus has no facts, look up CHUNKS of ingested
                     # documents/books (external knowledge). First a DETERMINISTIC lookup by reference
@@ -607,17 +665,27 @@ def chat_completions(body):
                             return resp
                     chunks = MC.search_chunks(q, top_k=5)
                     if chunks:
-                        body = _inject_memory(body, MC.chunks_block(chunks))
+                        volatile_blocks.append(MC.chunks_block(chunks))
                         egress_info = {"injected": 0, "held": 0, "chunks": len(chunks)}
                     else:
-                        body = _inject_memory(body, MC.no_memory_block())
+                        memory_block = MC.no_memory_block()
                         egress_info = {"injected": 0, "held": 0}
 
     # Calculation router: if the query looks like a calculation and memory did not answer it, try the
     # DETERMINISTIC calculator (the LLM decomposes, execution is safe AST + verified persistence with
     # lineage). If it is not a calculation or fails, continue with the generic LLM.
     if _looks_like_calculation(q):
-        calc = resolve_calculation(q, model, usuario=user, alcance=alcance)
+        calc = None
+        # Best-of-N (Tramo 2b): el gateway genera N candidatos y valida el primero verificado en
+        # sandbox (read-only). El ganador se persiste por el MISMO camino determinista de abajo
+        # (staging → promote_batch del Monitor; el gateway nunca escribe verified=1).
+        bon_n, _ = _best_of_n_config()
+        if bon_n > 0:
+            won = best_of_n_calculation(q, model, user=user, alcance=alcance)
+            if won.get("ok") and isinstance(won.get("spec"), dict):
+                calc = resolve_calculation(q, model, usuario=user, alcance=alcance, spec=won["spec"])
+        if not (calc and calc.get("ok")):
+            calc = resolve_calculation(q, model, usuario=user, alcance=alcance)
         if calc.get("ok"):
             resp = _synthetic_response(model, calc["texto"])
             resp["origen"] = "calculator"
@@ -657,7 +725,7 @@ def chat_completions(body):
             return resp
         sb = MC.skill_block(sk_id, "explicito")
         if sb:
-            body = _inject_memory(body, sb)
+            volatile_blocks.append(sb)
             hcma_skill = {"id": sk_id, "nivel": "explicito"}
     elif use_memory and body.get("crear_skill"):
         r = _write_monitor({"tipo": "crear_skill", "contexto": q})
@@ -707,7 +775,7 @@ def chat_completions(body):
                 return resp
             sb = MC.skill_block(sk[1], sk[2])
             if sb:
-                body = _inject_memory(body, sb)
+                volatile_blocks.append(sb)
                 hcma_skill = {"id": sk[1], "nivel": sk[2]}
             else:
                 # The router pointed at a skill but it is NOT registered in the store (no spec).
@@ -753,6 +821,7 @@ def chat_completions(body):
     if not key and not local_enabled:
         raise GatewayError("LLM is not configured (API key missing from the panel)", status=400)
 
+    body = _assemble_system(body, memory_block, volatile_blocks)
     resp, veredicto, intentos = _llm_with_verification(base, key, provider, body, model, q)
 
     # Agotado sin verificar: NO entregar la candidata alucinada (paper 1: el script es la autoridad).

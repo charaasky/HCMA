@@ -75,6 +75,8 @@ ALLOWED_SKIP_PATTERNS = (
     "api_key",
     "mldsa",          # ML-DSA (cryptography<45)
     "ml-dsa",
+    "llguidance",      # structured output (json_schema) live: requiere binario llama-server + tag con llguidance
+    "llama-server",    # verificación live del binario de inferencia local (ausente en CI)
     ".deps",          # dependencia faltante en .deps
     "dependencia",
 )

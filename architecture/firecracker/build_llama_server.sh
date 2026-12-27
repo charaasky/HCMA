@@ -12,6 +12,13 @@
 #
 # El zip debe contener `llama-server` (en build/bin/ o en la raíz); el script lo busca. El URL y
 # el SHA-256 se obtienen de la página de releases de llama.cpp (ggml-org/llama.cpp).
+#
+# Structured output / prompt caching (Tramo 2 del gateway LLM): el gateway envía
+#   response_format={"type":"json_schema",...}  (llguidance en tags recientes de llama.cpp; GBNF
+#   como fallback) y cache_prompt=true (reuso del prefijo de KV-cache).
+# Si el tag descargado incluye llguidance, el binario lo expone en runtime; en tags sin llguidance
+# el gateway degrada a json_object (HCMA_STRUCTURED_JSON=json_object). Verificar el tag antes de
+# fijar URL/SHA-256: no hay flag de compilación en este script (usa binario precompilado).
 set -eu
 
 if [ "$(id -u)" -ne 0 ]; then

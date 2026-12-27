@@ -608,12 +608,46 @@ def _get_json(url, headers, base):
     return _json_ok(rbody, trace)
 
 
+def _cache_info(raw):
+    """Extracts prompt-cache metrics from a raw provider response (or None).
+
+    llama-server (llama.cpp): `timings.cache_n` (tokens servidos desde KV-cache). OpenAI/OpenRouter:
+    `usage.prompt_tokens_details.cached_tokens`. Anthropic: `usage.cache_creation_input_tokens` /
+    `usage.cache_read_input_tokens`. Se captura ANTES de la normalización (que descarta el `usage`
+    crudo) para medir el impacto del prefijo estable (Tramo 2a).
+    """
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    timings = raw.get("timings")
+    if isinstance(timings, dict):
+        for k in ("cache_n", "prompt_n"):
+            if isinstance(timings.get(k), (int, float)):
+                out[k] = timings[k]
+    usage = raw.get("usage")
+    if isinstance(usage, dict):
+        ptd = usage.get("prompt_tokens_details")
+        if isinstance(ptd, dict) and isinstance(ptd.get("cached_tokens"), (int, float)):
+            out["cached_tokens"] = ptd["cached_tokens"]
+        for k in ("cache_creation_input_tokens", "cache_read_input_tokens"):
+            if isinstance(usage.get(k), (int, float)):
+                out[k] = usage[k]
+    return out or None
+
+
 def _forward_openai(base, key, body):
     url = base + "/chat/completions"
     headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
     if "openrouter.ai" in base:
         headers["HTTP-Referer"] = "https://osf.io/vqx95"
         headers["X-Title"] = "HCMA gateway"
+    # llama-server (llama.cpp): habilitá el reuso del prefijo de KV-cache (STABLE_HEAD + sort_facts)
+    # en el chat principal (no solo en _decompose_calculation). El backend reporta `timings.cache_n`,
+    # que _cache_info() expone como `hcma_prompt_cache`. Inofensivo para backends no-locales
+    # (solo se agrega cuando el base es loopback/.local/.internal).
+    if _provider_is_local(base):
+        body = dict(body)
+        body.setdefault("cache_prompt", True)
     return _post(url, headers, body)
 
 
@@ -658,7 +692,7 @@ def _from_openai(raw, model):
     for k in ("reasoning", "reasoning_details"):
         if msg.get(k) is not None:
             message[k] = msg[k]
-    return {
+    out = {
         "id": raw.get("id") or ("chatcmpl-" + uuid.uuid4().hex[:24]),
         "object": "chat.completion",
         "created": int(time.time()),
@@ -670,6 +704,10 @@ def _from_openai(raw, model):
         }],
         "usage": raw.get("usage") or {},
     }
+    cache = _cache_info(raw)
+    if cache:
+        out["hcma_prompt_cache"] = cache
+    return out
 
 
 def _from_anthropic(raw, model):
@@ -678,7 +716,7 @@ def _from_anthropic(raw, model):
     u = raw.get("usage") or {}
     it = u.get("input_tokens", 0)
     ot = u.get("output_tokens", 0)
-    return {
+    out = {
         "id": raw.get("id") or ("chatcmpl-" + uuid.uuid4().hex[:24]),
         "object": "chat.completion",
         "created": int(time.time()),
@@ -687,6 +725,10 @@ def _from_anthropic(raw, model):
                      "finish_reason": "stop"}],
         "usage": {"prompt_tokens": it, "completion_tokens": ot, "total_tokens": it + ot},
     }
+    cache = _cache_info(raw)
+    if cache:
+        out["hcma_prompt_cache"] = cache
+    return out
 
 
 def _forward_google(base, key, body):
@@ -733,7 +775,7 @@ def _from_google(raw, model):
     u = raw.get("usageMetadata") or {}
     it = u.get("promptTokenCount", 0)
     ot = u.get("candidatesTokenCount", 0)
-    return {
+    out = {
         "id": "chatcmpl-hcma-" + uuid.uuid4().hex[:24],
         "object": "chat.completion",
         "created": int(time.time()),
@@ -742,6 +784,10 @@ def _from_google(raw, model):
                      "finish_reason": "stop"}],
         "usage": {"prompt_tokens": it, "completion_tokens": ot, "total_tokens": it + ot},
     }
+    cache = _cache_info(raw)
+    if cache:
+        out["hcma_prompt_cache"] = cache
+    return out
 
 
 def list_models():
