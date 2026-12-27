@@ -153,5 +153,85 @@ def test_e2e_calculator_rejects_escape():
         m.close()
 
 
+# ── end-to-end REAL (sin mock): symbolic_verification.py (sympy) ──────────────────
+def _sym_ev(v, ecuacion, valores):
+    return {"fuente": "verifier:symbolic", "key": "ley",
+            "value": {"ecuacion": ecuacion, "valores": valores},
+            "meta": {}, "resolved_derived_from": {"parent": v}}
+
+
+def test_e2e_symbolic_real():
+    m = _mem()
+    try:
+        v, h = _parent_and_config(m, verifier="verifier:symbolic")
+        # potencia: P = V*I => 220 = 220*1 (coherente)
+        r = verify_deducible(_sym_ev(v, "potencia", {"V": 220, "I": 1, "P": 220}), m)
+        assert r["ok"] is True, r
+        assert r["fuente"] == "verifier:symbolic"
+        assert r["verifier_config_hash"] == h
+        assert len(r["proof_digest"]) == 64
+    finally:
+        m.close()
+
+
+def test_e2e_symbolic_rejects_incoherent():
+    m = _mem()
+    try:
+        v, _ = _parent_and_config(m, verifier="verifier:symbolic")
+        # potencia incoherente: P=999 vs V*I=220 (no cierra en tolerancia)
+        r = verify_deducible(_sym_ev(v, "potencia", {"V": 220, "I": 1, "P": 999}), m)
+        assert r["ok"] is False, r
+    finally:
+        m.close()
+
+
+def test_e2e_symbolic_rejects_malformed_value():
+    m = _mem()
+    try:
+        v, _ = _parent_and_config(m, verifier="verifier:symbolic")
+        # value sin forma {ecuacion,valores} ni lista => fail-closed
+        r = verify_deducible({"fuente": "verifier:symbolic", "key": "ley",
+                              "value": 42, "meta": {},
+                              "resolved_derived_from": {"parent": v}}, m)
+        assert r == {"ok": False, "why": "symbolic_value_invalido"}
+    finally:
+        m.close()
+
+
+# ── end-to-end REAL (sin mock): lean_verifier.py (bwrap + leanchecker) ──────────────
+_LEAN_UNAVAILABLE = {"SANDBOX_NO_DISPONIBLE", "FALTA_HERRAMIENTA",
+                    "AUDITORIA_FALLO", "RECHECK_FALLO", "TIMEOUT"}
+
+
+def test_e2e_lean_real():
+    m = _mem()
+    try:
+        v, h = _parent_and_config(m, verifier="verifier:lean")
+        ev = {"fuente": "verifier:lean", "key": "t_smoke",
+              "value": {"enunciado": "True", "prueba": "trivial", "nombre": "t_smoke"},
+              "meta": {}, "resolved_derived_from": {"parent": v}}
+        r = verify_deducible(ev, m)  # run_verifier_sandbox real (bwrap + lean + leanchecker)
+        if not r["ok"] and r["why"] in _LEAN_UNAVAILABLE:
+            pytest.skip(f"lean toolchain no disponible: {r['why']}")
+        assert r["ok"] is True, r
+        assert r["fuente"] == "verifier:lean"
+        assert r["verifier_config_hash"] == h
+        assert len(r["proof_digest"]) == 64
+    finally:
+        m.close()
+
+
+def test_e2e_lean_rejects_non_dict_value():
+    m = _mem()
+    try:
+        v, _ = _parent_and_config(m, verifier="verifier:lean")
+        # value debe ser el artifacto {enunciado, prueba, nombre}; texto plano => fail-closed
+        r = verify_deducible({"fuente": "verifier:lean", "key": "t", "value": "True",
+                              "meta": {}, "resolved_derived_from": {"parent": v}}, m)
+        assert r == {"ok": False, "why": "lean_artifacto_invalido"}
+    finally:
+        m.close()
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

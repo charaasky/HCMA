@@ -9,6 +9,7 @@ Uso: pytest -q tests/test_verifier_audit.py
 """
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -86,6 +87,20 @@ def test_audit_flags_forged_config_hash_after_trigger_drop():
     r = hcma_audit.audit(path)
     assert any(p["tipo"] == "verifier_config_hash_desconocido" for p in r["problemas"])
     os.remove(path)
+
+
+def test_verifier_config_log_append_only_enforced():
+    """`verifier_config_log` es append-only a nivel de DB: UPDATE y DELETE deben abortar."""
+    m = HCMAMemorySQLite(":memory:")
+    try:
+        m.register_verifier("verifier:calculator", "calc-1", "bwrap", [], author="g")
+        seq = m.conn.execute("SELECT seq FROM verifier_config_log LIMIT 1").fetchone()["seq"]
+        with pytest.raises(sqlite3.IntegrityError):
+            m.conn.execute("UPDATE verifier_config_log SET op='rotate' WHERE seq=?", (seq,))
+        with pytest.raises(sqlite3.IntegrityError):
+            m.conn.execute("DELETE FROM verifier_config_log WHERE seq=?", (seq,))
+    finally:
+        m.close()
 
 
 def test_audit_accepts_rotated_historical_hash():

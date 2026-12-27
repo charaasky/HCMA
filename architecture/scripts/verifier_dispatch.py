@@ -60,26 +60,48 @@ def run_verifier_sandbox(config, ev_view):
 
         elif verifier == "verifier:lean":
             from lean_verifier import lean_connector as _lean
-            # lean_connector(content, name) -> dict con estado/axiomas/recheck. La whitelist de
-            # axiomas del config se valida contra el reporte (axiomas ⊆ config['axioms']).
-            name = (ev_view or {}).get("key") or "teorema"
-            report = _lean((ev_view or {}).get("value") or "", name)
-            if report.get("estado") != "DEMOSTRADO":
+            # lean_connector(artifacto) -> dict; artifacto = {enunciado, prueba, nombre?, contexto?}.
+            # El `value` del evento ES el artifacto completo (enunciado/prueba/nombre), nunca texto
+            # plano: lean_connector valida que `enunciado`/`contexto` vengan de fuente confiable y
+            # solo `prueba` sea no-confiable. La whitelist del config se valida contra el reporte.
+            artifacto = (ev_view or {}).get("value")
+            if not isinstance(artifacto, dict):
+                return (False, "lean_artifacto_invalido", None)
+            report = _lean(artifacto)
+            if not report.get("ok"):
                 return (False, report.get("estado") or "lean_failed", None)
             axiomas = set(report.get("axiomas") or [])
             whitelist = set(config.get("axioms") or [])
             if not axiomas.issubset(whitelist):
                 return (False, "axiomas_no_permitidos", None)
-            artifact = {"hash_lean": report.get("hash_lean"), "axiomas": sorted(axiomas)}
+            obs = report.get("observables") or {}
+            artifact = {"hash_enunciado": obs.get("hash_enunciado"),
+                        "hash_prueba": obs.get("hash_prueba"),
+                        "hash_contexto": obs.get("hash_contexto"),
+                        "axiomas": sorted(axiomas)}
 
         elif verifier == "verifier:symbolic":
-            from symbolic_verification import verify as _sym
-            # verify(value) -> (ok, detalle). Ecuaciones sympy cerradas (determinista).
+            from symbolic_verification import verify_ecuaciones as _sym
+            # value = {"ecuacion": name, "valores": {k:v}} (una ley) o lista [(name, {k:v})].
+            # verify_ecuaciones sustituye los valores propuestos y verifica la igualdad simbólica
+            # en tolerancia (una ley física cerrada). Sin ecuaciones => no hay verificación.
             value = (ev_view or {}).get("value")
-            ok, detalle = _sym(value)
-            if not ok:
-                return (False, detalle or "symbolic_failed", None)
-            artifact = {"detalle": detalle}
+            if isinstance(value, dict) and "ecuacion" in value:
+                ecuaciones = [(value["ecuacion"], value.get("valores") or {})]
+            elif isinstance(value, list):
+                ecuaciones = [(n, v) for n, v in value]
+            else:
+                return (False, "symbolic_value_invalido", None)
+            if not ecuaciones:
+                return (False, "symbolic_value_invalido", None)
+            r = _sym(ecuaciones)
+            if not r.get("todas_ok"):
+                detalle = "; ".join(
+                    res.get("detalle", "?")
+                    for _, res in sorted(r.get("resultados", {}).items())
+                    if not res.get("ok")) or "symbolic_failed"
+                return (False, detalle, None)
+            artifact = {"resultados": r.get("resultados")}
 
         else:
             return (False, "unknown_verifier", None)
