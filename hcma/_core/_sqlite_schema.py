@@ -357,13 +357,14 @@ class _SQLiteSchemaMixin:
             DELETE FROM facts_fts_admin WHERE rowid = OLD.version;
         END;
         -- ── Carril 2: triggers de quarantine_votes / veto_tombstones (I11 intacto) ──
-        -- Peso +1 en WHITELIST fail-closed: un voto +1 solo se acepta si independence_class es una
-        -- fuente `source:*` ACTIVA en preregistered_sources o un verificador `verifier:*` ACTIVO en
-        -- verifier_config (espejo DB de independenceWeight de HCMA.lean: peso 1 SOLO para
-        -- source:*/verifier:*). Cualquier otro string (agent/observed/chat/mcp/forecast/resp/…) se
-        -- rechaza, y una clase revocada deja de poder votar +1 (no es lista negra).
+        -- Whitelist fail-closed para TODO voto (±1): una clase solo puede votar (tanto +1 como -1)
+        -- si es una fuente `source:*` ACTIVA en preregistered_sources o un verificador `verifier:*`
+        -- ACTIVO en verifier_config (espejo DB de independenceWeight de HCMA.lean: peso 1 SOLO para
+        -- source:*/verifier:*). Cualquier otro string (agent/observed/chat/mcp/forecast/resp/…) o
+        -- una clase revocada/desconocida se rechaza. Un -1 de fuente no confiable no puede plantear
+        -- tombstones de 90d (la autoridad del veto es de la clase registrada, no del contenido).
         CREATE TRIGGER IF NOT EXISTS quarantine_votes_weight_bi BEFORE INSERT ON quarantine_votes
-        WHEN NEW.vote = 1 BEGIN
+        BEGIN
             SELECT CASE
                 WHEN NEW.independence_class LIKE 'source:%'
                      AND EXISTS (SELECT 1 FROM preregistered_sources
@@ -373,7 +374,7 @@ class _SQLiteSchemaMixin:
                      AND EXISTS (SELECT 1 FROM verifier_config
                                  WHERE verifier = NEW.independence_class AND status = 'active')
                      THEN NULL
-                ELSE RAISE(ABORT, 'weight-0 or inactive independence_class cannot emit +1 (whitelist: active source:*/verifier:*)')
+                ELSE RAISE(ABORT, 'inactive/untrusted independence_class cannot vote (whitelist: active source:*/verifier:*)')
             END;
         END;
         -- Votos inmutables: un voto emitido no se puede mutar (UPDATE) — evita re-clasificar la

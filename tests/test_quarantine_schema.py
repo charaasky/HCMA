@@ -158,6 +158,21 @@ def test_inactive_or_unknown_class_cannot_vote_plus_one():
         m.close()
 
 
+def test_untrusted_cannot_emit_negative_vote():
+    m = _mem()
+    try:
+        _insert_staging(m, 1)
+        # un -1 de fuente no confiable o clase no registrada NO puede plantar tombstones de 90d
+        for cls in ("chat:usuario", "mcp:tool:x", "forecast:drift:x", "resp:x", "agent", "observed"):
+            with pytest.raises(sqlite3.IntegrityError):
+                _vote(m, 1, f"h-{cls}", cls, -1)
+        # ni una clase desconocida (no registrada) puede vetar
+        with pytest.raises(sqlite3.IntegrityError):
+            _vote(m, 1, "h-unknown", "verifier:foo", -1)
+    finally:
+        m.close()
+
+
 # ── inmutabilidad de votos y tombstones ───────────────────────────────────────────
 def test_quarantine_votes_immutable():
     m = _mem()
