@@ -22,6 +22,49 @@ if SCRIPTS not in sys.path:
 
 MEMORY_DB = os.environ.get("HCMA_DASH_MEMORY_DB", "")
 
+# ── Prefijo estable (KV-cache / prompt caching) ───────────────────────────────
+# La cabeza del system[0] debe ser BYTE-ESTABLE entre turnos: reglas fijas que no varían por
+# turno (privacy guard + regla de conocimiento general + reglas de grounding/formato). Todo lo
+# volátil (attachment, mcp, chunks, semantic, skill) va SIEMPRE al final, y los hechos de memoria
+# se ordenan determinísticamente (sort_facts), para que el prefijo de KV-cache se reutilice.
+STABLE_HEAD = (
+    "You are HCMA's assistant with read access to the user's private HCMA memory. Relevant "
+    "facts (with provenance) are provided below when available.\n"
+    "\n"
+    "Anti-hallucination rules (fixed):\n"
+    "(1) Use the EXACT terms in the facts, including names, nicknames and values; do not "
+    "correct, translate or change their spelling.\n"
+    "(2) Do not add personal information absent from the provided facts.\n"
+    "(3) If the request asks for something not listed, say you do not know rather than "
+    "inventing it.\n"
+    "\n"
+    "For personal information about the user (such as family or pets) that is not in the "
+    "provided facts, say you do not know; do not guess or mention other personal information "
+    "from the conversation. For general-knowledge questions or questions about yourself, answer "
+    "normally and clarify at the end that the answer is general knowledge not verified against "
+    "the user's HCMA memory."
+)
+
+# Separador fijo entre la cabeza estable y el bloque de memoria/contexto (se une con \n\n).
+MEMORY_SEPARATOR = "--- CONTEXT ---"
+
+
+def stable_head():
+    """Byte-stable head of the injected system message (constant, no per-turn variation)."""
+    return STABLE_HEAD
+
+
+def sort_facts(facts):
+    """Deterministic ordering of facts by (key, version).
+
+    FTS5 returns facts ordered by bm25 score, which is NOT stable across turns (and can change
+    with corpus size). Sorting by (key, version) makes the injected memory block byte-stable when
+    the underlying facts do not change, so the KV-cache prefix is reusable.
+    """
+    if not facts:
+        return []
+    return sorted(facts, key=lambda f: (str(f.get("key") or ""), f.get("version") or 0))
+
 
 def _mem_error(exc):
     """Log a memory access failure (open/search) so it is NOT silently confused with
@@ -104,14 +147,10 @@ def context_block(facts):
         "These are VERIFIED facts the user already shared and stored in their HCMA memory. "
         "They are the user's own data, not private information about third parties. "
         "Use them to answer directly.",
-        "Anti-hallucination rules: (1) use the EXACT terms in the facts, including names, "
-        "nicknames and values; do not correct, translate or change their spelling; (2) do not add "
-        "personal information absent from this list; (3) if the request asks for something not "
-        "listed here, say you do not know rather than inventing it.",
         "",
         "Current facts (with provenance):",
     ]
-    for f in facts:
+    for f in sort_facts(facts):
         lines.append("- %s = %s [source: %s]" % (_visible_key(f["key"]), _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
@@ -147,7 +186,7 @@ def claimed_block(facts, user=None):
         "",
         "User claims (unverified):",
     ]
-    for f in facts:
+    for f in sort_facts(facts):
         author = _fact_author(f)
         ajeno = (_alcance(f) == "publico" and user and author and author != user)
         lines.append("- %s = %s [source: %s%s]" % (
@@ -159,16 +198,10 @@ def claimed_block(facts, user=None):
 def no_memory_block():
     """System message for when there are NO relevant facts in memory (general question).
 
-    Only requires "I don't know" for PERSONAL data; for everything else (general knowledge, or about
-    the assistant itself such as "what model are you") it lets the LLM answer normally, without
-    guessing the user's personal data, and mark its response as unverified general knowledge."""
-    return (
-        "There are no personal facts about the user in memory for this request. If the request "
-        "concerns the user's personal information, such as family or pets, say you do not know; "
-        "do not guess or mention other personal information from the conversation. For a general "
-        "question or a question about yourself, answer normally and clarify at the end that the "
-        "answer is general knowledge not verified against the user's HCMA memory."
-    )
+    The privacy guard + general-knowledge rule now live in `STABLE_HEAD` (byte-stable), so this
+    block is only the 'no facts' marker; it must not repeat the full rules (avoid duplicated,
+    drifting guidance)."""
+    return "No personal facts about the user are available in memory for this request."
 
 
 # ── Recuperación semántica OPCIONAL para NO_HIT (módulo B) ───────────────────
@@ -190,7 +223,7 @@ def semantic_block(facts):
         "",
         "Semantically-close facts (advisory, not a lexical match):",
     ]
-    for f in facts:
+    for f in sort_facts(facts):
         lines.append("- %s = %s [source: %s]" % (_visible_key(f["key"]), _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
@@ -579,7 +612,7 @@ def entity_block(res, facts=None):
     facts = facts if facts is not None else (res.get("facts") or [])
     lines = ["[VERIFIED MEMORY · entity=%s (alias: %s) · complete=%s]"
              % (entity, surface, "true" if complete else "false")]
-    for f in facts:
+    for f in sort_facts(facts):
         lines.append("%s = %s" % (_visible_key(f["key"]), _val(f.get("value"))))
     if complete:
         lines.append("[END · These are ALL facts for this entity. If the requested item is absent, "

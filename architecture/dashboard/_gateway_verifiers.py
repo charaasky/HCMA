@@ -341,16 +341,70 @@ _CALC_SYS = (
     "6. Si el resultado es adimensional (sin unidad), `unit` es la cadena vacía \"\" (nunca un número como 1, ni 'adimensional' ni '-')."
 )
 
+# Esquema JSON de la salida del descomponedor (estructurada, no ejecutada). Se usa en
+# `response_format` (json_schema / llguidance) para que el LLM emita JSON válido sin decidir
+# en chat libre. Las claves de `inputs` son arbitrarias, así que se permite `additionalProperties`.
+_CALC_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "es_calculo": {"type": "boolean"},
+        "inputs": {"type": "object", "additionalProperties": True},
+        "formulas": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "expr": {"type": "string"},
+                    "unit": {"type": "string"},
+                },
+                "required": ["name", "expr"],
+                "additionalProperties": True,
+            },
+        },
+    },
+    "required": ["es_calculo", "formulas"],
+    "additionalProperties": True,
+}
 
-def _decompose_calculation(query, model):
+
+def _structured_json_format(name, schema, prefer_schema=False):
+    """`response_format` para una salida JSON estructurada (compatible OpenAI).
+
+    Política:
+      - `HCMA_STRUCTURED_JSON=json_schema` fuerza `json_schema` (llguidance / structured outputs).
+      - `HCMA_STRUCTURED_JSON=json_object` fuerza el fallback amplio `json_object`.
+      - por defecto, `json_schema` SOLO para llama-server (`prefer_schema=True`, donde llguidance/GBNF
+        aceptan esquemas no estrictos con claves arbitrarias); el resto de backends (OpenAI/OpenRouter)
+        exigen `strict:true` en `json_schema`, incompatible con inputs de nombres arbitrarios, así que
+        se usa `json_object` (que ya fuerza JSON válido sin romper el request).
+    """
+    mode = os.environ.get("HCMA_STRUCTURED_JSON", "").strip().lower()
+    if mode == "json_object":
+        return {"type": "json_object"}
+    if mode == "json_schema":
+        return {"type": "json_schema", "json_schema": {"name": name, "schema": schema}}
+    if prefer_schema:
+        return {"type": "json_schema", "json_schema": {"name": name, "schema": schema}}
+    return {"type": "json_object"}
+
+
+def _decompose_calculation(query, model, temperature=0.0):
     """LLM decomposes the query into a spec {es_calculo, inputs, formulas}. Returns dict or None.
 
     Provider-agnostic: Google (generateContent), Anthropic (messages) and OpenAI-compatible. The
-    EXECUTION (AST calculator) is deterministic and does not depend on the provider."""
+    EXECUTION (AST calculator) is deterministic and does not depend on the provider. Structured
+    output (`response_format`) is requested on the OpenAI-compatible path; `cache_prompt` is set for
+    llama-server so the Best-of-N prefix is reused (KV-cache)."""
     base, key, provider = _gw()._conn()
-    body = {"model": model, "temperature": 0.0,
+    body = {"model": model, "temperature": temperature,
             "messages": [{"role": "system", "content": _CALC_SYS},
-                         {"role": "user", "content": query}]}
+                         {"role": "user", "content": query}],
+            "response_format": _structured_json_format(
+                "hcmacalc", _CALC_JSON_SCHEMA, prefer_schema=(provider == "local"))}
+    if provider == "local":
+        # llama-server (llama.cpp): reutilizá el prefijo de KV-cache entre candidatos.
+        body["cache_prompt"] = True
     try:
         if _is_google(base, provider):
             resp = _from_google(_gw()._forward_google(base, key, body), model)
@@ -433,35 +487,40 @@ def _accept_legacy_user_keyword(function):
 
 
 @_accept_legacy_user_keyword
-def resolve_calculation(query, model, user="", alcance="privado"):
+def resolve_calculation(query, model, user="", alcance="privado", spec=None):
     """DETERMINISTIC calculation router. Returns {ok, texto, hechos} or {ok:False, razon}.
 
     The LLM ONLY decomposes (inputs + formulas); EXECUTION is deterministic (calculator.compute_in_subprocess, safe
     AST evaluator) and the inputs/results are persisted as verified facts with lineage (source
     calculator, derived_from → inputs). It remains auditable.
 
+    `spec` (optional): a pre-decomposed spec {es_calculo, inputs, formulas} already produced by
+    the Best-of-N verifier. When provided, the LLM decomposition / continuation / anaphora steps are
+    skipped and this spec is executed + persisted directly.
+
     Alcance (dictamen Fable #6): `privado` (default) antepone `u:<dueño>:` a inputs y resultados."""
     import calculator as CALC
     import sqlite_memory as SM
-    if _looks_like_code(query):
-        return {"ok": False, "razon": "parece_codigo"}
-    prev = _LAST_CALCULATION.get(user) if user else None
-    cont = _calculation_continuation(query)
-    if cont:
-        if prev:
-            spec = {"inputs": {"previo": prev["value"]},
-                    "formulas": [{"name": "resultado",
-                                  "expr": f"previo {cont[0]} {cont[1]}", "unit": ""}]}
+    if spec is None:
+        if _looks_like_code(query):
+            return {"ok": False, "razon": "parece_codigo"}
+        prev = _LAST_CALCULATION.get(user) if user else None
+        cont = _calculation_continuation(query)
+        if cont:
+            if prev:
+                spec = {"inputs": {"previo": prev["value"]},
+                        "formulas": [{"name": "resultado",
+                                      "expr": f"previo {cont[0]} {cont[1]}", "unit": ""}]}
+            else:
+                # "menos 25?" sin resultado previo es ambiguo: no se descompone como "-25".
+                return {"ok": False, "razon": "no_es_calculo"}
         else:
-            # "menos 25?" sin resultado previo es ambiguo: no se descompone como "-25".
-            return {"ok": False, "razon": "no_es_calculo"}
-    else:
-        # natural anaphora ("that added to 21 minus 2"): substitute the reference with the previous
-        # value and let the LLM decomposer build the full expression.
-        q2 = _resolve_anaphora(query, prev["value"]) if prev else query
-        spec = _gw()._decompose_calculation(q2, model)
-        if not isinstance(spec, dict) or not spec.get("es_calculo"):
-            return {"ok": False, "razon": "no_es_calculo"}
+            # natural anaphora ("that added to 21 minus 2"): substitute the reference with the previous
+            # value and let the LLM decomposer build the full expression.
+            q2 = _resolve_anaphora(query, prev["value"]) if prev else query
+            spec = _gw()._decompose_calculation(q2, model)
+            if not isinstance(spec, dict) or not spec.get("es_calculo"):
+                return {"ok": False, "razon": "no_es_calculo"}
     formulas = spec.get("formulas") or []
     if not formulas:
         return {"ok": False, "razon": "sin_formulas"}
@@ -511,6 +570,179 @@ def resolve_calculation(query, model, user="", alcance="privado"):
                                     "name": results[-1]["name"]}
     return {"ok": True, "texto": "\n".join(lines), "hechos": facts,
             "formulas": results}
+
+
+# ── Best-of-N (Tramo 2b) ───────────────────────────────────────────────────────
+# El gateway (plano NO confiable) genera N candidatos y valida cada uno en sandbox contra una
+# conexión READ-ONLY al store (respetando `verifier_config` activo, pin e isolation fail-closed,
+# SIN escribir en facts). La promoción canónica sigue yendo por staging → promote_batch del Monitor
+# (I11 intacto: el gateway nunca escribe verified=1). Vive en el gateway, nunca en el Monitor.
+
+_BEST_OF_N_DEFAULT = 3
+_BEST_OF_N_MAX = 5
+
+# Errores de GOBERNANZA/política: un candidato distinto NUNCA los arregla → abortar sin reintento
+# (a diferencia de un fallo de contenido/sandbox, que sí justifica probar el siguiente candidato).
+_BEST_OF_N_ABORT = frozenset({
+    "verifier_not_active",
+    "verifier_isolation_reject",
+    "verifier_pin_no_coincide",
+    "axiomas_no_permitidos",
+    "isolation_no_soportado",
+    "unknown_verifier",
+    "missing_verifier_source",
+})
+
+
+def _best_of_n_config():
+    """Lee (n, timeout_s) de Best-of-N. `off`/`0` desactiva; default 3, tope 5.
+
+    HCMA_BEST_OF_N: entero 1..5 (default 3) o 'off'/'0' para desactivar.
+    HCMA_BEST_OF_N_TIMEOUT: timeout global en segundos (default 30)."""
+    raw = os.environ.get("HCMA_BEST_OF_N", str(_BEST_OF_N_DEFAULT)).strip().lower()
+    if raw in ("", "off", "0", "false", "no"):
+        return 0, 0.0
+    try:
+        n = int(raw)
+    except ValueError:
+        n = _BEST_OF_N_DEFAULT
+    n = max(1, min(n, _BEST_OF_N_MAX))
+    try:
+        timeout = float(os.environ.get("HCMA_BEST_OF_N_TIMEOUT", "30"))
+    except ValueError:
+        timeout = 30.0
+    return n, timeout
+
+
+def best_of_n_verify(candidates, verify_fn, n=3, timeout=30.0):
+    """Bucle Best-of-N puro (sin I/O de LLM): valida candidatos hasta el primero válido.
+
+    verify_fn(ev_view) -> {"ok": True, ...} | {"ok": False, "why": str}.
+
+    Reglas:
+      - early-exit en el primer `ok` (devuelve el resultado verificado + `intentos`).
+      - ABORTA de inmediato ante un error de gobernanza (`why` en `_BEST_OF_N_ABORT`): reintentar
+        un candidato distinto nunca lo arregla.
+      - fallo de contenido/sandbox (`verifier_sandbox_error`, `lean_failed`, ...) → siguiente candidato.
+      - tope duro de `n` candidatos y timeout global de pared.
+
+    Devuelve {ok, ...} (éxito) o {ok:False, why, intentos, abort, t_ms}.
+    """
+    t0 = time.monotonic()
+    cands = list(candidates or [])[:max(1, n)]
+    for i, ev in enumerate(cands, start=1):
+        if timeout and (time.monotonic() - t0) > timeout:
+            return {"ok": False, "why": "best_of_n_timeout", "intentos": i - 1,
+                    "abort": False, "t_ms": round((time.monotonic() - t0) * 1000.0, 2)}
+        try:
+            r = verify_fn(ev)
+        except Exception as e:
+            r = {"ok": False, "why": "best_of_n_verify_error: %s" % type(e).__name__}
+        if not isinstance(r, dict):
+            r = {"ok": False, "why": "best_of_n_bad_result"}
+        if r.get("ok"):
+            r["intentos"] = i
+            r["best_of_n"] = True
+            r["t_ms"] = round((time.monotonic() - t0) * 1000.0, 2)
+            return r
+        why = r.get("why") or "verifier_failed"
+        if why in _BEST_OF_N_ABORT:
+            return {"ok": False, "why": why, "intentos": i, "abort": True,
+                    "t_ms": round((time.monotonic() - t0) * 1000.0, 2)}
+    return {"ok": False, "why": "best_of_n_exhausted", "intentos": len(cands),
+            "abort": False, "t_ms": round((time.monotonic() - t0) * 1000.0, 2)}
+
+
+def _generate_candidates(query, model, n):
+    """Genera hasta `n` candidatos de descomposición distintos (LLM, JSON estructurado).
+
+    Deduplica por JSON canónico y descarta None/`es_calculo=False`/inválidos. El LLM sigue siendo
+    NO confiable: estos candidatos solo se validan en sandbox, nunca se promueven sin verificación.
+    """
+    out = []
+    seen = set()
+    for i in range(n):
+        temperature = min(0.7, round(0.0 + i * 0.25, 2))
+        try:
+            spec = _decompose_calculation(query, model, temperature=temperature)
+        except Exception:
+            spec = None
+        if not isinstance(spec, dict) or not spec.get("es_calculo"):
+            continue
+        key = json.dumps(spec, sort_keys=True, ensure_ascii=False, default=str)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(spec)
+    return out
+
+
+def _calculator_verify(ev, mem):
+    """Resuelve la config activa + corre el sandbox del verificador calculator (read-only).
+
+    No es `verify_deducible` completo: Best-of-N valida candidatos de cálculo con inputs literales
+    (sin `derived_from` de hechos canónicos), así que no aplica el chequeo de linaje del Monitor;
+    sí mantiene el aislamiento de autoridad (config SOLO de SQLite) y el fail-closed de isolation/pin.
+    """
+    from verifier_dispatch import run_verifier_sandbox
+    config = mem.active_verifier("verifier:calculator")
+    if config is None:
+        return {"ok": False, "why": "verifier_not_active"}
+    if config.get("isolation") == "reject":
+        return {"ok": False, "why": "verifier_isolation_reject"}
+    ok, digest, artifact, isolation = run_verifier_sandbox(config, ev)
+    if not ok:
+        return {"ok": False, "why": digest or "verifier_failed"}
+    return {"ok": True, "fuente": "verifier:calculator", "proof_digest": digest,
+            "verifier_config_hash": config["config_hash"], "isolation": isolation,
+            "artifact": artifact}
+
+
+def best_of_n_calculation(query, model, user="", alcance="privado", mem=None):
+    """Best-of-N (carril calculator): genera N candidatos y devuelve el primero verificado.
+
+    READ-ONLY: no escribe en facts. Devuelve el spec ganador para que el caller lo persista por el
+    camino determinista (`resolve_calculation(..., spec=...)` → staging → promote_batch).
+
+    Devuelve {"ok": True, "spec": {...}, "resultados": [...], "intentos", ...} o
+             {"ok": False, "why": ..., "abort": bool}.
+    """
+    n, timeout = _best_of_n_config()
+    if n <= 0:
+        return {"ok": False, "why": "best_of_n_disabled", "abort": False}
+    close_after = False
+    if mem is None:
+        try:
+            import memory_context as MC
+            if not MC.MEMORY_DB or not os.path.exists(MC.MEMORY_DB):
+                return {"ok": False, "why": "best_of_n_no_store", "abort": False}
+            from sqlite_memory import HCMAMemorySQLite
+            mem = HCMAMemorySQLite(MC.MEMORY_DB, create_schema=False, read_only=True)
+            close_after = True
+        except Exception as e:
+            return {"ok": False, "why": "best_of_n_no_store: %s" % type(e).__name__, "abort": False}
+    try:
+        # fail-closed ANTES de gastar llamadas de LLM: sin config activa no hay nada que validar.
+        config = mem.active_verifier("verifier:calculator")
+        if config is None:
+            return {"ok": False, "why": "verifier_not_active", "abort": True}
+        if config.get("isolation") == "reject":
+            return {"ok": False, "why": "verifier_isolation_reject", "abort": True}
+        candidates = _generate_candidates(query, model, n)
+        if not candidates:
+            return {"ok": False, "why": "best_of_n_no_candidates", "abort": False}
+        ev_views = [{"fuente": "verifier:calculator",
+                     "value": {"inputs": c.get("inputs") or {}, "formulas": c.get("formulas") or []}}
+                    for c in candidates]
+        res = best_of_n_verify(ev_views, lambda ev: _calculator_verify(ev, mem), n=n, timeout=timeout)
+        if not res.get("ok"):
+            return res
+        idx = res["intentos"] - 1
+        res["spec"] = candidates[idx]
+        return res
+    finally:
+        if close_after:
+            mem.close()
 
 
 def execute_skill(skill_id, spec, memory=None):
