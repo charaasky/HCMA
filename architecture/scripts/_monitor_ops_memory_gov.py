@@ -557,3 +557,53 @@ class _MonitorMemoryGovOpsMixin:
             return {"ok": False, "detalle": str(e)}
         return {"ok": True, "key": key, "ejecutada": True}
 
+    # ── Carril determinista: whitelist gobernada de verificadores no-LLM ──
+    # Alta/rotación/revocación SOLO por gobernanza (GOVERNANCE_OPS). El autor es el usuario
+    # autenticado (no el session_id). El agente (propuesta_write) jamás alcanza estas ops ni puede
+    # declarar verified=1/proof_digest/verifier_config_hash (el monitor deriva la fuente).
+    def _op_register_verifier(self, op, session_id=None):
+        verifier = op.get("verifier")
+        pin = op.get("pin")
+        isolation = op.get("isolation", "reject")  # fail-closed por defecto
+        axioms = op.get("axioms", [])
+        author = op.get("author", op.get("autor")) or "humano"
+        if not isinstance(verifier, str) or not verifier:
+            raise OpError("registrar_verificador requires verifier str")
+        try:
+            config_hash = self.memory.register_verifier(
+                verifier, pin, isolation, axioms, author=author,
+                session_id=session_id or "humano")
+        except Exception as e:
+            return {"ok": False, "detalle": str(e)}
+        return {"ok": True, "verifier": verifier, "config_hash": config_hash}
+
+    def _op_rotate_verifier(self, op, session_id=None):
+        verifier = op.get("verifier")
+        pin = op.get("pin")
+        isolation = op.get("isolation", "reject")
+        axioms = op.get("axioms", [])
+        author = op.get("author", op.get("autor")) or "humano"
+        if not isinstance(verifier, str) or not verifier:
+            raise OpError("rotar_verificador requires verifier str")
+        try:
+            n = self.memory.rotate_verifier(verifier, pin, isolation, axioms,
+                                            author=author,
+                                            session_id=session_id or "humano")
+        except Exception as e:
+            return {"ok": False, "detalle": str(e)}
+        if not n:
+            return {"ok": False, "detalle": f"verificador inexistente: {verifier}"}
+        return {"ok": True, "verifier": verifier,
+                "config_hash": self.memory.verifier_config_hash(verifier, pin, isolation, axioms)}
+
+    def _op_revoke_verifier(self, op, session_id=None):
+        verifier = op.get("verifier")
+        author = op.get("author", op.get("autor")) or "humano"
+        if not isinstance(verifier, str) or not verifier:
+            raise OpError("revocar_verificador requires verifier str")
+        n = self.memory.revoke_verifier(verifier, author=author,
+                                        session_id=session_id or "humano")
+        if not n:
+            return {"ok": False, "detalle": f"verificador inexistente: {verifier}"}
+        return {"ok": True, "verifier": verifier, "revocada": True}
+

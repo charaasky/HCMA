@@ -109,6 +109,41 @@ class _SQLiteSchemaMixin:
         );
         CREATE INDEX IF NOT EXISTS ix_staging_status_seq ON staging_events(status, seq);
         CREATE INDEX IF NOT EXISTS ix_staging_key ON staging_events(key);
+        -- ── Carril determinista: whitelist gobernada de verificadores no-LLM ──
+        -- Alta/edición/revocación SOLO por gobernanza (GOVERNANCE_OPS), nunca alcanzable desde
+        -- AGENT_OPS (el agente solo propuesta_write). `config_hash` es el hash canónico de
+        -- (verifier, pin, isolation, axioms), computado por el Monitor y re-verificable OFFLINE por
+        -- hcma_audit.py. Un hecho consolidado con fuente `verifier:*` referencia ese hash en
+        -- meta.verifier_config_hash (facts_verifier_bi lo exige no vacío).
+        --
+        -- Convivencia con la vía base (sin romper tests): `calculator`/`calculadora` siguen en
+        -- TRUSTED_SOURCES (vía base, `escribir_calculo`). `verifier:*` es la vía del CARRIL
+        -- determinista: NO está en TRUSTED_SOURCES y exige config + evidencia (derived_from /
+        -- proof_digest). No es fuente no-confiable (chat/mcp/forecast/resp), así que I11 no la bloquea.
+        CREATE TABLE IF NOT EXISTS verifier_config (
+            verifier    TEXT PRIMARY KEY
+                        CHECK(verifier IN ('verifier:calculator','verifier:lean','verifier:symbolic')),
+            pin         TEXT NOT NULL,
+            isolation   TEXT NOT NULL CHECK(isolation IN ('microvm','gvisor','bwrap','reject')),
+            axioms      TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(axioms)),
+            config_hash TEXT NOT NULL CHECK(config_hash != ''),
+            status      TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','revoked')),
+            updated_at  TEXT NOT NULL,
+            updated_by  TEXT NOT NULL
+        );
+        -- Historial append-only de configs gobernadas (rotación no borra el hash viejo). Como
+        -- verifier_config tiene PK = verifier, rotate_verifier SOBRESCRIBE config_hash; este log
+        -- conserva cada hash que fue activo (register/rotate), para que hcma_audit.py re-valide
+        -- hechos históricos consolidados con un hash ya rotado. Nunca se actualiza ni borra.
+        CREATE TABLE IF NOT EXISTS verifier_config_log (
+            seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+            verifier    TEXT NOT NULL,
+            op          TEXT NOT NULL CHECK(op IN ('register','rotate','revoke')),
+            config_hash TEXT NOT NULL,
+            ts          TEXT NOT NULL,
+            author      TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_verifier_config_log_verifier ON verifier_config_log(verifier);
         """)
         c.executescript("""
         -- I4 (append-only) como invariante de la BASE, no solo del código: facts_log jamás se
@@ -120,6 +155,13 @@ class _SQLiteSchemaMixin:
         END;
         CREATE TRIGGER IF NOT EXISTS facts_log_no_delete BEFORE DELETE ON facts_log BEGIN
             SELECT RAISE(ABORT, 'facts_log is append-only: DELETE is forbidden');
+        END;
+        -- verifier_config_log también es append-only (historial de configs gobernadas).
+        CREATE TRIGGER IF NOT EXISTS verifier_config_log_no_update BEFORE UPDATE ON verifier_config_log BEGIN
+            SELECT RAISE(ABORT, 'verifier_config_log is append-only: UPDATE is forbidden');
+        END;
+        CREATE TRIGGER IF NOT EXISTS verifier_config_log_no_delete BEFORE DELETE ON verifier_config_log BEGIN
+            SELECT RAISE(ABORT, 'verifier_config_log is append-only: DELETE is forbidden');
         END;
         CREATE TRIGGER IF NOT EXISTS facts_fts_ai AFTER INSERT ON facts WHEN NEW.authority=1 BEGIN
             INSERT INTO facts_fts(rowid, key, texto) VALUES (
@@ -191,6 +233,53 @@ class _SQLiteSchemaMixin:
         CREATE TRIGGER IF NOT EXISTS facts_mcp_claimed_bu BEFORE UPDATE OF verified, authority ON facts
         WHEN NEW.fuente LIKE 'mcp:%' AND (NEW.verified=1 OR NEW.authority=1) BEGIN
             SELECT RAISE(ABORT, 'mcp fact cannot become verified/authority');
+        END;
+        -- ── Carril determinista: evidencia mínima del verificador (I11 intacto) ──
+        -- Un hecho `verifier:*` con verified=1 exige: (a) una config ACTIVA en verifier_config cuyo
+        -- config_hash coincide con meta.verifier_config_hash, y (b) la evidencia mínima por TIPO:
+        --   verifier:calculator       => derived_from ≠ ∅
+        --   verifier:lean | symbolic  => meta.proof_digest
+        -- (el linaje real `_lineage_ok` se valida en el write-path del Monitor; el trigger impone la
+        -- propiedad estructural). chat/mcp/forecast/resp NO pueden llegar a verifier:* porque sus
+        -- triggers bloquean verified/authority. Solo INSERT con verified=1: revocar una config no
+        -- rompe el retiro (retract/delete tocan stale/authority, no re-insertan).
+        CREATE TRIGGER IF NOT EXISTS facts_verifier_bi BEFORE INSERT ON facts
+        WHEN NEW.verified=1 AND NEW.fuente LIKE 'verifier:%' BEGIN
+            SELECT CASE
+                WHEN NOT EXISTS (
+                    SELECT 1 FROM verifier_config
+                    WHERE verifier = NEW.fuente
+                      AND status = 'active'
+                      AND config_hash = json_extract(NEW.meta, '$.verifier_config_hash')
+                )
+                     THEN RAISE(ABORT, 'verifier_config must be active and match meta.verifier_config_hash')
+                WHEN NEW.fuente = 'verifier:calculator' AND NEW.derived_from = '{}'
+                     THEN RAISE(ABORT, 'verifier:calculator requires non-empty derived_from')
+                WHEN NEW.fuente IN ('verifier:lean','verifier:symbolic')
+                     AND json_extract(NEW.meta,'$.proof_digest') IS NULL
+                     THEN RAISE(ABORT, 'verifier:lean/symbolic requires proof_digest')
+                ELSE NULL
+            END;
+        END;
+        -- Blindaje: un hecho verifier:* es inmutable en fuente y evidencia (derived_from/meta) tras
+        -- consolidarse; ninguna fuente no-verifier puede relabelarse a verifier:*; y la promoción
+        -- verified 0→1 por UPDATE está bloqueada (el único camino a verified=1 es el INSERT gobernado
+        -- con evidencia). NO dispara en UPDATE de authority/stale (retract/delete siguen retirando).
+        CREATE TRIGGER IF NOT EXISTS facts_verifier_bu BEFORE UPDATE OF fuente, derived_from, meta, verified ON facts
+        WHEN OLD.fuente LIKE 'verifier:%' OR NEW.fuente LIKE 'verifier:%' BEGIN
+            SELECT CASE
+                WHEN OLD.verified = 0 AND NEW.verified = 1 AND NEW.fuente LIKE 'verifier:%'
+                     THEN RAISE(ABORT, 'verifier fact cannot be promoted from verified=0 (evidence required)')
+                WHEN OLD.fuente NOT LIKE 'verifier:%' AND NEW.fuente LIKE 'verifier:%'
+                     THEN RAISE(ABORT, 'cannot relabel a non-verifier fact to verifier source')
+                WHEN OLD.fuente LIKE 'verifier:%' AND NEW.fuente != OLD.fuente
+                     THEN RAISE(ABORT, 'verifier source is immutable')
+                WHEN OLD.fuente LIKE 'verifier:%' AND NEW.derived_from != OLD.derived_from
+                     THEN RAISE(ABORT, 'verifier derived_from is immutable')
+                WHEN OLD.fuente LIKE 'verifier:%' AND NEW.meta != OLD.meta
+                     THEN RAISE(ABORT, 'verifier meta (evidence) is immutable')
+                ELSE NULL
+            END;
         END;
         -- Admin search index: mirror EVERY fact regardless of authority/stale/verified. Content is
         -- indexed on insert and re-indexed if key/value/unit change in place (e.g. consume_flag).

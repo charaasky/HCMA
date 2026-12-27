@@ -101,6 +101,7 @@ from ._sqlite_schema import _SQLiteSchemaMixin
 from ._sqlite_search import _SQLiteSearchMixin
 from ._sqlite_staging import _SQLiteStagingMixin
 from ._sqlite_verify import _SQLiteVerifyMixin
+from ._sqlite_verifier import _SQLiteVerifierMixin
 
 
 class HCMAMemorySQLite(
@@ -109,6 +110,7 @@ class HCMAMemorySQLite(
     _SQLiteSearchMixin,
     _SQLiteVerifyMixin,
     _SQLiteStagingMixin,
+    _SQLiteVerifierMixin,
 ):
     def __init__(self, path, seq_start=0, create_schema=True, read_only=False, anchor_path=None):
         self.path = path

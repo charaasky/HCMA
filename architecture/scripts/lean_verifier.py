@@ -434,13 +434,59 @@ def _lean_connector_microvm(name, enunciado, test, context, content):
         "axiomas": axiomas,
         "toolchain": "microVM (rootfs-lean.ext4)",
         "sandbox": "firecracker",
+        "isolation": _isolation_level("firecracker"),
+        "pin": LEAN_IMAGE_SHA256,
         "recheck": "leanchecker",
     }
     return {"ok": True, "estado": DEMOSTRADO, "axiomas": axiomas, "detalle": "demostrado",
             "herramienta": "lean", "observables": obs}
 
 
-def lean_connector(artifacto):
+def _resolve_sandbox(isolation, mathlib):
+    """Devuelve (sandbox, error). sandbox ∈ {firecracker, runsc, bwrap}; error=None si ok.
+
+    `isolation` (de `verifier_config.isolation`) fuerza un aislamiento concreto y es fail-closed SIN
+    downgrade silencioso: pedir `microvm` sin microVM disponible NO cae a gvisor/bwrap. None = auto.
+    """
+    if isolation is None:
+        if not mathlib and _microvm_available():
+            return "firecracker", None
+        if lean_runsc_available():
+            return "runsc", None
+        if lean_sandbox_available():
+            return "bwrap", None
+        return None, "no hay sandbox (ni microVM ni bwrap ni runsc/gVisor) disponible"
+    if isolation == "reject":
+        return None, "verifier_isolation_reject"
+    if isolation == "microvm":
+        if mathlib:
+            return None, "isolation microvm no soporta Mathlib (import Mathlib en contexto)"
+        if not _microvm_available():
+            return None, "isolation microvm no disponible (sin root/firecracker/imagen)"
+        return "firecracker", None
+    if isolation == "gvisor":
+        if not lean_runsc_available():
+            return None, "isolation gvisor no disponible (sin root/runsc/bundle)"
+        return "runsc", None
+    if isolation == "bwrap":
+        if not lean_sandbox_available():
+            return None, "isolation bwrap no disponible"
+        return "bwrap", None
+    return None, f"isolation desconocido: {isolation}"
+
+
+def _isolation_level(sandbox):
+    """Nivel de aislamiento (vocabulario de `verifier_config.isolation`) del mecanismo dado.
+
+    `observables.sandbox` reporta el mecanismo (firecracker/runsc/bwrap); `observables.isolation`
+    reporta el NIVEL (microvm/gvisor/bwrap) para que `meta.isolation` use el MISMO vocabulario que
+    `verifier_config.isolation` (una consulta de auditoría compara `meta.isolation == config.isolation`
+    sin mapeo).
+    """
+    return {"firecracker": "microvm", "runsc": "gvisor", "bwrap": "bwrap"}.get(sandbox, sandbox)
+
+
+def lean_connector(artifacto, isolation=None):
     """`artifacto` = {enunciado, prueba, nombre, contexto?}.
 
     - `contexto` (OPTIONAL): TRUSTED prelude of definitions/lemmas (approved source, NOT from the LLM).
@@ -450,7 +496,11 @@ def lean_connector(artifacto):
     - `prueba`: the LLM's demonstration (term or `by ...` block). It is the ONLY untrusted part.
     - `nombre`: theorem name.
 
-    Returns {ok, estado, axiomas, detalle, ...}. Only `DEMOSTRADO` (ok=True) is a proof."""
+    Returns {ok, estado, axiomas, detalle, ...}. Only `DEMOSTRADO` (ok=True) is a proof.
+
+    `isolation` (de `verifier_config.isolation`): fuerza el aislamiento `microvm`/`gvisor`/`bwrap`
+    fail-closed SIN downgrade silencioso; `None` = auto-selección (legacy). `observables.sandbox`
+    reporta el aislamiento EFECTIVAMENTE ejecutado (`firecracker`/`runsc`/`bwrap`)."""
     if not isinstance(artifacto, dict):
         return _res(SANDBOX_UNAVAILABLE, "artifacto inválido")
 
@@ -484,14 +534,16 @@ def lean_connector(artifacto):
     content = (context + "\n\n") if context else ""
     content += f"theorem {name} : {enunciado} :=\n  {test}\n"
 
-    # (microVM) per-tool Firecracker VM for core-Lean (no Mathlib). The guest runs the 3 phases
-    # inside the VM; the HOST decides here. Preferred when available (hardware boundary > bwrap).
-    if not mathlib and _microvm_available():
+    # Selección de sandbox. Si `isolation` (de verifier_config) está fijado, se respeta fail-closed
+    # SIN downgrade silencioso (microVM → gvisor/bwrap no se permite). None = auto-selección (legacy).
+    sandbox, iso_err = _resolve_sandbox(isolation, mathlib)
+    if iso_err:
+        return _res(SANDBOX_UNAVAILABLE, iso_err)
+    if sandbox == "firecracker":
         return _lean_connector_microvm(name, enunciado, test, context, content)
 
-    # (fallback) sandbox: prefer gVisor/runsc (real cgroup) if available; otherwise, bwrap.
-    runsc_ok = lean_runsc_available()
-    bwrap_ok = lean_sandbox_available()
+    runsc_ok = (sandbox == "runsc")
+    bwrap_ok = (sandbox == "bwrap")
     if not runsc_ok and not bwrap_ok:
         return _res(SANDBOX_UNAVAILABLE,
                     "no hay sandbox (ni microVM ni bwrap ni runsc/gVisor) disponible: "
@@ -591,6 +643,8 @@ def lean_connector(artifacto):
         "axiomas": axiomas,
         "toolchain": binary or (GVISOR_BUNDLE + "/rootfs/opt/lean/bin/lean"),
         "sandbox": "runsc" if runsc_ok else "bwrap",
+        "isolation": _isolation_level("runsc" if runsc_ok else "bwrap"),
+        "pin": LEAN_VERSION,
         "recheck": recheck,
     }
     return {"ok": True, "estado": DEMOSTRADO, "axiomas": axiomas, "detalle": "demostrado",

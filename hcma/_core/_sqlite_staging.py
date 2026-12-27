@@ -248,6 +248,219 @@ class _SQLiteStagingMixin:
         })
         return proposal_hash
 
+    def _order_pending(self, c, req_ids, on_intra_batch_conflict):
+        """Carga el lote pendiente y devuelve (skipped, ordered_rows, rejected_pre) en orden topológico.
+
+        `rejected_pre` = [(event_id, key, reason)] por conflictos/duplicados/ciclos intra-lote. No
+        escribe: es la lectura del plan compartida por la FASE 1 (sin lock) y la FASE 2 (en lock).
+        """
+        import heapq
+
+        skipped = []
+        pending_rows = []
+        for eid in req_ids:
+            row = c.execute(
+                "SELECT * FROM staging_events WHERE event_id=?", (eid,)
+            ).fetchone()
+            if row is None or row["status"] != "pending":
+                skipped.append(eid)
+            else:
+                pending_rows.append(row)
+        pending_rows.sort(key=lambda r: (r["seq"], r["event_id"]))
+
+        if not pending_rows:
+            return skipped, [], []
+
+        # colisiones intra-lote de la misma key
+        by_key_rows = {}
+        for r in pending_rows:
+            by_key_rows.setdefault(r["key"], []).append(r)
+
+        surviving_rows = []
+        fifo_prev_for_id = {}
+        rejected_pre = []
+        for k_name, grp in by_key_rows.items():
+            if len(grp) == 1:
+                surviving_rows.append(grp[0])
+                continue
+            if on_intra_batch_conflict == "reject_both":
+                distinct_vals = {(r["value"], r["unit"]) for r in grp}
+                if len(distinct_vals) > 1:
+                    for r in grp:
+                        rejected_pre.append((r["event_id"], k_name, "intra_batch_key_conflict"))
+                else:
+                    surviving_rows.append(grp[0])
+                    for r in grp[1:]:
+                        rejected_pre.append((r["event_id"], k_name, "intra_batch_duplicate"))
+            else:  # supersede_fifo
+                for idx_g, r in enumerate(grp):
+                    surviving_rows.append(r)
+                    if idx_g > 0:
+                        fifo_prev_for_id[r["event_id"]] = grp[idx_g - 1]["event_id"]
+
+        # orden topológico intra-lote (ev_1 -> ev_2, incluso si batch_ids vino invertido)
+        by_id = {r["event_id"]: r for r in surviving_rows}
+        last_id_for_key = {}
+        for r in surviving_rows:
+            last_id_for_key[r["key"]] = r["event_id"]
+
+        indeg = {eid: 0 for eid in by_id}
+        adj = {eid: [] for eid in by_id}
+
+        def _add_edge(u_id, v_id):
+            if u_id != v_id and v_id not in adj[u_id]:
+                adj[u_id].append(v_id)
+                indeg[v_id] += 1
+
+        self_cycle_ids = set()
+        for eid, r in by_id.items():
+            if eid in fifo_prev_for_id and fifo_prev_for_id[eid] in by_id:
+                _add_edge(fifo_prev_for_id[eid], eid)
+            df_raw = _dec(r["derived_from"])
+            for dep_k, dep_ref in (df_raw or {}).items():
+                if dep_k == r["key"] and dep_ref in (eid, "@batch", "@staging", None, 0):
+                    self_cycle_ids.add(eid)
+                elif isinstance(dep_ref, str) and dep_ref in by_id:
+                    _add_edge(dep_ref, eid)
+                elif dep_ref in ("@batch", "@staging", None, 0) and dep_k in last_id_for_key:
+                    target_parent = last_id_for_key[dep_k]
+                    if target_parent != eid:
+                        _add_edge(target_parent, eid)
+
+        for sc_id in sorted(self_cycle_ids):
+            r_sc = by_id.pop(sc_id)
+            rejected_pre.append((sc_id, r_sc["key"], "intra_batch_lineage_cycle"))
+            for nxt_id in adj.pop(sc_id, []):
+                if nxt_id in indeg:
+                    indeg[nxt_id] -= 1
+            indeg.pop(sc_id, None)
+            for lst in adj.values():
+                if sc_id in lst:
+                    lst.remove(sc_id)
+
+        heap = [
+            (by_id[eid]["seq"], eid)
+            for eid, deg in indeg.items()
+            if deg == 0
+        ]
+        heapq.heapify(heap)
+        ordered_rows = []
+        while heap:
+            _seq_u, u_id = heapq.heappop(heap)
+            ordered_rows.append(by_id[u_id])
+            for v_id in adj[u_id]:
+                indeg[v_id] -= 1
+                if indeg[v_id] == 0:
+                    heapq.heappush(heap, (by_id[v_id]["seq"], v_id))
+
+        if len(ordered_rows) < len(by_id):
+            ordered_ids = {r["event_id"] for r in ordered_rows}
+            for eid, r in sorted(by_id.items(), key=lambda kv: kv[1]["seq"]):
+                if eid not in ordered_ids:
+                    rejected_pre.append((eid, r["key"], "intra_batch_lineage_cycle"))
+
+        return skipped, ordered_rows, rejected_pre
+
+    def _precompute_verifiers(self, c, req_ids, on_intra_batch_conflict, verifier):
+        """FASE 1 (sin lock): pre-corre verificadores lentos de hechos `deducible` cuyo linaje se
+        resuelve SOLO contra hechos ya canónicos (sin padres intra-lote). Devuelve
+        {event_id: (v_res, resolved_df)} para reutilizar en FASE 2 si el linaje no cambió.
+
+        ADVISORY: la decisión autoritativa (denylist/sentinel/linaje) se re-evalúa en FASE 2 bajo
+        lock. Un evento con padre intra-lote se difiere a FASE 2 (no se pre-corre).
+        """
+        _skipped, ordered_rows, rejected_pre = self._order_pending(
+            c, req_ids, on_intra_batch_conflict
+        )
+        if not ordered_rows:
+            return {}
+        rejected_ids = {eid for eid, _, _ in rejected_pre}
+        promoted_event_ids = set()
+        promoted_keys = set()
+        cache = {}
+        for r in ordered_rows:
+            eid = r["event_id"]
+            k_name = r["key"]
+            val = _dec(r["value"])
+            ep_kind = r["epistemic_kind"]
+            df_in = dict(_dec(r["derived_from"]) or {})
+
+            if (self._staging_key_protected_reason(k_name) is not None
+                    or _is_sentinel(val)
+                    or self._denylist_match(k_name, val, intent=None) is not None):
+                rejected_ids.add(eid)
+                continue
+
+            resolved_df = {}
+            external_only = True
+            for dep_k, dep_ref in df_in.items():
+                if isinstance(dep_ref, str) and dep_ref in promoted_event_ids:
+                    external_only = False
+                    break
+                if isinstance(dep_ref, str) and dep_ref in rejected_ids:
+                    external_only = False
+                    break
+                if dep_ref in ("@batch", "@staging", None, 0):
+                    if dep_k in promoted_keys:
+                        external_only = False
+                        break
+                    cur_dep = self.current(dep_k)
+                    if cur_dep is not None and cur_dep["verified"] and not cur_dep["stale"]:
+                        resolved_df[dep_k] = cur_dep["version"]
+                    else:
+                        external_only = False
+                        break
+                elif isinstance(dep_ref, int) and not isinstance(dep_ref, bool) and dep_ref > 0:
+                    resolved_df[dep_k] = dep_ref
+                elif isinstance(dep_ref, str):
+                    prev_stg = c.execute(
+                        "SELECT key, status, promoted_version FROM staging_events WHERE event_id=?",
+                        (dep_ref,),
+                    ).fetchone()
+                    if (prev_stg is not None and prev_stg["status"] == "promoted"
+                            and prev_stg["key"] == dep_k and prev_stg["promoted_version"]):
+                        resolved_df[dep_k] = int(prev_stg["promoted_version"])
+                    else:
+                        external_only = False
+                        break
+                else:
+                    external_only = False
+                    break
+
+            if not external_only:
+                promoted_event_ids.add(eid)
+                promoted_keys.add(k_name)
+                continue
+
+            if self._auto_dependency(k_name, resolved_df) or not self._lineage_ok(resolved_df):
+                rejected_ids.add(eid)
+                continue
+
+            promoted_event_ids.add(eid)
+            promoted_keys.add(k_name)
+
+            if ep_kind == "deducible" and verifier is not None:
+                ev_view = self._staging_row_to_dict(r)
+                ev_view["resolved_derived_from"] = dict(resolved_df)
+                cache[eid] = (verifier(ev_view, self), dict(resolved_df))
+        return cache
+
+    def _verifier_result_fresh(self, v_res):
+        """¿El resultado pre-corrido en FASE 1 sigue siendo válido para reutilizar en FASE 2?
+
+        Re-chequea la config ACTIVA: si `rotate_verifier`/`revoke_verifier` corrió entre FASE 1 y
+        FASE 2, el `verifier_config_hash` del resultado quedó stale y hay que re-ejecutar el
+        verificador (que resolverá la config actual y fallará cerrado si fue revocada). Así el
+        fallo de `facts_verifier_bi` nunca aborta el lote: se re-ejecuta o se rechaza por ítem.
+        """
+        if not isinstance(v_res, dict):
+            return True  # resultado no-dict (runner legacy): sin config hash que re-validar
+        vname = v_res.get("fuente")
+        if not vname or not vname.startswith("verifier:"):
+            return True  # resultado no-verifier: sin config hash que re-validar
+        cfg = self.active_verifier(vname)
+        return cfg is not None and cfg.get("config_hash") == v_res.get("verifier_config_hash")
+
     def promote_batch(self, batch_ids, *, actor_channel="gobernanza", quorum_receipt=None,
                       verifier=None, author="operador", session_id=None,
                       on_intra_batch_conflict="reject_both"):
@@ -257,16 +470,17 @@ class _SQLiteStagingMixin:
           - Frontera de canal (`AGENT_OPS` / `vsock` / `agente` -> `PermissionError` inmediato).
           - Hechos `contingent` (`mcp:*` / externos) exigen `quorum_receipt` aprobado y vinculado a
             `batch_ids` (`I11`); hechos `deducible` exigen `verifier(ev, mem)` determinista.
-          - Una sola transacción `BEGIN IMMEDIATE ... COMMIT` sobre `staging_events`, `facts`,
-            `lineage` y `facts_log`, con un único `_anchor()` fuera del lock tras `COMMIT`.
+          - FASE 1 (sin lock): los verificadores lentos (`deducible`) se pre-corren fuera del
+            `BEGIN IMMEDIATE` y se reutilizan en FASE 2 solo si el linaje resuelto no cambió
+            (TOCTOU efectivo). FASE 2 (lock): una sola transacción `BEGIN IMMEDIATE ... COMMIT`
+            sobre `staging_events`, `facts`, `lineage` y `facts_log`, con un único `_anchor()`
+            fuera del lock tras `COMMIT`.
           - Orden topológico intra-lote (`ev_1 -> ev_2`), detección de ciclos y manejo determinista
             de colisiones de `key` intra-lote (`reject_both` por defecto anti-ambigüedad `H3`, o
             `supersede_fifo` con `_invalidate_descendants` + baja de `authority`).
           - Re-chequeo TOCTOU dentro del lock: higiene/namespaces reservados, `_is_sentinel` (`I12`)
             y `_denylist_match` (`I13`, invalidando caché en RAM para ver `T-Delete` concurrentes).
         """
-        import heapq
-
         if not isinstance(actor_channel, str):
             raise PermissionError("actor_channel must be an explicit governance channel string")
         ch_norm = actor_channel.strip().lower()
@@ -290,6 +504,15 @@ class _SQLiteStagingMixin:
                 req_ids.append(s_id)
 
         c = self.conn
+
+        # FASE 1 (sin lock): pre-correr verificadores lentos (Lean) fuera del BEGIN IMMEDIATE.
+        # Los resultados se reutilizan en FASE 2 solo si el linaje resuelto no cambió (TOCTOU efectivo).
+        precomputed = {}
+        if verifier is not None:
+            precomputed = self._precompute_verifiers(
+                c, req_ids, on_intra_batch_conflict, verifier
+            )
+
         c.execute("BEGIN IMMEDIATE")
         committed = []
         rejected = []
@@ -317,19 +540,14 @@ class _SQLiteStagingMixin:
                 )
                 log_advanced = True
 
-            # 2) Cargar eventos pendientes del lote en orden de seq.
-            pending_rows = []
-            for eid in req_ids:
-                row = c.execute(
-                    "SELECT * FROM staging_events WHERE event_id=?", (eid,)
-                ).fetchone()
-                if row is None or row["status"] != "pending":
-                    skipped.append(eid)
-                else:
-                    pending_rows.append(row)
-            pending_rows.sort(key=lambda r: (r["seq"], r["event_id"]))
+            # 2) Re-planificar bajo lock (autoritativo): cargar + ordenar + conflictos/ciclos.
+            skipped, ordered_rows, rejected_pre = self._order_pending(
+                c, req_ids, on_intra_batch_conflict
+            )
+            for eid, key_name, reason in rejected_pre:
+                _mark_rejected(eid, key_name, reason)
 
-            if not pending_rows:
+            if not ordered_rows:
                 head_row = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
                 head_hash = head_row[0] if head_row else ""
                 c.execute("COMMIT")
@@ -337,97 +555,10 @@ class _SQLiteStagingMixin:
                     self._anchor()
                 return {
                     "promoted": [],
-                    "rejected": [],
+                    "rejected": rejected,
                     "skipped": skipped,
                     "receipt_hash": head_hash,
                 }
-
-            # 3) Colisiones intra-lote de la misma key.
-            by_key_rows = {}
-            for r in pending_rows:
-                by_key_rows.setdefault(r["key"], []).append(r)
-
-            surviving_rows = []
-            fifo_prev_for_id = {}
-            for k_name, grp in by_key_rows.items():
-                if len(grp) == 1:
-                    surviving_rows.append(grp[0])
-                    continue
-                if on_intra_batch_conflict == "reject_both":
-                    distinct_vals = {(r["value"], r["unit"]) for r in grp}
-                    if len(distinct_vals) > 1:
-                        for r in grp:
-                            _mark_rejected(r["event_id"], k_name, "intra_batch_key_conflict")
-                    else:
-                        surviving_rows.append(grp[0])
-                        for r in grp[1:]:
-                            _mark_rejected(r["event_id"], k_name, "intra_batch_duplicate")
-                else:  # supersede_fifo: encadenar en orden seq para preservar ux_auth + H7
-                    for idx_g, r in enumerate(grp):
-                        surviving_rows.append(r)
-                        if idx_g > 0:
-                            fifo_prev_for_id[r["event_id"]] = grp[idx_g - 1]["event_id"]
-
-            # 4) Orden topológico intra-lote (ev_1 -> ev_2, incluso si batch_ids vino invertido).
-            by_id = {r["event_id"]: r for r in surviving_rows}
-            last_id_for_key = {}
-            for r in surviving_rows:
-                last_id_for_key[r["key"]] = r["event_id"]
-
-            indeg = {eid: 0 for eid in by_id}
-            adj = {eid: [] for eid in by_id}
-
-            def _add_edge(u_id, v_id):
-                if u_id != v_id and v_id not in adj[u_id]:
-                    adj[u_id].append(v_id)
-                    indeg[v_id] += 1
-
-            self_cycle_ids = set()
-            for eid, r in by_id.items():
-                if eid in fifo_prev_for_id and fifo_prev_for_id[eid] in by_id:
-                    _add_edge(fifo_prev_for_id[eid], eid)
-                df_raw = _dec(r["derived_from"])
-                for dep_k, dep_ref in (df_raw or {}).items():
-                    if dep_k == r["key"] and dep_ref in (eid, "@batch", "@staging", None, 0):
-                        self_cycle_ids.add(eid)
-                    elif isinstance(dep_ref, str) and dep_ref in by_id:
-                        _add_edge(dep_ref, eid)
-                    elif dep_ref in ("@batch", "@staging", None, 0) and dep_k in last_id_for_key:
-                        target_parent = last_id_for_key[dep_k]
-                        if target_parent != eid:
-                            _add_edge(target_parent, eid)
-
-            for sc_id in sorted(self_cycle_ids):
-                r_sc = by_id.pop(sc_id)
-                _mark_rejected(sc_id, r_sc["key"], "intra_batch_lineage_cycle")
-                for nxt_id in adj.pop(sc_id, []):
-                    if nxt_id in indeg:
-                        indeg[nxt_id] -= 1
-                indeg.pop(sc_id, None)
-                for lst in adj.values():
-                    if sc_id in lst:
-                        lst.remove(sc_id)
-
-            heap = [
-                (by_id[eid]["seq"], eid)
-                for eid, deg in indeg.items()
-                if deg == 0
-            ]
-            heapq.heapify(heap)
-            ordered_rows = []
-            while heap:
-                _seq_u, u_id = heapq.heappop(heap)
-                ordered_rows.append(by_id[u_id])
-                for v_id in adj[u_id]:
-                    indeg[v_id] -= 1
-                    if indeg[v_id] == 0:
-                        heapq.heappush(heap, (by_id[v_id]["seq"], v_id))
-
-            if len(ordered_rows) < len(by_id):
-                ordered_ids = {r["event_id"] for r in ordered_rows}
-                for eid, r in sorted(by_id.items(), key=lambda kv: kv[1]["seq"]):
-                    if eid not in ordered_ids:
-                        _mark_rejected(eid, r["key"], "intra_batch_lineage_cycle")
 
             # 5) Verificación y promoción secuencial dentro del mismo snapshot transaccional.
             promoted_id_to_ver = {}
@@ -443,6 +574,7 @@ class _SQLiteStagingMixin:
                 ep_kind = r["epistemic_kind"]
                 meta_in = dict(_dec(r["meta"]) or {})
                 df_in = dict(_dec(r["derived_from"]) or {})
+                verifier_meta = {}
 
                 prot_reason = self._staging_key_protected_reason(k_name)
                 if prot_reason is not None:
@@ -521,7 +653,11 @@ class _SQLiteStagingMixin:
                         continue
                     if verifier is not None:
                         v_res = verifier(ev_view, self)
-                        v_ok, v_why = v_res if isinstance(v_res, tuple) else (bool(v_res), "verifier_failed")
+                        if isinstance(v_res, dict):
+                            v_ok = bool(v_res.get("ok"))
+                            v_why = v_res.get("why") or "verifier_failed"
+                        else:
+                            v_ok, v_why = v_res if isinstance(v_res, tuple) else (bool(v_res), "verifier_failed")
                         if not v_ok:
                             _mark_rejected(eid, k_name, v_why or "verifier_failed")
                             rejected_ids.add(eid)
@@ -532,13 +668,33 @@ class _SQLiteStagingMixin:
                         _mark_rejected(eid, k_name, "missing_deterministic_verifier")
                         rejected_ids.add(eid)
                         continue
-                    v_res = verifier(ev_view, self)
-                    v_ok, v_why = v_res if isinstance(v_res, tuple) else (bool(v_res), "verifier_failed")
+                    cached = precomputed.get(eid)
+                    if (cached is not None and cached[1] == resolved_df
+                            and self._verifier_result_fresh(cached[0])):
+                        v_res = cached[0]  # reutiliza (linaje y config sin cambios)
+                    else:
+                        v_res = verifier(ev_view, self)  # re-ejecuta (linaje/config cambiaron)
+                    if isinstance(v_res, dict):
+                        v_ok = bool(v_res.get("ok"))
+                        v_why = v_res.get("why") or "verifier_failed"
+                    else:
+                        v_ok, v_why = v_res if isinstance(v_res, tuple) else (bool(v_res), "verifier_failed")
                     if not v_ok:
                         _mark_rejected(eid, k_name, v_why or "verifier_failed")
                         rejected_ids.add(eid)
                         continue
-                    promoted_source = src if (src in TRUSTED_SOURCES and (src not in ("calculator", "calculadora") or resolved_df)) else "tabla"
+                    # El verificador (dict) dicta la fuente verifier:* y la evidencia; el evento no
+                    # puede forjar proof_digest/verifier_config_hash (los calcula el Monitor).
+                    fuente_verifier = v_res.get("fuente") if isinstance(v_res, dict) else None
+                    if fuente_verifier in ("verifier:calculator", "verifier:lean", "verifier:symbolic"):
+                        promoted_source = fuente_verifier
+                        verifier_meta = {
+                            "verifier_config_hash": v_res.get("verifier_config_hash"),
+                            "proof_digest": v_res.get("proof_digest"),
+                            "isolation": v_res.get("isolation"),
+                        }
+                    else:
+                        promoted_source = src if (src in TRUSTED_SOURCES and (src not in ("calculator", "calculadora") or resolved_df)) else "tabla"
 
                 # Upsert canónico en facts + lineage + facts_log (I1, I2, I3, I4, H7).
                 cur = self.current(k_name)
@@ -546,6 +702,13 @@ class _SQLiteStagingMixin:
                         and cur["derived_from"] == resolved_df):
                     version = cur["version"]
                 else:
+                    # TOCTOU (parte 2): re-validar linaje dentro de la transacción, justo antes del
+                    # INSERT. Un retract concurrente de derived_from durante el sandbox no puede
+                    # promover un hecho huérfano (la revocación de config la cubre facts_verifier_bi).
+                    if self._auto_dependency(k_name, resolved_df) or not self._lineage_ok(resolved_df):
+                        _mark_rejected(eid, k_name, "lineage_invalidated_during_verify")
+                        rejected_ids.add(eid)
+                        continue
                     version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
                     self._invalidate_descendants(k_name, cause_key=k_name, cause_version=version)
                     c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", (k_name,))
@@ -559,6 +722,8 @@ class _SQLiteStagingMixin:
                     })
                     if consumed_receipt_id is not None:
                         meta_out["quorum_receipt"] = consumed_receipt_id
+                    if verifier_meta:
+                        meta_out.update({k: v for k, v in verifier_meta.items() if v is not None})
                     c.execute(
                         "INSERT INTO facts("
                         "version,key,value,unit,verified,authority,stale,fuente,meta,derived_from"

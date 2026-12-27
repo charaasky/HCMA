@@ -165,6 +165,12 @@ _OPERATION_HANDLERS = {
     'procesar_log_gvisor': '_op_process_gvisor_log',
     'procesar_log_audit': '_op_process_audit_log',
     'procesar_log_px': '_op_process_px_log',
+    'registrar_verificador': '_op_register_verifier',
+    'rotar_verificador': '_op_rotate_verifier',
+    'revocar_verificador': '_op_revoke_verifier',
+    'register_verifier': '_op_register_verifier',
+    'rotate_verifier': '_op_rotate_verifier',
+    'revoke_verifier': '_op_revoke_verifier',
 }
 
 # Canonical governance operations use the same handlers as older clients.
@@ -189,6 +195,11 @@ _CANONICAL_GOVERNANCE_OPS = {
     "marcar_deriva_mcp_tool": "mark_mcp_tool_drift",
     "listar_mcp": "list_mcp",
     "ingestar_mcp": "ingest_mcp",
+    # verificadores del Carril determinista (aliases canónicos en inglés; legados en español mapean
+    # al MISMO handler). La spec Lean modela el conjunto legado (español): registrar_verificador, etc.
+    "registrar_verificador": "register_verifier",
+    "rotar_verificador": "rotate_verifier",
+    "revocar_verificador": "revoke_verifier",
 }
 for _legacy_op, _canonical_op in _CANONICAL_GOVERNANCE_OPS.items():
     _OPERATION_HANDLERS[_canonical_op] = _OPERATION_HANDLERS[_legacy_op]
