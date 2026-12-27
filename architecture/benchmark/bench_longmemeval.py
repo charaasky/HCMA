@@ -28,6 +28,7 @@ import random
 import re
 import sys
 import tempfile
+import time
 from collections import Counter
 
 import numpy as np
@@ -41,6 +42,7 @@ import hcma_recall as HR
 from sqlite_memory import HCMAMemorySQLite
 
 DENSE_MODEL = os.environ.get("HCMA_DENSE_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
+RERANK_MODEL = os.environ.get("HCMA_RERANK_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
 
 
 def _tok(text):
@@ -78,6 +80,25 @@ def _rrf(rankings, top_k, k=60):
             by_key[key] = key
             scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank + 1)
     return [by_key[kk] for kk in sorted(scores, key=lambda kk: -scores[kk])[:top_k]]
+
+
+def _pct(vals, p):
+    if not vals:
+        return None
+    s = sorted(vals)
+    k = (len(s) - 1) * p
+    lo, hi = int(k), min(int(k) + 1, len(s) - 1)
+    return s[lo] + (s[hi] - s[lo]) * (k - lo)
+
+
+def _load_reranker():
+    """Cross-encoder de rerank, o None si no está cacheado (CI sin el modelo ~1.1 GB)."""
+    try:
+        from sentence_transformers import CrossEncoder
+        return CrossEncoder(RERANK_MODEL, max_length=512,
+                            model_kwargs={"local_files_only": True})
+    except Exception:
+        return None
 
 
 def main():
@@ -162,6 +183,33 @@ def main():
     r_dense = recall(rank_dense)
     r_hybrid = recall(rank_hybrid)
 
+    # ── rerank (cross-encoder, opcional): unión BM25+dense re-ordenada ──
+    # HALLAZGO (diagnóstico puntual sobre LongMemEval): la unión top-20 BM25∪MiniLM tiene
+    # recall@20 = 0.9895 (189/191), y solo 4/191 needles superan 512 tokens. Por lo tanto la caída
+    # de recall@5 del rerank (0.7958 vs 0.8901 del híbrido) NO es techo de candidatos ni
+    # truncamiento a 512: es el cross-encoder (mmarco, entrenado en relevancia query-pasaje mMARCO)
+    # que re-ordena mal los turnos de conversación (puntúa distractor por encima del needle).
+    # Conclusión: el rerank queda como modo opt-in de PRECISIÓN para facts cortos (memory_context
+    # 'hybrid+rerank', ~13 ms/par); para textos largos el híbrido RRF es la recomendación.
+    reranker = _load_reranker()
+    r_rerank = None
+    rerank_lat = []
+    if reranker is not None:
+        def rank_rerank(query, texts, pool, top_k):
+            cand_keys = _bm25_rank(query, texts, pool, 20) + rank_dense(query, texts, pool, 20)
+            seen, union = set(), []
+            for fid in cand_keys:
+                if fid not in seen:
+                    seen.add(fid)
+                    union.append(fid)
+            t0 = time.monotonic()
+            scores = reranker.predict([(query, content[fid]) for fid in union])
+            rerank_lat.append(time.monotonic() - t0)
+            vals = scores.tolist() if hasattr(scores, "tolist") else list(scores)
+            ranked = sorted(zip(union, vals), key=lambda x: -float(x[1]))
+            return [fid for fid, _ in ranked[:top_k]]
+        r_rerank = recall(rank_rerank)
+
     print(f"muestra={len(queries)}  turnos_indexados={len(facts)}  "
           f"needles={n_needles}  distractores={n_distractors}")
     print(f"gate NO_HIT = {nohit}/{a.gate_sample} verificados ({nohit/a.gate_sample:.3f}) "
@@ -170,6 +218,12 @@ def main():
     print(f"  BM25   : {r_bm25:.4f}")
     print(f"  MiniLM : {r_dense:.4f}")
     print(f"  hybrid : {r_hybrid:.4f}")
+    if r_rerank is not None:
+        print(f"  rerank : {r_rerank:.4f}")
+        print(f"  rerank latencia CPU: p50={_pct(rerank_lat, 0.5):.3f}s "
+              f"p95={_pct(rerank_lat, 0.95):.3f}s (n={len(rerank_lat)})")
+    else:
+        print(f"  rerank : SKIP (modelo {RERANK_MODEL} no cacheado)")
 
 
 if __name__ == "__main__":

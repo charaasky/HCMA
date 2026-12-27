@@ -48,6 +48,7 @@ from sqlite_memory import HCMAMemorySQLite  # noqa: E402
 import memory_context as MC  # noqa: E402
 
 DENSE_MODEL = os.environ.get("HCMA_DENSE_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
+RERANK_MODEL = os.environ.get("HCMA_RERANK_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
 
 RECOVER = ("typo", "paraphrase_no_hit", "cross_lingual")
 NORECOVER = ("adversarial_negative", "adversarial_scope", "revoked")
@@ -74,6 +75,16 @@ def _load_dense():
         return [c for _, c in scored[:top_k]]
 
     return rank_dense
+
+
+def _load_reranker():
+    """Cross-encoder de rerank, o None si no está cacheado (CI sin el modelo ~1.1 GB)."""
+    try:
+        from sentence_transformers import CrossEncoder
+        return CrossEncoder(RERANK_MODEL, max_length=512,
+                            model_kwargs={"local_files_only": True})
+    except Exception:
+        return None
 
 
 def _rrf(rankings, top_k, k=60):
@@ -163,6 +174,28 @@ def main():
             return _rrf([rank_char(q, owner, top_k), _dense(q, owner, top_k)], top_k)
         methods["hybrid(sparse+dense)"] = _hybrid
         methods["char+dense"] = _char_dense
+
+        reranker = _load_reranker()
+        if reranker is not None:
+            def _char_dense_rerank(q, owner, top_k):
+                # unión char + dense (los hits de char en typos NO se pierden), re-ordenada por
+                # cross-encoder. rerank(query, candidates) sobre texto key+value.
+                union_keys, seen = [], set()
+                for f in rank_char(q, owner, 20) + _dense(q, owner, 20):
+                    k = f["key"]
+                    if k not in seen:
+                        seen.add(k)
+                        union_keys.append(k)
+                text_map = {c["key"]: c["text"] for c in cands_with_text(owner)}
+                texts = [text_map[k] for k in union_keys if k in text_map]
+                keys = [k for k in union_keys if k in text_map]
+                scores = reranker.predict([(q, t) for t in texts])
+                vals = scores.tolist() if hasattr(scores, "tolist") else list(scores)
+                ranked = sorted(zip(keys, vals), key=lambda x: -float(x[1]))
+                return [{"key": k} for k, _ in ranked[:top_k]]
+            methods["char+dense+rerank"] = _char_dense_rerank
+        else:
+            print("⚠️ reranker no disponible (modelo no cacheado); sin brazo rerank", file=sys.stderr)
 
     # evaluación por categoría
     results = {name: {c: [] for c in RECOVER + NORECOVER} for name in methods}
