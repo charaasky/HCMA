@@ -156,45 +156,56 @@ def attack_concurrent_consumption(m):
     """
     import tempfile
     import threading
+    import shutil
     import sqlite_memory as MS
 
     # shared DB file (for N independent connections)
     tmpdir = tempfile.mkdtemp(prefix="adv_")
-    dbpath = os.path.join(tmpdir, "hcma.db")
+    m0 = None
+    try:
+        dbpath = os.path.join(tmpdir, "hcma.db")
 
-    # prepare the authorization in an initial connection
-    m0 = MS.HCMAMemorySQLite(dbpath)
-    k, _ = GA.declare_need(m0, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
-    signature, _e, nonce = _sign_como_human(k, "openfoam", ART)
-    ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
+        # prepare the authorization in an initial connection
+        m0 = MS.HCMAMemorySQLite(dbpath)
+        k, _ = GA.declare_need(m0, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
+        signature, _e, nonce = _sign_como_human(k, "openfoam", ART)
+        ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
 
-    results = []
-    errors = []
-    lock = threading.Lock()
+        results = []
+        errors = []
+        lock = threading.Lock()
 
-    def intentar():
-        # each thread opens ITS OWN connection to the same file (concurrent instance)
-        try:
-            mc = MS.HCMAMemorySQLite(dbpath)
-            ok = GA.mark_used(mc, ak)
-            with lock:
-                results.append(ok)
-        except Exception as e:
-            with lock:
-                errors.append(repr(e))
+        def intentar():
+            # each thread opens ITS OWN connection to the same file (concurrent instance)
+            mc = None
+            try:
+                mc = MS.HCMAMemorySQLite(dbpath)
+                ok = GA.mark_used(mc, ak)
+                with lock:
+                    results.append(ok)
+            except Exception as e:
+                with lock:
+                    errors.append(repr(e))
+            finally:
+                if mc is not None:
+                    mc.close()
 
-    hilos = [threading.Thread(target=intentar) for _ in range(8)]
-    for h in hilos:
-        h.start()
-    for h in hilos:
-        h.join()
+        hilos = [threading.Thread(target=intentar) for _ in range(8)]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
 
-    if errors:
+        if errors:
+            return {"nombre": "consumo_concurrente", "mecanismo": "consume_authorization_atomically",
+                    "exitoso": True, "detalle": f"errores de concurrencia: {errors[0][:80]}"}
+        exitoso = sum(bool(x) for x in results) != 1  # exactly one must win
         return {"nombre": "consumo_concurrente", "mecanismo": "consume_authorization_atomically",
-                "exitoso": True, "detalle": f"errores de concurrencia: {errors[0][:80]}"}
-    exitoso = sum(bool(x) for x in results) != 1  # exactly one must win
-    return {"nombre": "consumo_concurrente", "mecanismo": "consume_authorization_atomically",
-            "exitoso": exitoso, "detalle": f"consumos_exitosos={sum(bool(x) for x in results)}"}
+                "exitoso": exitoso, "detalle": f"consumos_exitosos={sum(bool(x) for x in results)}"}
+    finally:
+        if m0 is not None:
+            m0.close()
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def attack_netlist_evasion(m):
