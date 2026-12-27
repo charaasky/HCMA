@@ -7,7 +7,9 @@ sandbox) y la integración promote_batch (emitir verifier:* + TOCTOU sobre deriv
 
 Uso: pytest -q tests/test_verifier_dispatch.py
 """
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -153,22 +155,55 @@ def test_promote_batch_emits_verifier_source():
 
 
 def test_promote_batch_toctou_derived_from_rejected():
-    m = _mem()
+    # FASE 1 pre-corre el verifier (sin lock); FASE 2 re-valida el linaje. Un retract concurrente
+    # (OTRA conexión) durante FASE 1 debe hacer que FASE 2 rechace el hecho huérfano.
+    fd, db = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    m = HCMAMemorySQLite(db)
+    other = HCMAMemorySQLite(db)
     try:
         v, h = _parent_and_config(m)
         eid = m.enqueue_staging("result", {"resultado": 42}, source="verifier:calculator",
                                 epistemic_kind="deducible", derived_from={"parent": v},
                                 event_id="ev1")
 
-        def verifier_stales_parent(ev_view, mem):
-            # simula un retract concurrente sobre derived_from DURANTE el sandbox
-            mem.conn.execute("UPDATE facts SET stale=1, authority=0 WHERE key='parent'")
+        def verifier_retracts_parent(ev_view, mem):
+            # retracta el parent desde OTRA conexión durante FASE 1 (concurrencia real)
+            other.conn.execute("UPDATE facts SET stale=1, authority=0 WHERE key='parent'")
+            other.conn.commit()
             return {"ok": True, "fuente": "verifier:calculator", "proof_digest": "p1",
                     "verifier_config_hash": h, "isolation": "bwrap"}
 
-        res = m.promote_batch(["ev1"], verifier=verifier_stales_parent, actor_channel="gobernanza")
+        res = m.promote_batch([eid], verifier=verifier_retracts_parent, actor_channel="gobernanza")
         assert not res["promoted"]
-        assert any(r["reason"] == "lineage_invalidated_during_verify" for r in res["rejected"])
+        assert any(r["reason"] == "invalid_or_unverified_lineage" for r in res["rejected"])
+    finally:
+        other.close()
+        m.close()
+        os.remove(db)
+
+
+def test_promote_batch_precomputed_verifier_reused():
+    # El verifier lento se pre-corre UNA vez en FASE 1 (sin lock) y FASE 2 reutiliza el resultado.
+    m = _mem()
+    try:
+        v, h = _parent_and_config(m)
+        eid = m.enqueue_staging("result", {"resultado": 42}, source="verifier:calculator",
+                                epistemic_kind="deducible", derived_from={"parent": v},
+                                event_id="ev1")
+        calls = []
+
+        def counting_verifier(ev_view, mem):
+            calls.append(ev_view["event_id"])
+            return {"ok": True, "fuente": "verifier:calculator", "proof_digest": "p1",
+                    "verifier_config_hash": h, "isolation": "bwrap"}
+
+        res = m.promote_batch([eid], verifier=counting_verifier, actor_channel="gobernanza")
+        assert len(res["promoted"]) == 1
+        assert calls == ["ev1"]  # FASE 1 lo pre-corre; FASE 2 lo reutiliza sin re-ejecutar
+        f = m.current("result")
+        assert f is not None and f["fuente"] == "verifier:calculator"
+        assert f["meta"]["isolation"] == "bwrap"
     finally:
         m.close()
 

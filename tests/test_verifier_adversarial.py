@@ -23,6 +23,7 @@ import pytest  # noqa: E402
 
 from hcma._core.sqlite_memory import HCMAMemorySQLite  # noqa: E402
 from verifier_dispatch import verify_deducible  # noqa: E402
+from lean_verifier import LEAN_VERSION  # noqa: E402
 
 
 HASH = "a" * 64
@@ -77,9 +78,9 @@ def test_meta_mutation_post_consolidation_blocked():
 
 
 # ── vectores de nivel dispatcher (verify_deducible) ───────────────────────────────
-def _parent_and_config(m, verifier="verifier:calculator", isolation="bwrap"):
+def _parent_and_config(m, verifier="verifier:calculator", isolation="bwrap", pin="pin-1"):
     v = m.write("parent", {"x": 1}, source="usuario", verified=True)
-    h = m.register_verifier(verifier, "pin-1", isolation, [], author="g")
+    h = m.register_verifier(verifier, pin, isolation, [], author="g")
     return v, h
 
 
@@ -206,7 +207,7 @@ _LEAN_UNAVAILABLE = {"SANDBOX_NO_DISPONIBLE", "FALTA_HERRAMIENTA",
 def test_e2e_lean_real():
     m = _mem()
     try:
-        v, h = _parent_and_config(m, verifier="verifier:lean")
+        v, h = _parent_and_config(m, verifier="verifier:lean", pin=LEAN_VERSION)
         ev = {"fuente": "verifier:lean", "key": "t_smoke",
               "value": {"enunciado": "True", "prueba": "trivial", "nombre": "t_smoke"},
               "meta": {}, "resolved_derived_from": {"parent": v}}
@@ -216,7 +217,49 @@ def test_e2e_lean_real():
         assert r["ok"] is True, r
         assert r["fuente"] == "verifier:lean"
         assert r["verifier_config_hash"] == h
+        assert r["isolation"] == "bwrap"  # aislamiento EFECTIVAMENTE ejecutado
         assert len(r["proof_digest"]) == 64
+    finally:
+        m.close()
+
+
+def test_lean_pin_mismatch_fails_closed():
+    m = _mem()
+    try:
+        v, _ = _parent_and_config(m, verifier="verifier:lean", pin="pin-desconocido")
+        ev = {"fuente": "verifier:lean", "key": "t",
+              "value": {"enunciado": "True", "prueba": "trivial", "nombre": "t"},
+              "meta": {}, "resolved_derived_from": {"parent": v}}
+        r = verify_deducible(ev, m)
+        assert r == {"ok": False, "why": "verifier_pin_no_coincide"}
+    finally:
+        m.close()
+
+
+def test_lean_isolation_microvm_fails_no_silent_downgrade():
+    m = _mem()
+    try:
+        # microVM NO disponible en este entorno (no-root): pedir microvm debe FALLAR, no caer a bwrap.
+        v, _ = _parent_and_config(m, verifier="verifier:lean", isolation="microvm", pin=LEAN_VERSION)
+        ev = {"fuente": "verifier:lean", "key": "t",
+              "value": {"enunciado": "True", "prueba": "trivial", "nombre": "t"},
+              "meta": {}, "resolved_derived_from": {"parent": v}}
+        r = verify_deducible(ev, m)
+        assert r["ok"] is False, r  # no downgrade silencioso a bwrap
+    finally:
+        m.close()
+
+
+def test_lean_isolation_gvisor_fails_no_silent_downgrade():
+    m = _mem()
+    try:
+        # gVisor/runsc NO disponible (no-root): pedir gvisor debe FALLAR, no caer a bwrap.
+        v, _ = _parent_and_config(m, verifier="verifier:lean", isolation="gvisor", pin=LEAN_VERSION)
+        ev = {"fuente": "verifier:lean", "key": "t",
+              "value": {"enunciado": "True", "prueba": "trivial", "nombre": "t"},
+              "meta": {}, "resolved_derived_from": {"parent": v}}
+        r = verify_deducible(ev, m)
+        assert r["ok"] is False, r  # no downgrade silencioso a bwrap
     finally:
         m.close()
 

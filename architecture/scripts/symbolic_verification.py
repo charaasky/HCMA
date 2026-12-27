@@ -13,6 +13,13 @@ correct unknown deterministically, against which what the agent proposed is conf
 Symbols without value => "not verifiable" (what has no datum is not verified): it is the honest
 form of "I don't know => I don't verify", consistent with the awareness of not knowing.
 """
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
 import sympy as sp
 
 # ── Common physics symbols (real) ──────────────────────────────────────
@@ -106,6 +113,94 @@ def verify_ecuaciones(ecuaciones, tolerancia_rel=0.01):
         results[name] = r
         all_ok = all_ok and r["ok"]
     return {"todas_ok": all_ok, "resultados": results}
+
+
+class SymbolicError(ValueError):
+    """Fallo determinista de la verificación simbólica (denegación, timeout o sandbox)."""
+
+
+# Subproceso de contención (defensa en profundidad): los valores propuestos vienen del agente
+# (no confiable). sympy es determinista y solo recibe ecuaciones fijas, pero un bug o caso
+# patológico no debe poder colgar/OOM el proceso del Monitor.
+SUBPROCESS_CPU = 5.0          # segundos de CPU
+SUBPROCESS_MEM_MIB = 512      # MiB de address space (RLIMIT_AS)
+SUBPROCESS_TIMEOUT = 10.0     # segundos de wall-clock
+
+
+def _subprocess_worker():
+    """CHILD: lee una lista JSON de [ecuacion, valores] de stdin y verifica con sympy.
+
+    Se ejecuta con RLIMIT_CPU/RLIMIT_AS ya aplicados (vía _WORKER_SRC). Nunca emite stacktrace:
+    cualquier fallo se reporta como {ok:False, error:...} con exit code != 0."""
+    try:
+        ecuaciones = json.load(sys.stdin)
+    except Exception as e:
+        sys.stdout.write(json.dumps({"ok": False, "error": f"invalid input: {e}"}))
+        sys.exit(1)
+    if not isinstance(ecuaciones, list):
+        sys.stdout.write(json.dumps({"ok": False, "error": "expected a list of [ecuacion, valores]"}))
+        sys.exit(1)
+    try:
+        r = verify_ecuaciones([(n, v) for n, v in ecuaciones])
+    except Exception as e:
+        sys.stdout.write(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
+        sys.exit(1)
+    sys.stdout.write(json.dumps({"ok": True, "todas_ok": r["todas_ok"],
+                                 "resultados": r["resultados"]}))
+
+
+_WORKER_SRC = (
+    "import resource, json, sys\n"
+    "cpu, mem, scripts = json.loads(sys.argv[1])\n"
+    "resource.setrlimit(resource.RLIMIT_CPU, (int(cpu), int(cpu)))\n"
+    "resource.setrlimit(resource.RLIMIT_AS, (int(mem), int(mem)))\n"
+    "sys.path.insert(0, scripts)\n"
+    "import symbolic_verification\n"
+    "symbolic_verification._subprocess_worker()\n"
+)
+
+
+def verify_ecuaciones_in_subprocess(ecuaciones, cpu=SUBPROCESS_CPU, mem_mib=SUBPROCESS_MEM_MIB,
+                                    timeout=SUBPROCESS_TIMEOUT):
+    """Ejecuta `verify_ecuaciones` en un sandbox bwrap (fail-closed) con timeout/RLIMIT.
+
+    sympy corre en un subproceso aislado (mismo sandbox que calculator) para cerrar el vector de
+    DoS sobre el Monitor y la superficie in-process. Sin bwrap, falla cerrado (SymbolicError).
+    Devuelve {todas_ok, resultados} o lanza SymbolicError ante timeout/fallo/denegación.
+    """
+    from sandbox import run_sandboxed, sandbox_available, python_interpreter
+    if not sandbox_available():
+        raise SymbolicError("symbolic: bwrap no disponible (sandbox fail-closed)")
+    mem = int(mem_mib) * 1024 * 1024
+    scripts = os.path.dirname(os.path.abspath(__file__))
+    arg = json.dumps([cpu, mem, scripts])
+    run_dir = tempfile.mkdtemp(prefix="hcma-sym-")
+    try:
+        r = run_sandboxed(
+            run_dir,
+            [python_interpreter(), "-c", _WORKER_SRC, arg],
+            ro_bind=[(scripts, scripts)],
+            timeout=timeout,
+            input=json.dumps(ecuaciones),
+        )
+    except subprocess.TimeoutExpired:
+        raise SymbolicError("symbolic subprocess timed out")
+    finally:
+        shutil.rmtree(run_dir, ignore_errors=True)
+    if r.returncode != 0:
+        err = None
+        try:
+            err = json.loads(r.stdout or "").get("error")
+        except Exception:
+            pass
+        raise SymbolicError(err or f"symbolic subprocess failed (rc={r.returncode})")
+    try:
+        data = json.loads(r.stdout or "")
+    except Exception:
+        raise SymbolicError("invalid response from symbolic subprocess")
+    if not data.get("ok"):
+        raise SymbolicError(data.get("error") or "symbolic subprocess error")
+    return {"todas_ok": data.get("todas_ok"), "resultados": data.get("resultados", {})}
 
 
 if __name__ == "__main__":
