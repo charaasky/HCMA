@@ -122,7 +122,7 @@ class _SQLiteSchemaMixin:
         -- proof_digest). No es fuente no-confiable (chat/mcp/forecast/resp), así que I11 no la bloquea.
         CREATE TABLE IF NOT EXISTS verifier_config (
             verifier    TEXT PRIMARY KEY
-                        CHECK(verifier IN ('verifier:calculator','verifier:lean','verifier:symbolic')),
+                        CHECK(verifier IN ('verifier:calculator','verifier:lean','verifier:symbolic','verifier:cross_check')),
             pin         TEXT NOT NULL,
             isolation   TEXT NOT NULL CHECK(isolation IN ('microvm','gvisor','bwrap','reject')),
             axioms      TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(axioms)),
@@ -144,6 +144,51 @@ class _SQLiteSchemaMixin:
             author      TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS ix_verifier_config_log_verifier ON verifier_config_log(verifier);
+        -- ── Carril 2: cuarentena + voto asimétrico (cross_check / fuentes preregistradas) ──
+        -- Tabla de votos transient (fuera de facts_log): referencia el claim en staging_events; ON
+        -- DELETE CASCADE limpia los votos al hacer GC del claim. PK(claim_hash, independence_class)
+        -- impone anti-eco A NIVEL DB: una clase vota a lo sumo una vez por CONTENIDO (hash), aunque
+        -- el mismo contenido se re-encole bajo otro staging_seq. WITHOUT ROWID (PK explícita).
+        CREATE TABLE IF NOT EXISTS quarantine_votes (
+            staging_seq        INTEGER NOT NULL REFERENCES staging_events(seq) ON DELETE CASCADE,
+            claim_hash         TEXT NOT NULL,
+            independence_class TEXT NOT NULL,
+            vote               INTEGER NOT NULL CHECK(vote IN (1, -1)),
+            ts                 TEXT NOT NULL,
+            PRIMARY KEY (claim_hash, independence_class)
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS ix_quarantine_votes_seq ON quarantine_votes(staging_seq);
+        -- Tombstones de veto -1 por claim_hash (nunca por key global): persisten la evidencia del
+        -- veto hasta `expires_at` (ventana fija 90d) o `epoch`, incluso después de que el claim se
+        -- GC-ee de staging_events. Espejo de I13 (denylist): no re-aprende el contenido vetado.
+        CREATE TABLE IF NOT EXISTS veto_tombstones (
+            claim_hash  TEXT PRIMARY KEY,
+            vetoed_at   TEXT NOT NULL,
+            veto_class  TEXT NOT NULL,
+            expires_at  TEXT NOT NULL,
+            epoch       INTEGER NOT NULL DEFAULT 0
+        );
+        -- Fuentes preregistradas firmadas (independence_class 'source:<id>'): registro/revocación
+        -- SOLO por gobernanza (GOVERNANCE_OPS). El agente jamás las administra (solo propuesta_write).
+        CREATE TABLE IF NOT EXISTS preregistered_sources (
+            source_id   TEXT PRIMARY KEY CHECK(source_id LIKE 'source:%'),
+            pubkey_hex  TEXT NOT NULL DEFAULT '',
+            status      TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','revoked')),
+            updated_at  TEXT NOT NULL,
+            updated_by  TEXT NOT NULL
+        );
+        -- Historial append-only de fuentes gobernadas (rotación/revocación no borra el registro):
+        -- como preregistered_sources tiene PK = source_id, revocar/volver a registrar SOBRESCRIBE
+        -- status; este log conserva cada op (register/revoke) para que hcma_audit.py re-valide
+        -- hechos históricos consolidados con una fuente luego revocada. Nunca se actualiza ni borra.
+        CREATE TABLE IF NOT EXISTS preregistered_sources_log (
+            seq       INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id TEXT NOT NULL,
+            op        TEXT NOT NULL CHECK(op IN ('register','revoke')),
+            ts        TEXT NOT NULL,
+            author    TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_preregistered_sources_log_source ON preregistered_sources_log(source_id);
         """)
         c.executescript("""
         -- I4 (append-only) como invariante de la BASE, no solo del código: facts_log jamás se
@@ -162,6 +207,13 @@ class _SQLiteSchemaMixin:
         END;
         CREATE TRIGGER IF NOT EXISTS verifier_config_log_no_delete BEFORE DELETE ON verifier_config_log BEGIN
             SELECT RAISE(ABORT, 'verifier_config_log is append-only: DELETE is forbidden');
+        END;
+        -- preregistered_sources_log también es append-only (historial de fuentes gobernadas).
+        CREATE TRIGGER IF NOT EXISTS preregistered_sources_log_no_update BEFORE UPDATE ON preregistered_sources_log BEGIN
+            SELECT RAISE(ABORT, 'preregistered_sources_log is append-only: UPDATE is forbidden');
+        END;
+        CREATE TRIGGER IF NOT EXISTS preregistered_sources_log_no_delete BEFORE DELETE ON preregistered_sources_log BEGIN
+            SELECT RAISE(ABORT, 'preregistered_sources_log is append-only: DELETE is forbidden');
         END;
         CREATE TRIGGER IF NOT EXISTS facts_fts_ai AFTER INSERT ON facts WHEN NEW.authority=1 BEGIN
             INSERT INTO facts_fts(rowid, key, texto) VALUES (
@@ -258,6 +310,9 @@ class _SQLiteSchemaMixin:
                 WHEN NEW.fuente IN ('verifier:lean','verifier:symbolic')
                      AND json_extract(NEW.meta,'$.proof_digest') IS NULL
                      THEN RAISE(ABORT, 'verifier:lean/symbolic requires proof_digest')
+                WHEN NEW.fuente = 'verifier:cross_check'
+                     AND json_extract(NEW.meta,'$.consolidation_receipt') IS NULL
+                     THEN RAISE(ABORT, 'verifier:cross_check requires consolidation_receipt')
                 ELSE NULL
             END;
         END;
@@ -300,6 +355,35 @@ class _SQLiteSchemaMixin:
         END;
         CREATE TRIGGER IF NOT EXISTS facts_fts_admin_ad AFTER DELETE ON facts BEGIN
             DELETE FROM facts_fts_admin WHERE rowid = OLD.version;
+        END;
+        -- ── Carril 2: triggers de quarantine_votes / veto_tombstones (I11 intacto) ──
+        -- Peso +1 en WHITELIST fail-closed: un voto +1 solo se acepta si independence_class es una
+        -- fuente `source:*` ACTIVA en preregistered_sources o un verificador `verifier:*` ACTIVO en
+        -- verifier_config (espejo DB de independenceWeight de HCMA.lean: peso 1 SOLO para
+        -- source:*/verifier:*). Cualquier otro string (agent/observed/chat/mcp/forecast/resp/…) se
+        -- rechaza, y una clase revocada deja de poder votar +1 (no es lista negra).
+        CREATE TRIGGER IF NOT EXISTS quarantine_votes_weight_bi BEFORE INSERT ON quarantine_votes
+        WHEN NEW.vote = 1 BEGIN
+            SELECT CASE
+                WHEN NEW.independence_class LIKE 'source:%'
+                     AND EXISTS (SELECT 1 FROM preregistered_sources
+                                 WHERE source_id = NEW.independence_class AND status = 'active')
+                     THEN NULL
+                WHEN NEW.independence_class LIKE 'verifier:%'
+                     AND EXISTS (SELECT 1 FROM verifier_config
+                                 WHERE verifier = NEW.independence_class AND status = 'active')
+                     THEN NULL
+                ELSE RAISE(ABORT, 'weight-0 or inactive independence_class cannot emit +1 (whitelist: active source:*/verifier:*)')
+            END;
+        END;
+        -- Votos inmutables: un voto emitido no se puede mutar (UPDATE) — evita re-clasificar la
+        -- clase o invertir +1 → -1 sin pasar por el motor (anti-salteo de quórum).
+        CREATE TRIGGER IF NOT EXISTS quarantine_votes_no_update BEFORE UPDATE ON quarantine_votes BEGIN
+            SELECT RAISE(ABORT, 'quarantine_votes is immutable: UPDATE is forbidden');
+        END;
+        -- Tombstones de veto inmutables: solo GC por expiración (DELETE), nunca UPDATE.
+        CREATE TRIGGER IF NOT EXISTS veto_tombstones_no_update BEFORE UPDATE ON veto_tombstones BEGIN
+            SELECT RAISE(ABORT, 'veto_tombstones is immutable: UPDATE is forbidden');
         END;
         -- (#185) contadores incrementales para _memory_stats (O(1) en el dashboard). Mantenidos
         -- por el monitor (single writer) de forma transaccional: cualquier rollback deshace el

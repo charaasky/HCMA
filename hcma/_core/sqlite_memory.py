@@ -97,6 +97,7 @@ from ._sqlite_helpers import (  # noqa: F401 — 1:1 public & legacy surface re-
     word_tokens,
 )
 from ._sqlite_quorum import _SQLiteQuorumMixin
+from ._sqlite_quarantine import _SQLiteQuarantineMixin
 from ._sqlite_schema import _SQLiteSchemaMixin
 from ._sqlite_search import _SQLiteSearchMixin
 from ._sqlite_staging import _SQLiteStagingMixin
@@ -111,6 +112,7 @@ class HCMAMemorySQLite(
     _SQLiteVerifyMixin,
     _SQLiteStagingMixin,
     _SQLiteVerifierMixin,
+    _SQLiteQuarantineMixin,
 ):
     def __init__(self, path, seq_start=0, create_schema=True, read_only=False, anchor_path=None):
         self.path = path
