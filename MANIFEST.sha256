@@ -1,5 +1,5 @@
 {
- "commit": "c0c765e0decb0f8ccf230c9a2adf4d9ac7136f12",
+ "commit": "c36ac9d2e52b1dd83e181c25907f43faf610b67f",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -677,6 +677,7 @@
   "tests/test_merge_security_guards.py": "7a32ba2de8032a0a256bf263f15adfd579016f86d9719f41720d83712175f589",
   "tests/test_monitor_dispatch_names.py": "69a8790b3c30af9a3d35c0ad1bce37690bb5be862a18819ed76371529f8ca332",
   "tests/test_quarantine_adversarial.py": "897e4c32a3da1a7d47602e0cdc6058c190c46079d49da92cf8f2535b6a219656",
+  "tests/test_quarantine_audit.py": "52dd4cc34cf7f3096b5440582cd304876399ef07c5a52e97f918ad551d390adf",
   "tests/test_quarantine_motor.py": "37e5d857d3ef4c32bb680aa34751c28403ebb1390e6e8373d2dd1a53694a7740",
   "tests/test_quarantine_schema.py": "e233ccd9f641d1cde352c36752667a0d1c43ef2ed2f607c924268c8dfaf5e06d",
   "tests/test_router_api.py": "445da27a92971e272f4a73b2b71a2b6a851d87f0ad3afa185a4df9b581af5c76",
