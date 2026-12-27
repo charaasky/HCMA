@@ -1,5 +1,5 @@
 {
- "commit": "5c14ff4128632d60c88e3c7d799ab652416598f0",
+ "commit": "79c4c00cc512f2a13596be3201730f9bc51675a6",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -631,7 +631,7 @@
   "pyproject.toml": "1efc9bfabd7e677a4e1f9acadf7c2f22d025e893eb71a2c7cb94efe29c1fad0d",
   "spec/lean/HCMA.declarations.json": "87ee801b39432c3ecdf7317d91e69ac6c8929e6327fe83b05cba2d822cc75e84",
   "spec/lean/HCMA.lean": "f9963cf0943f0213086fd88b55785dec896042c90fa0da06bde7c933fd2e8427",
-  "spec/lean/HCMA.ratifications.json": "2c18147de39bf2722f2479ac2edc10487bf3c30201c069ce81d2b5609eada9a5",
+  "spec/lean/HCMA.ratifications.json": "5067a8d0ee0bc29b136730b8613a0f97cf216b6b152d030505ccb32100ed5aab",
   "spec/lean/lakefile.lean": "8a894526f8c70a329abeb82a90486e44b798b2bf5f4306558fda983ec20a97d0",
   "spec/thread/filtro.py": "442e9827d5fa5896316be7ca839ba6d67b4ffa810dd9f6bd576b887fb996929a",
   "spec/thread/generador.py": "2e4f6db148f244966302b93edb95a74cde7f11769094c2514d6518a22fd64908",
