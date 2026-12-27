@@ -53,11 +53,9 @@ def run_verifier_sandbox(config, ev_view):
     try:
         if verifier == "verifier:calculator":
             from calculator import compute_in_subprocess as _calc
-            # _calc(value) -> (ok, resultado). No hay eval/exec; el worker corre en bwrap.
-            value = (ev_view or {}).get("value")
-            ok, resultado = _calc(value)
-            if not ok:
-                return (False, "calculator_failed", None)
+            # _calc(spec) -> lista de resultados, o lanza CalcError (denegación determinista).
+            spec = (ev_view or {}).get("value")
+            resultado = _calc(spec)
             artifact = {"resultado": resultado}
 
         elif verifier == "verifier:lean":

@@ -11,6 +11,8 @@ third party can run it on a COPY of the store and detect tampering even if the m
 Checks (each maps to a formal invariant in docs/formal_spec.md):
   I3/I4  hash-chain append-only (replay sha256 fold)
   I1     authority (authority=1 => verified=1 & stale=0; <=1 por key; canónico = max verified&stale=0)
+  I11    source gating (chat/mcp/forecast/resp jamás verified=1)
+  verifier:* linaje/evidencia + historial append-only de configs (rotación no rompe hechos viejos)
   I7     fact <-> log reconciliation (key/value)
   I5/I6  nonce <-> chain (both directions)
   I9     private keys well-formed (u:<owner>:<key>)
@@ -186,6 +188,49 @@ def audit(path, anchor_path=None):
     ):
         problemas.append({"tipo": "canonico_sin_autoridad", "key": r["key"], "version": r["version"]})
 
+    # ── I11 (re-chequeo, el trigger no es suficiente para el auditor) ─────────────
+    # chat/mcp se gatean por FUENTE; resp/forecast por KEY (espejo de facts_*_claimed_bi).
+    for r in conn.execute(
+        "SELECT key, version, fuente FROM facts WHERE verified=1 AND ("
+        "fuente LIKE 'chat:%' OR fuente LIKE 'mcp:%' "
+        "OR key LIKE 'resp:%' OR key LIKE 'forecast:%')"
+    ):
+        problemas.append({"tipo": "i11_fuente_no_confiable_verificada", "key": r["key"],
+                          "version": r["version"], "fuente": r["fuente"]})
+
+    # ── Carril determinista: linaje/evidencia de verifier:* + historial de config ──
+    # La rotación sobrescribe verifier_config.config_hash (PK=verifier); el hash VIEJO queda en
+    # verifier_config_log (append-only). Un hecho histórico se re-valida contra ese log, no solo
+    # contra la config activa.
+    verifier_log_ok = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='verifier_config_log'"
+    ).fetchone() is not None
+    for r in conn.execute(
+        "SELECT version, key, fuente, derived_from, meta FROM facts "
+        "WHERE verified=1 AND fuente LIKE 'verifier:%'"
+    ):
+        meta = json.loads(r["meta"] or "{}")
+        vch = meta.get("verifier_config_hash")
+        if not vch:
+            problemas.append({"tipo": "verifier_sin_config_hash",
+                              "version": r["version"], "key": r["key"]})
+            continue
+        if r["fuente"] == "verifier:calculator" and r["derived_from"] in ("{}", ""):
+            problemas.append({"tipo": "verifier_sin_derived_from",
+                              "version": r["version"], "key": r["key"]})
+        if r["fuente"] in ("verifier:lean", "verifier:symbolic") and not meta.get("proof_digest"):
+            problemas.append({"tipo": "verifier_sin_proof_digest",
+                              "version": r["version"], "key": r["key"]})
+        if verifier_log_ok:
+            known = {row["config_hash"] for row in conn.execute(
+                "SELECT config_hash FROM verifier_config_log "
+                "WHERE verifier=? AND op IN ('register','rotate')",
+                (r["fuente"],))}
+            if vch not in known:
+                problemas.append({"tipo": "verifier_config_hash_desconocido",
+                                  "version": r["version"], "key": r["key"],
+                                  "fuente": r["fuente"]})
+
     # ── I7: reconciliación fact <-> write event (key/value) ───────────────
     write_events = {}
     for r in conn.execute("SELECT version, payload FROM facts_log WHERE op='write' AND version>0"):
@@ -302,7 +347,7 @@ def main(argv):
         if r["ok"]:
             # La garantía real depende del ancla: sin ancla es SOLO consistencia interna (una
             # reescritura coherente + recomputo pasaría); no afirmar "ancla firmada" sin ancla.
-            print(f"✅ AUDIT OK — cadena íntegra + invariantes (I1/I3/I4/I5/I6/I7/I9/I10) · "
+            print(f"✅ AUDIT OK — cadena íntegra + invariantes (I1/I3/I4/I5/I6/I7/I9/I10/I11 + verifier) · "
                   f"garantía={r['garantia']}")
         else:
             for p in r["problemas"]:

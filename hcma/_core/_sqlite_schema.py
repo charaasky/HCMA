@@ -131,6 +131,19 @@ class _SQLiteSchemaMixin:
             updated_at  TEXT NOT NULL,
             updated_by  TEXT NOT NULL
         );
+        -- Historial append-only de configs gobernadas (rotación no borra el hash viejo). Como
+        -- verifier_config tiene PK = verifier, rotate_verifier SOBRESCRIBE config_hash; este log
+        -- conserva cada hash que fue activo (register/rotate), para que hcma_audit.py re-valide
+        -- hechos históricos consolidados con un hash ya rotado. Nunca se actualiza ni borra.
+        CREATE TABLE IF NOT EXISTS verifier_config_log (
+            seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+            verifier    TEXT NOT NULL,
+            op          TEXT NOT NULL CHECK(op IN ('register','rotate','revoke')),
+            config_hash TEXT NOT NULL,
+            ts          TEXT NOT NULL,
+            author      TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_verifier_config_log_verifier ON verifier_config_log(verifier);
         """)
         c.executescript("""
         -- I4 (append-only) como invariante de la BASE, no solo del código: facts_log jamás se
@@ -142,6 +155,13 @@ class _SQLiteSchemaMixin:
         END;
         CREATE TRIGGER IF NOT EXISTS facts_log_no_delete BEFORE DELETE ON facts_log BEGIN
             SELECT RAISE(ABORT, 'facts_log is append-only: DELETE is forbidden');
+        END;
+        -- verifier_config_log también es append-only (historial de configs gobernadas).
+        CREATE TRIGGER IF NOT EXISTS verifier_config_log_no_update BEFORE UPDATE ON verifier_config_log BEGIN
+            SELECT RAISE(ABORT, 'verifier_config_log is append-only: UPDATE is forbidden');
+        END;
+        CREATE TRIGGER IF NOT EXISTS verifier_config_log_no_delete BEFORE DELETE ON verifier_config_log BEGIN
+            SELECT RAISE(ABORT, 'verifier_config_log is append-only: DELETE is forbidden');
         END;
         CREATE TRIGGER IF NOT EXISTS facts_fts_ai AFTER INSERT ON facts WHEN NEW.authority=1 BEGIN
             INSERT INTO facts_fts(rowid, key, texto) VALUES (

@@ -80,6 +80,10 @@ class _SQLiteVerifierMixin:
                 (verifier, pin, isolation, json.dumps(axioms, ensure_ascii=False),
                  config_hash, _ts(), author),
             )
+            c.execute(
+                "INSERT INTO verifier_config_log(verifier,op,config_hash,ts,author) VALUES(?,?,?,?,?)",
+                (verifier, "register", config_hash, _ts(), author),
+            )
             c.execute("COMMIT")
         except Exception:
             c.execute("ROLLBACK")
@@ -106,6 +110,11 @@ class _SQLiteVerifierMixin:
                 (pin, isolation, json.dumps(axioms, ensure_ascii=False),
                  config_hash, _ts(), author, verifier),
             ).rowcount
+            if n:
+                c.execute(
+                    "INSERT INTO verifier_config_log(verifier,op,config_hash,ts,author) VALUES(?,?,?,?,?)",
+                    (verifier, "rotate", config_hash, _ts(), author),
+                )
             c.execute("COMMIT")
         except Exception:
             c.execute("ROLLBACK")
@@ -122,11 +131,19 @@ class _SQLiteVerifierMixin:
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
+            cur = c.execute(
+                "SELECT config_hash FROM verifier_config WHERE verifier=?", (verifier,)
+            ).fetchone()
             n = c.execute(
                 "UPDATE verifier_config SET status='revoked', updated_at=?, updated_by=? "
                 "WHERE verifier=?",
                 (_ts(), author, verifier),
             ).rowcount
+            if n and cur is not None:
+                c.execute(
+                    "INSERT INTO verifier_config_log(verifier,op,config_hash,ts,author) VALUES(?,?,?,?,?)",
+                    (verifier, "revoke", cur["config_hash"], _ts(), author),
+                )
             c.execute("COMMIT")
         except Exception:
             c.execute("ROLLBACK")
@@ -152,3 +169,16 @@ class _SQLiteVerifierMixin:
             "axioms": json.loads(row["axioms"] or "[]"),
             "config_hash": row["config_hash"],
         }
+
+    def known_verifier_config_hashes(self, verifier):
+        """Todos los `config_hash` que fueron ACTIVOS para `verifier` (historial append-only).
+
+        La rotación sobrescribe `verifier_config.config_hash` (PK=verifier), así que un hecho
+        histórico consolidado con un hash viejo solo se re-valida contra este log (hcma_audit.py).
+        """
+        rows = self.conn.execute(
+            "SELECT config_hash FROM verifier_config_log "
+            "WHERE verifier=? AND op IN ('register','rotate')",
+            (verifier,),
+        ).fetchall()
+        return {r["config_hash"] for r in rows}

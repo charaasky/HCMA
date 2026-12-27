@@ -72,6 +72,16 @@ CREATE TABLE verifier_config (
 Si falla **cualquiera** ⟹ el hecho queda `verified=0` (no consolida). No hay voto ni humano: es
 determinista y atómico. Es la generalización de `_op_write_calculation` a `symbolic` y `lean`.
 
+### 1.4 Follow-up pendiente (no refactorizar en esta iteración)
+
+- **Mover el sandbox fuera de `BEGIN IMMEDIATE` (dos fases).** Hoy `promote_batch` ejecuta el
+  verificador (sandbox, lento) DENTRO del lock de escritura, así que no hay ventana de retract
+  concurrente pero el lock queda tomado durante la ejecución. Antes de escalar Lean en producción
+  conviene: (1) resolver config + validar `_lineage_ok` y correr el sandbox FUERA del lock;
+  (2) re-adquirir el lock y re-validar `_lineage_ok` + INSERT. La re-validación TOCTOU ya está
+  implementada en `promote_batch` como guard defensivo; este follow-up solo mueve la fase (1) fuera
+  del lock.
+
 ---
 
 ## 2. Carril de cuarentena + voto asimétrico (`cross_check` / fuentes preregistradas)
