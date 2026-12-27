@@ -200,23 +200,19 @@ def _tmp_db():
 
 # ── 5bis) wiring de chat_completions (HCMA_BEST_OF_N) ──────────────────────────
 def test_chat_completions_wiring():
-    db = _tmp_db()
-    m = HCMAMemorySQLite(db)
-    old_db = MC.MEMORY_DB
+    """Determinista: mockea `best_of_n` para aislar el wiring de chat_completions del sandbox real
+    (sympy/bwrap pueden no estar en CI). El E2E real del sandbox está en test_e2e_symbolic/lean."""
     old_env = os.environ.get("HCMA_BEST_OF_N")
     old_conn = LG._conn
-    old_llm = GB._llm_json
+    old_bon = LG.best_of_n
     old_fwd = LG._forward_openai
-    sent = []
 
     def spy_openai(base, key, body):
-        sent.append(body)
         return {"choices": [{"message": {"role": "assistant", "content": "ADVISORY"}}], "usage": {}}
 
     try:
         LG._conn = lambda: ("https://openrouter.ai/api/v1", "test-key", "openrouter")
         LG._forward_openai = spy_openai
-        MC.MEMORY_DB = db
         q = "ley de ohm: 220V y 1A"
 
         # 1) HCMA_BEST_OF_N=0 → no dispara (advisory, LLM llamado)
@@ -228,10 +224,11 @@ def test_chat_completions_wiring():
         check("BEST_OF_N=0: cae a advisory (llm_unverified)",
               r.get("procedencia") == "llm_unverified", r.get("procedencia"))
 
-        # 2) ganador read-only (persisted: False, sin escribir en SQLite)
-        m.register_verifier("verifier:symbolic", "pin-1", "bwrap", [], author="g")
+        # 2) ganador read-only (persisted: False)
         os.environ["HCMA_BEST_OF_N"] = "3"
-        GB._llm_json = lambda *a, **k: {"valores": {"V": 220, "I": 1, "R": 220}}
+        LG.best_of_n = lambda q, model, body=None, user="", alcance="privado", mem=None: {
+            "ok": True, "fuente": "verifier:symbolic", "ley": "ohm",
+            "candidate": {"V": 220, "I": 1, "R": 220}, "intentos": 1, "proof_digest": "fake"}
         r2 = LG.chat_completions({"model": "test-model",
                                   "messages": [{"role": "user", "content": q}],
                                   "hcma_memory": False})
@@ -242,11 +239,10 @@ def test_chat_completions_wiring():
         check("ganador: persisted=False", bon.get("persisted") is False, bon)
         check("ganador: attempts>=1", bon.get("attempts", 0) >= 1, bon)
         check("ganador: no llamó al LLM (determinista)", r2.get("llm_llamado") is False, r2)
-        check("ganador: no persistió hecho (current(nombre) es None)",
-              m.current("V") is None and m.current("I") is None and m.current("R") is None)
 
-        # 3) fallback ante abort de gobernanza (config revocada)
-        m.revoke_verifier("verifier:symbolic", author="g")
+        # 3) fallback ante abort de gobernanza
+        LG.best_of_n = lambda q, model, body=None, user="", alcance="privado", mem=None: {
+            "ok": False, "why": "verifier_not_active", "abort": True}
         r3 = LG.chat_completions({"model": "test-model",
                                   "messages": [{"role": "user", "content": q}],
                                   "hcma_memory": False})
@@ -256,14 +252,11 @@ def test_chat_completions_wiring():
     finally:
         LG._conn = old_conn
         LG._forward_openai = old_fwd
-        GB._llm_json = old_llm
-        MC.MEMORY_DB = old_db
+        LG.best_of_n = old_bon
         if old_env is None:
             os.environ.pop("HCMA_BEST_OF_N", None)
         else:
             os.environ["HCMA_BEST_OF_N"] = old_env
-        m.close()
-        os.remove(db)
 
 
 # ── 6) E2E real: symbolic (sympy + bwrap) ───────────────────────────────────────
