@@ -87,12 +87,16 @@ def run_verifier_sandbox(config, ev_view):
             if not axiomas.issubset(whitelist):
                 return (False, "axiomas_no_permitidos", None, None)
             obs = report.get("observables") or {}
-            isolation_ejecutado = obs.get("sandbox")  # firecracker/runsc/bwrap (ACTUAL)
+            # observables.isolation usa el vocabulario de verifier_config.isolation (microvm/gvisor/
+            # bwrap); observables.sandbox es el mecanismo real (firecracker/runsc/bwrap). meta.isolation
+            # registra el NIVEL para poder compararse 1:1 con la config en auditoría.
+            isolation_ejecutado = obs.get("isolation") or obs.get("sandbox")
             artifact = {"hash_enunciado": obs.get("hash_enunciado"),
                         "hash_prueba": obs.get("hash_prueba"),
                         "hash_contexto": obs.get("hash_contexto"),
                         "axiomas": sorted(axiomas),
                         "isolation_ejecutado": isolation_ejecutado,
+                        "sandbox": obs.get("sandbox"),
                         "pin": obs.get("pin")}
 
         elif verifier == "verifier:symbolic":

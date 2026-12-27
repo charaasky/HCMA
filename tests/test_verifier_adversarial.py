@@ -23,7 +23,7 @@ import pytest  # noqa: E402
 
 from hcma._core.sqlite_memory import HCMAMemorySQLite  # noqa: E402
 from verifier_dispatch import verify_deducible  # noqa: E402
-from lean_verifier import LEAN_VERSION  # noqa: E402
+from lean_verifier import LEAN_VERSION, _isolation_level  # noqa: E402
 
 
 HASH = "a" * 64
@@ -262,6 +262,14 @@ def test_lean_isolation_gvisor_fails_no_silent_downgrade():
         assert r["ok"] is False, r  # no downgrade silencioso a bwrap
     finally:
         m.close()
+
+
+def test_isolation_level_normalized_to_config_vocabulary():
+    # meta.isolation debe usar el MISMO vocabulario que verifier_config.isolation (microvm/gvisor/bwrap).
+    assert _isolation_level("firecracker") == "microvm"
+    assert _isolation_level("runsc") == "gvisor"
+    assert _isolation_level("bwrap") == "bwrap"
+    assert _isolation_level("desconocido") == "desconocido"  # passthrough defensivo
 
 
 def test_e2e_lean_rejects_non_dict_value():

@@ -434,6 +434,7 @@ def _lean_connector_microvm(name, enunciado, test, context, content):
         "axiomas": axiomas,
         "toolchain": "microVM (rootfs-lean.ext4)",
         "sandbox": "firecracker",
+        "isolation": _isolation_level("firecracker"),
         "pin": LEAN_IMAGE_SHA256,
         "recheck": "leanchecker",
     }
@@ -472,6 +473,17 @@ def _resolve_sandbox(isolation, mathlib):
             return None, "isolation bwrap no disponible"
         return "bwrap", None
     return None, f"isolation desconocido: {isolation}"
+
+
+def _isolation_level(sandbox):
+    """Nivel de aislamiento (vocabulario de `verifier_config.isolation`) del mecanismo dado.
+
+    `observables.sandbox` reporta el mecanismo (firecracker/runsc/bwrap); `observables.isolation`
+    reporta el NIVEL (microvm/gvisor/bwrap) para que `meta.isolation` use el MISMO vocabulario que
+    `verifier_config.isolation` (una consulta de auditoría compara `meta.isolation == config.isolation`
+    sin mapeo).
+    """
+    return {"firecracker": "microvm", "runsc": "gvisor", "bwrap": "bwrap"}.get(sandbox, sandbox)
 
 
 def lean_connector(artifacto, isolation=None):
@@ -631,6 +643,7 @@ def lean_connector(artifacto, isolation=None):
         "axiomas": axiomas,
         "toolchain": binary or (GVISOR_BUNDLE + "/rootfs/opt/lean/bin/lean"),
         "sandbox": "runsc" if runsc_ok else "bwrap",
+        "isolation": _isolation_level("runsc" if runsc_ok else "bwrap"),
         "pin": LEAN_VERSION,
         "recheck": recheck,
     }
