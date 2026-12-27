@@ -445,6 +445,22 @@ class _SQLiteStagingMixin:
                 cache[eid] = (verifier(ev_view, self), dict(resolved_df))
         return cache
 
+    def _verifier_result_fresh(self, v_res):
+        """¿El resultado pre-corrido en FASE 1 sigue siendo válido para reutilizar en FASE 2?
+
+        Re-chequea la config ACTIVA: si `rotate_verifier`/`revoke_verifier` corrió entre FASE 1 y
+        FASE 2, el `verifier_config_hash` del resultado quedó stale y hay que re-ejecutar el
+        verificador (que resolverá la config actual y fallará cerrado si fue revocada). Así el
+        fallo de `facts_verifier_bi` nunca aborta el lote: se re-ejecuta o se rechaza por ítem.
+        """
+        if not isinstance(v_res, dict):
+            return True  # resultado no-dict (runner legacy): sin config hash que re-validar
+        vname = v_res.get("fuente")
+        if not vname or not vname.startswith("verifier:"):
+            return True  # resultado no-verifier: sin config hash que re-validar
+        cfg = self.active_verifier(vname)
+        return cfg is not None and cfg.get("config_hash") == v_res.get("verifier_config_hash")
+
     def promote_batch(self, batch_ids, *, actor_channel="gobernanza", quorum_receipt=None,
                       verifier=None, author="operador", session_id=None,
                       on_intra_batch_conflict="reject_both"):
@@ -653,10 +669,11 @@ class _SQLiteStagingMixin:
                         rejected_ids.add(eid)
                         continue
                     cached = precomputed.get(eid)
-                    if cached is not None and cached[1] == resolved_df:
-                        v_res = cached[0]  # reutiliza el resultado pre-corrido en FASE 1 (linaje sin cambios)
+                    if (cached is not None and cached[1] == resolved_df
+                            and self._verifier_result_fresh(cached[0])):
+                        v_res = cached[0]  # reutiliza (linaje y config sin cambios)
                     else:
-                        v_res = verifier(ev_view, self)
+                        v_res = verifier(ev_view, self)  # re-ejecuta (linaje/config cambiaron)
                     if isinstance(v_res, dict):
                         v_ok = bool(v_res.get("ok"))
                         v_why = v_res.get("why") or "verifier_failed"

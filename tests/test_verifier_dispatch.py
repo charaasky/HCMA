@@ -208,5 +208,40 @@ def test_promote_batch_precomputed_verifier_reused():
         m.close()
 
 
+def test_promote_batch_rotate_verifier_between_phases_reverified():
+    # Si rotate_verifier corre entre FASE 1 y FASE 2, el resultado cacheado (config_hash viejo) se
+    # descarta y se re-ejecuta el verificador con la config actual. No aborta el batch.
+    fd, db = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    m = HCMAMemorySQLite(db)
+    other = HCMAMemorySQLite(db)
+    try:
+        v, h1 = _parent_and_config(m)
+        eid = m.enqueue_staging("result", {"resultado": 42}, source="verifier:calculator",
+                                epistemic_kind="deducible", derived_from={"parent": v},
+                                event_id="ev1")
+        state = {"rotated": False}
+
+        def verifier_rotates(ev_view, mem):
+            cur = mem.active_verifier("verifier:calculator")["config_hash"]
+            if not state["rotated"]:
+                # FASE 1: devuelve el hash ACTUAL y rota en OTRA conexión (deja el cacheado stale)
+                other.rotate_verifier("verifier:calculator", "calc-2", "bwrap", [], author="g")
+                state["rotated"] = True
+            return {"ok": True, "fuente": "verifier:calculator", "proof_digest": "p1",
+                    "verifier_config_hash": cur, "isolation": "bwrap"}
+
+        res = m.promote_batch([eid], verifier=verifier_rotates, actor_channel="gobernanza")
+        assert len(res["promoted"]) == 1, res
+        f = m.current("result")
+        assert f is not None and f["fuente"] == "verifier:calculator"
+        # consolidado bajo el hash NUEVO (H2), no el stale H1
+        assert f["meta"]["verifier_config_hash"] != h1
+    finally:
+        other.close()
+        m.close()
+        os.remove(db)
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
