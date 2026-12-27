@@ -517,5 +517,68 @@ check("verifier_broken_lineage_rejected", "linaje vacío => invalid_or_unverifie
       r_lin == {"ok": False, "why": "invalid_or_unverified_lineage"}, r_lin)
 mv3.close()
 
+# ── Carril 2: consolidateQuarantine / duplicate_class_counts_once / vetoedClaim /
+#    untrusted_never_consolidates ──
+from hcma._core._sqlite_quarantine import theta_for_risk  # noqa: E402
+
+mq = HCMAMemorySQLite(_tmp())
+mq.register_source("source:banco", author="g")
+mq.register_verifier("verifier:cross_check", "cc-1", "bwrap", [], author="g")
+mq.register_verifier("verifier:calculator", "calc-1", "bwrap", [], author="g")
+
+# untrusted_never_consolidates: solo fuente de peso 0 no alcanza quórum
+_eid_u = mq.enqueue_staging("u1", {"v": 1}, source="mcp:external",
+                            epistemic_kind="contingent", event_id="ev-u")
+_seq_u = mq.get_staging_event(_eid_u)["seq"]
+_ch_u = mq.staging_claim_hash(_seq_u)
+_chat_voted = True
+try:
+    mq.record_vote(_seq_u, _ch_u, "chat:usuario", 1)  # peso 0 -> trigger aborta
+    _chat_voted = True
+except Exception:
+    _chat_voted = False
+_r_u = mq.consolidate_claim(_seq_u, theta_for_risk(0))
+check("untrusted_never_consolidates", "solo peso 0 (chat) jamás consolida (sin +1 válido)",
+      _chat_voted is False and _r_u["ok"] is False, _r_u)
+
+# duplicate_class_counts_once: la MISMA clase votando 2 veces cuenta 1 (anti-eco)
+_eid_d = mq.enqueue_staging("d1", {"v": 2}, source="mcp:external",
+                            epistemic_kind="contingent", event_id="ev-d")
+_seq_d = mq.get_staging_event(_eid_d)["seq"]
+_ch_d = mq.staging_claim_hash(_seq_d)
+mq.record_vote(_seq_d, _ch_d, "source:banco", 1)
+_dup_rejected = False
+try:
+    mq.record_vote(_seq_d, _ch_d, "source:banco", 1)  # anti-eco
+    _dup_rejected = False
+except Exception:
+    _dup_rejected = True
+_r_d = mq.consolidate_claim(_seq_d, theta_for_risk(0))  # 1 clase < θ=2
+check("duplicate_class_counts_once", "misma clase duplicada NO alcanza quórum θ=2",
+      _dup_rejected and _r_d["ok"] is False, _r_d)
+
+# consolidateQuarantine: 2 clases +1 DISTINTAS alcanzan θ=2
+_eid_c = mq.enqueue_staging("c1", {"v": 3}, source="mcp:external",
+                            epistemic_kind="contingent", event_id="ev-c")
+_seq_c = mq.get_staging_event(_eid_c)["seq"]
+_ch_c = mq.staging_claim_hash(_seq_c)
+mq.record_vote(_seq_c, _ch_c, "source:banco", 1)
+mq.record_vote(_seq_c, _ch_c, "verifier:calculator", 1)
+_r_c = mq.consolidate_claim(_seq_c, theta_for_risk(0))
+_f_c = mq.current("c1")
+check("consolidateQuarantine", "2 clases +1 distintas >= θ=2 => consolida (verifier:cross_check)",
+      _r_c["ok"] is True and _f_c is not None and _f_c["fuente"] == "verifier:cross_check", _r_c)
+
+# vetoedClaim: un veto -1 por claim_hash bloquea
+_eid_v = mq.enqueue_staging("v1", {"v": 4}, source="mcp:external",
+                            epistemic_kind="contingent", event_id="ev-v")
+_seq_v = mq.get_staging_event(_eid_v)["seq"]
+_ch_v = mq.staging_claim_hash(_seq_v)
+mq.record_vote(_seq_v, _ch_v, "verifier:calculator", -1)
+check("vetoedClaim", "veto -1 crea tombstone por claim_hash", mq.has_active_veto(_ch_v) is True)
+_r_v = mq.consolidate_claim(_seq_v, theta_for_risk(0))
+check("vetoedClaim_blocks", "claim vetado no consolida", _r_v["ok"] is False, _r_v)
+mq.close()
+
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")
 sys.exit(1 if FAIL else 0)

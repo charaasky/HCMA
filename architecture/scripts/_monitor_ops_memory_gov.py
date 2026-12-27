@@ -607,3 +607,29 @@ class _MonitorMemoryGovOpsMixin:
             return {"ok": False, "detalle": f"verificador inexistente: {verifier}"}
         return {"ok": True, "verifier": verifier, "revocada": True}
 
+    # ── Carril 2: fuentes preregistradas (independence_class 'source:<id>') ──
+    # Alta/revocación SOLO por gobernanza (GOVERNANCE_OPS). El agente jamás las alcanza ni puede
+    # declarar una clase de independencia (el monitor deriva source:<id> del registro gobernado).
+    def _op_register_source(self, op, session_id=None):
+        source_id = op.get("source_id")
+        pubkey_hex = op.get("pubkey_hex", "")
+        author = op.get("author", op.get("autor")) or "humano"
+        try:
+            source_id = self.memory.register_source(
+                source_id, pubkey_hex, author=author, session_id=session_id or "humano")
+        except Exception as e:
+            return {"ok": False, "detalle": str(e)}
+        return {"ok": True, "source_id": source_id}
+
+    def _op_revoke_source(self, op, session_id=None):
+        source_id = op.get("source_id")
+        author = op.get("author", op.get("autor")) or "humano"
+        try:
+            n = self.memory.revoke_source(source_id, author=author,
+                                          session_id=session_id or "humano")
+        except Exception as e:
+            return {"ok": False, "detalle": str(e)}
+        if not n:
+            return {"ok": False, "detalle": f"fuente inexistente: {source_id}"}
+        return {"ok": True, "source_id": source_id, "revocada": True}
+

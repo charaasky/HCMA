@@ -221,6 +221,47 @@ def audit(path, anchor_path=None):
         if r["fuente"] in ("verifier:lean", "verifier:symbolic") and not meta.get("proof_digest"):
             problemas.append({"tipo": "verifier_sin_proof_digest",
                               "version": r["version"], "key": r["key"]})
+        if r["fuente"] == "verifier:cross_check":
+            receipt = meta.get("consolidation_receipt")
+            if not isinstance(receipt, dict):
+                problemas.append({"tipo": "cross_check_sin_receipt",
+                                  "version": r["version"], "key": r["key"]})
+            else:
+                theta = receipt.get("threshold")
+                classes = receipt.get("classes") or []
+                vetoes = receipt.get("vetoes")
+                if not isinstance(theta, int) or theta < 1:
+                    problemas.append({"tipo": "cross_check_theta_invalido",
+                                      "version": r["version"], "key": r["key"], "theta": theta})
+                if vetoes != 0:
+                    problemas.append({"tipo": "cross_check_vetoes_no_cero",
+                                      "version": r["version"], "key": r["key"], "vetoes": vetoes})
+                if isinstance(theta, int) and len(set(classes)) < theta:
+                    problemas.append({"tipo": "cross_check_clases_insuficientes",
+                                      "version": r["version"], "key": r["key"],
+                                      "n_clases": len(set(classes)), "theta": theta})
+                # cada clase participante debe existir en el historial gobernado (append-only)
+                prereg_ok = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='preregistered_sources_log'"
+                ).fetchone() is not None
+                known_sources = set()
+                if prereg_ok:
+                    known_sources = {row["source_id"] for row in conn.execute(
+                        "SELECT source_id FROM preregistered_sources_log")}
+                known_verifiers = set()
+                if verifier_log_ok:
+                    known_verifiers = {row["verifier"] for row in conn.execute(
+                        "SELECT DISTINCT verifier FROM verifier_config_log")}
+                for cls in classes:
+                    if cls.startswith("source:") and cls not in known_sources:
+                        problemas.append({"tipo": "cross_check_clase_no_registrada",
+                                          "version": r["version"], "key": r["key"], "clase": cls})
+                    elif cls.startswith("verifier:") and cls not in known_verifiers:
+                        problemas.append({"tipo": "cross_check_clase_no_registrada",
+                                          "version": r["version"], "key": r["key"], "clase": cls})
+                    elif not cls.startswith("source:") and not cls.startswith("verifier:"):
+                        problemas.append({"tipo": "cross_check_clase_invalida",
+                                          "version": r["version"], "key": r["key"], "clase": cls})
         if verifier_log_ok:
             known = {row["config_hash"] for row in conn.execute(
                 "SELECT config_hash FROM verifier_config_log "

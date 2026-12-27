@@ -22,6 +22,7 @@ VERIFIER_SOURCES = (
     "verifier:calculator",
     "verifier:lean",
     "verifier:symbolic",
+    "verifier:cross_check",
 )
 VERIFIER_ISOLATIONS = ("microvm", "gvisor", "bwrap", "reject")
 

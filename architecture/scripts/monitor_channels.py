@@ -71,7 +71,10 @@ GOVERNANCE_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  # Carril determinista: whitelist gobernada de verificadores no-LLM (verifier_config).
                  # Alta/rotación/revocación SOLO por gobernanza; el agente (propuesta_write) jamás
                  # alcanza estas ops ni puede declarar verified=1/proof_digest/verifier_config_hash.
-                 "registrar_verificador", "rotar_verificador", "revocar_verificador"}
+                 "registrar_verificador", "rotar_verificador", "revocar_verificador",
+                 # Carril 2: fuentes preregistradas (independence_class 'source:<id>' de peso +1).
+                 # Alta/revocación SOLO por gobernanza; el agente (propuesta_write) jamás las alcanza.
+                 "registrar_fuente", "revocar_fuente"}
 GOVERNANCE_OPS.update({
     "review_incident", "patch_incident", "rehabilitate_incident", "quarantine_incident",
     "delete_incident", "approve_tool_installation", "mark_tool_installed", "scan_install_tool",
@@ -82,6 +85,7 @@ GOVERNANCE_OPS.update({
     "register_mcp_tool", "pin_mcp_tool", "revoke_mcp_tool", "mark_mcp_tool_drift",
     "list_mcp", "ingest_mcp",
     "register_verifier", "rotate_verifier", "revoke_verifier",
+    "register_source", "revoke_source",
 })
 
 

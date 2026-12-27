@@ -171,6 +171,10 @@ _OPERATION_HANDLERS = {
     'register_verifier': '_op_register_verifier',
     'rotate_verifier': '_op_rotate_verifier',
     'revoke_verifier': '_op_revoke_verifier',
+    'registrar_fuente': '_op_register_source',
+    'revocar_fuente': '_op_revoke_source',
+    'register_source': '_op_register_source',
+    'revoke_source': '_op_revoke_source',
 }
 
 # Canonical governance operations use the same handlers as older clients.
@@ -200,6 +204,9 @@ _CANONICAL_GOVERNANCE_OPS = {
     "registrar_verificador": "register_verifier",
     "rotar_verificador": "rotate_verifier",
     "revocar_verificador": "revoke_verifier",
+    # Carril 2: fuentes preregistradas (independence_class 'source:<id>')
+    "registrar_fuente": "register_source",
+    "revocar_fuente": "revoke_source",
 }
 for _legacy_op, _canonical_op in _CANONICAL_GOVERNANCE_OPS.items():
     _OPERATION_HANDLERS[_canonical_op] = _OPERATION_HANDLERS[_legacy_op]
