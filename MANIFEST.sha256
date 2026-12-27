@@ -1,5 +1,5 @@
 {
- "commit": "1cb992922e8a7d99cdcb76e4333596e24c2a3a6b",
+ "commit": "a9d06b2aece060ad38604d46f65b03ded4644895",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "6e5a0f7eedcd78d5c7b758761e49e288ef24206abad0b84ece4ed883ac0f0e0e",
@@ -611,7 +611,7 @@
   "hcma/_core/_sqlite_quorum.py": "7434e8909d389268cc8f2cf666683d25e49f91cc8da946207c84dfc1587afa5d",
   "hcma/_core/_sqlite_schema.py": "67cabee9e11c12c640e2a4f6a45485f81d85f06a9c4062c4190cd40f22feac97",
   "hcma/_core/_sqlite_search.py": "8dabf8b5eae6d826b26f2e6d07f964de897c8dde041ea19e4cb636ff1419b3a3",
-  "hcma/_core/_sqlite_staging.py": "1761147d685fd75f32135696f1a3567223e4503bad0f961182a313c641d95da1",
+  "hcma/_core/_sqlite_staging.py": "ca63af7043ed0a1013c1634b73df9cea8abf7c760d889e328e3f571c7841f931",
   "hcma/_core/_sqlite_verifier.py": "5a3a996366429aa72a4b14d4f670efb3190f53c511d988e26e412523c588678c",
   "hcma/_core/_sqlite_verify.py": "dcb2b665124281d974dce90e77c4e4a1834d0c7bb0a9533955fab747309d7bda",
   "hcma/_core/ablation.py": "487cb0f4cef386d15b78229074d3ad0c06d47107106718d2f87e4cb48e0b80dd",
@@ -683,7 +683,7 @@
   "tests/test_verifier_adversarial.py": "b41c09bd64b63b6c7dd51be5d9172cc2f671f12cafa6be77f52e8986127f1c21",
   "tests/test_verifier_audit.py": "7857fae0ed0193e341e2099c179be347828dd417686eb7a2f5f09c6c29840f1d",
   "tests/test_verifier_config.py": "844dc4b85c7dfb0212c363ab8a30081a10b43ec6569299b8b4d71b85ac81292a",
-  "tests/test_verifier_dispatch.py": "6bef554f2bb20b6a4b372bef1f40ea95755fc867b1b718c7cc52e1af89fa8d0f",
+  "tests/test_verifier_dispatch.py": "55a49963ad4d3718af7e90118ea37a15f746419ce5d053121cba4d303d724a6c",
   "tests/test_verifier_schema.py": "bd997450a7acd138120bfc77c86927679d6d6df9a492eb525eeb800cf49c8004",
   "tests/test_verify_scripts.py": "1c2759676ee4569c5b3e61e1477b0d5c08cba60e977015492129892f09d5b4b9",
   "tests/test_writeback_clarification.py": "82139cb9e50d10f2bcfadc5b4f55614264db66384311404e2bd3a8b75e31ed7c",
