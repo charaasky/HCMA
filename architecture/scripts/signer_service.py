@@ -19,11 +19,15 @@ Fail-closed:
   - la master key se crea 0600 en el HOME del signer si no existe.
 """
 import base64
+from collections import deque
 import os
+import re
 import secrets
 import socket
 import struct
 import sys
+import threading
+import time
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
@@ -38,6 +42,7 @@ KEY_PATH = os.environ.get("HCMA_SIGNER_VALIDATORS_KEY",
 
 ENC_PREFIX = "enc:v1:"
 _AAD_VALIDATORS = b"hcma-validators-ed25519:v1"
+_RE_PROPOSAL_HASH = re.compile(r"^[0-9a-fA-F]{64}\Z")
 
 # (#205, Opción B — frontera dividida) allowlist de dominios que el signer WEB (SO_PEERCRED ==
 # hcma-dash) puede firmar: SOLO los votos del quórum operativo. Las raíces de confianza
@@ -49,17 +54,53 @@ _WEB_VOTE_DOMAINS = frozenset({
     FM.DOMAIN_VOTE_ACTION,
 })
 
+# (#286 / V5) rate-limit monotónico por ventana deslizante de 60 s (evita firmado masivo si el
+# proceso peer hcma-dash es comprometido, sin exigir TOTP por clic humano rutinario — Filtro 2).
+_RATE_LOCK = threading.Lock()
+_SIGN_TIMESTAMPS = deque()
+
+
+def _max_sign_ttl_seg():
+    return max(30, int(os.environ.get("HCMA_SIGNER_MAX_TTL_SEG", str(FM.EXPIRATION_VOTE_SEG * 2))))
+
+
+def _max_signs_per_min():
+    return max(1, int(os.environ.get("HCMA_SIGNER_MAX_RPM", "120")))
+
+
+def _allow_sign_rate():
+    now_m = time.monotonic()
+    cutoff = now_m - 60.0
+    limit = _max_signs_per_min()
+    with _RATE_LOCK:
+        while _SIGN_TIMESTAMPS and _SIGN_TIMESTAMPS[0] < cutoff:
+            _SIGN_TIMESTAMPS.popleft()
+        if len(_SIGN_TIMESTAMPS) >= limit:
+            return False
+        _SIGN_TIMESTAMPS.append(now_m)
+        return True
+
 
 def _validators_key():
-    """Master key de 32 bytes para cifrar/descifrar las privadas de validadores (0600)."""
+    """Master key de 32 bytes para cifrar/descifrar las privadas de validadores (0600, FD_CLOEXEC)."""
+    flags_ro = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     if os.path.exists(KEY_PATH):
-        with open(KEY_PATH, "rb") as f:
+        fd = os.open(KEY_PATH, flags_ro)
+        os.set_inheritable(fd, False)
+        with os.fdopen(fd, "rb") as f:
             k = f.read()
         if len(k) == 32:
             return k
-    os.makedirs(os.path.dirname(KEY_PATH), exist_ok=True)
+    os.makedirs(os.path.dirname(KEY_PATH), mode=0o700, exist_ok=True)
     k = secrets.token_bytes(32)
-    fd = os.open(KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    flags_rw = (os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+                | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0))
+    old_umask = os.umask(0o077)
+    try:
+        fd = os.open(KEY_PATH, flags_rw, 0o600)
+        os.set_inheritable(fd, False)
+    finally:
+        os.umask(old_umask)
     with os.fdopen(fd, "wb") as f:
         f.write(k)
     try:
@@ -103,16 +144,31 @@ def handle(op):
         if not isinstance(enc, str) or not enc:
             return {"ok": False, "error": "encrypted_priv faltante"}
         # (#205) fail-closed: el signer web solo firma votos del quórum; rechaza 2B/rotación/raíces.
-        # `not isinstance(domain, str)` evita TypeError (unhashable) ante frames hostiles con
-        # `domain` no-string (list/dict/None), rechazando limpio en vez de tirar excepción.
         if not isinstance(domain, str) or domain not in _WEB_VOTE_DOMAINS:
             return {"ok": False, "error": f"dominio no permitido para el signer web: {domain!r}"}
+        # (#286 / V5) binding estricto al payload y ventana máxima de expiración + rate-limit.
+        if not isinstance(proposal_hash, str) or not _RE_PROPOSAL_HASH.match(proposal_hash):
+            return {"ok": False, "error": "proposal_hash inválido (se requiere sha256 hex de 64 chars)"}
+        if (not isinstance(author, str) or not author.strip() or len(author) > 128
+                or any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in author)):
+            return {"ok": False, "error": "author inválido"}
+        if isinstance(ts_exp, bool):
+            return {"ok": False, "error": "ts_exp inválido"}
+        try:
+            ts_exp_int = int(ts_exp)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "ts_exp inválido"}
+        now = int(time.time())
+        if ts_exp_int <= now or ts_exp_int > now + _max_sign_ttl_seg():
+            return {"ok": False, "error": "ts_exp fuera de ventana permitida"}
+        if not _allow_sign_rate():
+            return {"ok": False, "rate_limited": True, "error": "límite de tasa de firma excedido"}
         try:
             priv = _decrypt_priv(enc)
         except Exception as e:
             return {"ok": False, "error": f"no se pudo descifrar la privada: {e}"}
         try:
-            signature = FM.sign_vote(domain, proposal_hash, author, ts_exp, priv)
+            signature = FM.sign_vote(domain, proposal_hash.lower(), author, ts_exp_int, priv)
         except Exception as e:
             return {"ok": False, "error": f"firma falló: {e}"}
         return {"ok": True, "signature": signature}
@@ -148,6 +204,7 @@ def _resolve_peer_uid():
 def serve_connection(conn, peer_uid):
     """Atiende UNA conexión (SO_PEERCRED + un frame request -> un frame response)."""
     try:
+        os.set_inheritable(conn.fileno(), False)
         conn.settimeout(30.0)
         uid = _peer_uid(conn)
         if uid != peer_uid:
@@ -177,8 +234,8 @@ def serve_connection(conn, peer_uid):
 
 
 def create_socket(sock_path=SOCK):
-    """Crea y escucha el Unix socket (fail-closed)."""
-    if os.path.exists(sock_path):
+    """Crea y escucha el Unix socket con FD_CLOEXEC y umask 0007 (sin ventana previa a chmod, #286/V61)."""
+    if os.path.exists(sock_path) or os.path.islink(sock_path):
         try:
             os.unlink(sock_path)
         except OSError:
@@ -187,9 +244,12 @@ def create_socket(sock_path=SOCK):
     if d and not os.path.isdir(d):
         os.makedirs(d, mode=0o750, exist_ok=True)
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.bind(sock_path)
-    # 0660 + grupo hcma-audit (doble control, como hcma-dense): solo el dashboard (en hcma-audit)
-    # puede CONECTAR; además SO_PEERCRED == dashboard autentica el par en cada conexión.
+    os.set_inheritable(s.fileno(), False)
+    old_umask = os.umask(0o007)
+    try:
+        s.bind(sock_path)
+    finally:
+        os.umask(old_umask)
     try:
         os.chmod(sock_path, 0o660)
     except OSError:

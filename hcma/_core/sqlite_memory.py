@@ -27,74 +27,25 @@ import sqlite3
 import time
 
 from ._sqlite_helpers import (  # noqa: F401 — 1:1 public & legacy surface re-export
-    _DEFAULT_DENYLIST_KEY_FILE,
-    _DENYLIST_KEY,
-    _RE_DUENO,
-    _SENTINEL_VALUES,
-    _SHINGLE_MAX,
-    _SHINGLE_N,
-    _STOP,
-    CATEGORIES_REVOCATION,
-    GOVERNED_ACTION_PREFIX,
-    MAX_FACT_BYTES,
-    PAYLOAD_VER,
-    PRIV_PREFIX,
-    PUBLIC_KEY_PREFIX,
-    QUORUM_REVOCATION_DEFAULT,
-    SIMILAR_THRESHOLD,
-    TRUSTED_SOURCES,
-    MemoryReadError,
-    _accept_legacy_user_keyword,
-    _dec,
-    _denylist_hmac_key,
-    _denylist_key_cached,
-    _denylist_key_configured,
-    _enc,
-    _entidad_valida,
-    _es_internal_key,
-    _es_tombstone_key,
-    _intent_key,
-    _is_internal_key,
-    _is_sentinel,
-    _is_tombstone_key,
-    _is_valid_entity,
-    _jaccard_similarity,
-    _key_from_tombstone,
-    _legacy_entidad_valida,
-    _legacy_es_internal_key,
-    _legacy_es_tombstone_key,
-    _legacy_original_key_de_tombstone,
-    _log_read_error,
-    _message_denylist,
-    _norm_slug,
-    _norm_slug_legacy,
-    _normalize_value,
-    _original_key_de_tombstone,
-    _scope_sql,
-    _shingles,
-    _shingles_hash,
-    _store_has_tombstones,
-    _strip_accents,
-    _tombstone_key,
-    _value_hash,
-    canonical_owner_id,
-    deletion_route,
-    dueno_de,
-    dueno_id,
-    is_inventory_key,
-    is_private,
-    legacy_dueno_de,
-    legacy_dueno_id,
-    legacy_prefijo_privado,
-    legacy_sin_prefijo,
-    owner_from_key,
-    prefijo_privado,
-    private_key,
-    private_key_prefix,
-    sin_prefijo,
-    stem_token,
-    strip_private_prefix,
-    word_tokens,
+    _DEFAULT_DENYLIST_KEY_FILE, _DENYLIST_KEY, _RE_DUENO, _SENTINEL_VALUES,
+    _SHINGLE_MAX, _SHINGLE_N, _SQLITE_VAR_CHUNK, _STOP, CATEGORIES_REVOCATION,
+    GOVERNED_ACTION_PREFIX, MAX_FACT_BYTES, PAYLOAD_VER, PRIV_PREFIX,
+    PUBLIC_KEY_PREFIX, QUORUM_REVOCATION_DEFAULT, SIMILAR_THRESHOLD, TRUSTED_SOURCES,
+    MemoryReadError, _accept_legacy_user_keyword, _dec, _denylist_hmac_key,
+    _denylist_key_cached, _denylist_key_configured, _enc, _entidad_valida,
+    _es_internal_key, _es_tombstone_key, _intent_key, _is_internal_key,
+    _is_sentinel, _is_tombstone_key, _is_valid_entity, _iter_chunks,
+    _jaccard_similarity, _key_from_tombstone, _legacy_entidad_valida,
+    _legacy_es_internal_key, _legacy_es_tombstone_key,
+    _legacy_original_key_de_tombstone, _lineage_scope_ok, _log_read_error,
+    _message_denylist, _norm_slug, _norm_slug_legacy, _normalize_value,
+    _original_key_de_tombstone, _scope_sql, _shingles, _shingles_hash,
+    _store_has_tombstones, _strip_accents, _tombstone_key, _validate_no_nul,
+    _value_hash, _verify_claim_promotion, canonical_owner_id, claim_value_sha256,
+    deletion_route, dueno_de, dueno_id, has_spoofing_cf, is_inventory_key,
+    is_private, legacy_dueno_de, legacy_dueno_id, legacy_prefijo_privado,
+    legacy_sin_prefijo, owner_from_key, prefijo_privado, private_key,
+    private_key_prefix, sin_prefijo, stem_token, strip_private_prefix, word_tokens,
 )
 from ._sqlite_quorum import _SQLiteQuorumMixin
 from ._sqlite_quarantine import _SQLiteQuarantineMixin
@@ -115,6 +66,7 @@ class HCMAMemorySQLite(
     _SQLiteQuarantineMixin,
 ):
     def __init__(self, path, seq_start=0, create_schema=True, read_only=False, anchor_path=None):
+        _validate_no_nul(path)
         self.path = path
         self.read_only = bool(read_only)
         # External anchor (P0 A1): publish (seq, head_hash) outside the store; use env if not supplied.
@@ -122,13 +74,14 @@ class HCMAMemorySQLite(
         self._revocaciones_cache = None  # caché de _active_revocations (invalida en delete/restore)
         if read_only:
             # Read-only dashboard/audit mode opens with mode=ro, without write PRAGMAs or schema
-            # creation. Any attempted write raises "readonly database".
-            # (issue #218) busy_timeout evita 'database is locked' bajo WAL/ráfaga del monitor, y
-            # `quote` escapa '?'/'#' en el path (la interpolación directa en la URI fallaba).
+            # creation. Any attempted write raises "readonly database" (V26/V60/V67).
             from urllib.parse import quote
             self.conn = sqlite3.connect(f"file:{quote(path, safe='/')}?mode=ro", uri=True)
             self.conn.row_factory = sqlite3.Row
             self.conn.execute("PRAGMA busy_timeout=5000")
+            self.conn.execute("PRAGMA query_only=ON")
+            self.conn.execute("PRAGMA trusted_schema=OFF")
+            self.conn.execute("PRAGMA temp_store=MEMORY")
             return
         self.conn = sqlite3.connect(path)
         self.conn.row_factory = sqlite3.Row
@@ -136,19 +89,15 @@ class HCMAMemorySQLite(
         self.conn.execute("PRAGMA synchronous=FULL")
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA busy_timeout=5000")
+        self.conn.execute("PRAGMA trusted_schema=OFF")
+        self.conn.execute("PRAGMA temp_store=MEMORY")
         if create_schema:
             self._create_schema()
-        # (fail-closed) si el store YA tiene tombstones de revocación, NO hay clave HMAC estable
-        # configurada, y esta PROCESO aún no cacheó la clave (`_DENYLIST_KEY is None` => generaría
-        # una efímera nueva), los value_hash previos (escritos por OTRO proceso con otra clave
-        # efímera) no se pueden recomputar => el bloqueo exacto se degrada en silencio tras un
-        # restart. Dentro del MISMO proceso la clave cacheada sí verifica, así que no se dispara.
         if not _denylist_key_cached() and _store_has_tombstones(self.conn) and not _denylist_key_configured():
             raise ValueError(
                 "store con tombstones de revocación y sin HCMA_DENYLIST_KEY/_FILE: "
                 "fijá la clave HMAC del denylist (estable entre procesos) para verificar el bloqueo exacto")
-        # Idempotent payload cutover marker: subsequent writes have versioned provenance payloads
-        # (pv=2). verify() uses the marker to detect downgrades.
+        # Idempotent payload cutover marker: subsequent writes have versioned provenance payloads (pv=2).
         self.mark_payload_version()
         if seq_start:
             self.conn.execute(
@@ -165,7 +114,9 @@ class HCMAMemorySQLite(
                 "fuente": row["fuente"], "meta": _dec(row["meta"]),
                 "derived_from": _dec(row["derived_from"])}
 
-    def _lineage_ok(self, derived_from):
+    def _lineage_ok(self, derived_from, target_key=None):
+        if target_key is not None and not _lineage_scope_ok(target_key, derived_from):
+            return False
         for k, v in (derived_from or {}).items():
             f = self.current(k)
             if f is None or not f["verified"] or f["stale"] or f["version"] != v:
@@ -204,10 +155,7 @@ class HCMAMemorySQLite(
 
     def _log(self, version, key, value, unit, verified, source, derived_from=None,
              authority=None, meta=None, session_id=None):
-        """Record a write with its complete payload (lineage, authority, metadata and session).
-
-        `df` (derived_from) is hashed, so provenance is tamper-evident rather than just a view.
-        `pv` identifies older events whose payloads do not cover lineage and session."""
+        """Record a write with its complete payload (lineage, authority, metadata and session)."""
         authority = int(verified) if authority is None else int(authority)
         return self._append_log("write", key, version, {
             "pv": PAYLOAD_VER, "v": version, "k": key, "val": value, "u": unit,
@@ -217,7 +165,7 @@ class HCMAMemorySQLite(
 
     def _invalidate_descendants(self, key, cause_key=None, cause_version=None):
         """Transitively mark descendants of old key versions stale and record an op=stale
-        event with cause and affected versions in the hash chain. The recursive CTE is cycle-safe."""
+        event with cause and affected versions in the hash chain (#288 / V46 chunked UPDATE)."""
         c = self.conn
         rows = c.execute("""
             WITH RECURSIVE st(version) AS (
@@ -232,8 +180,9 @@ class HCMAMemorySQLite(
         """, (key, key)).fetchall()
         affected = [r["version"] for r in rows]
         if affected:
-            ph = ",".join("?" * len(affected))
-            c.execute(f"UPDATE facts SET stale=1, authority=0 WHERE version IN ({ph})", affected)
+            for batch in _iter_chunks(affected):
+                ph = ",".join("?" * len(batch))
+                c.execute(f"UPDATE facts SET stale=1, authority=0 WHERE version IN ({ph})", batch)
             self._append_log("stale", key, -1, {
                 "pv": PAYLOAD_VER, "op": "stale", "cause_key": cause_key,
                 "cause_version": cause_version, "affected": affected,
@@ -242,26 +191,30 @@ class HCMAMemorySQLite(
 
     def _transitive_descendants(self, key):
         """Return the transitive closure of descendants through lineage without filtering
-        verified or authority. Each row contains key, version, verified, authority and stale.
-        The full chain includes claims and facts from other users that consumed the source. This
-        closure supports isolated inherited deletion, affecting only descendants of the key."""
+        verified or authority (iterative BFS/DFS with chunked SQLite IN queries, #288 / V46)."""
         c = self.conn
-        pila = [r["version"] for r in c.execute(
+        frontier = [r["version"] for r in c.execute(
             "SELECT version FROM facts WHERE key=?", (key,)).fetchall()]
         seen = set()
-        while pila:
-            v = pila.pop()
-            if v in seen:
-                continue
-            seen.add(v)
-            for r in c.execute("SELECT child_version FROM lineage WHERE dep_version=?", (v,)).fetchall():
-                if r["child_version"] not in seen:
-                    pila.append(r["child_version"])
+        while frontier:
+            pending = [v for v in frontier if v not in seen]
+            if not pending:
+                break
+            seen.update(pending)
+            nxt = []
+            for batch in _iter_chunks(pending):
+                ph = ",".join("?" * len(batch))
+                for r in c.execute(
+                        f"SELECT child_version FROM lineage WHERE dep_version IN ({ph})", batch).fetchall():
+                    if r["child_version"] not in seen:
+                        nxt.append(r["child_version"])
+            frontier = nxt
         out = []
-        for v in seen:
-            r = c.execute("SELECT key, version, verified, authority, stale FROM facts WHERE version=?",
-                          (v,)).fetchone()
-            if r is not None:
+        for batch in _iter_chunks(sorted(seen)):
+            ph = ",".join("?" * len(batch))
+            for r in c.execute(
+                    f"SELECT key, version, verified, authority, stale FROM facts WHERE version IN ({ph})",
+                    batch).fetchall():
                 out.append({"key": r["key"], "version": r["version"],
                             "verified": bool(r["verified"]), "authority": bool(r["authority"]),
                             "stale": bool(r["stale"])})
@@ -407,6 +360,9 @@ class HCMAMemorySQLite(
               derived_from=None, session_id=None, intent=None):
         derived_from = derived_from or {}
         meta = meta or {}
+        _validate_no_nul(key, unit, source)
+        if isinstance(key, str) and key.startswith("U:"):
+            raise ValueError("uppercase 'U:' private prefix is invalid (use lowercase 'u:')")
         # Per-fact size cap (issue #122): un solo hecho no puede exceder esto, sin importar el
         # llamador. MAX_OP_BYTES del despacho tapa el op entero; los writes directos no tenían tope.
         try:
@@ -518,7 +474,8 @@ class HCMAMemorySQLite(
                 # Direct or transitive self-dependency is a lineage cycle; do not self-verify.
                 verified = False
             else:
-                verified = bool(verified) and source in TRUSTED_SOURCES and self._lineage_ok(derived_from)
+                verified = (bool(verified) and source in TRUSTED_SOURCES
+                            and self._lineage_ok(derived_from, target_key=key))
             version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
             if verified:
                 self._invalidate_descendants(key, cause_key=key, cause_version=version)
@@ -542,27 +499,23 @@ class HCMAMemorySQLite(
             raise
 
     def promote_claim(self, key, claimed_version, author, evidence=None, session_id=None,
-                      intent=None):
+                      intent=None, expected_value_hash=None):
         """Promote an unverified chat claim through a human action. Create a new version
         with source 'promocion:humano' and derived_from=[claim]; the original claim remains
-        unverified as lineage evidence. meta.evidence records what was approved. There is no
-        self-promotion or quorum here; quorum belongs to higher-level governance."""
+        unverified as lineage evidence. meta.evidence records what was approved. Binds the
+        decision atomically inside BEGIN IMMEDIATE to (claimed_version, claim_value_sha256)
+        and rejects BiDi/Cf spoofing characters (#281 / V4)."""
+        _validate_no_nul(key, author)
         if isinstance(key, str) and key.casefold().startswith("spec_ratificacion:"):
             raise ValueError("spec_ratificacion:* cannot be promoted (reserved for ratify_spec)")
-        claim = self.get_version(key, claimed_version)
-        if claim is None:
-            raise ValueError("claim does not exist")
-        if claim["verified"] or claim["authority"] or not (claim.get("fuente") or "").startswith("chat:"):
-            raise ValueError("only a claim can be promoted (verified=0, source chat:*)")
-        if _is_sentinel(claim["value"]):
-            raise ValueError("cannot promote a claim with a sentinel value (not a fact): %r"
-                             % claim["value"])
-        m = self._denylist_match(key, claim["value"], intent=intent)
-        if m is not None:
-            raise ValueError(_message_denylist(m))
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
+            claim = self.get_version(key, claimed_version)
+            val_sha = _verify_claim_promotion(key, claim, expected_value_hash=expected_value_hash)
+            m = self._denylist_match(key, claim["value"], intent=intent)
+            if m is not None:
+                raise ValueError(_message_denylist(m))
             cur = self.current(key)
             if cur is not None and cur["value"] == claim["value"] and cur["unit"] == claim["unit"]:
                 c.execute("ROLLBACK")
@@ -570,7 +523,8 @@ class HCMAMemorySQLite(
             derived_from = {key: claimed_version}
             meta = dict(claim.get("meta") or {})
             meta.update({"tipo": "promocion", "promovido_por": author,
-                         "promovido_desde": claimed_version, "evidence": evidence})
+                         "promovido_desde": claimed_version, "evidence": evidence,
+                         "claim_value_sha256": val_sha})
             version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
             self._invalidate_descendants(key, cause_key=key, cause_version=version)
             c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", (key,))
@@ -735,8 +689,9 @@ class HCMAMemorySQLite(
             desc = self._transitive_descendants(key)
             affected = [d["version"] for d in desc if not d["stale"]]
             if affected:
-                ph = ",".join("?" * len(affected))
-                c.execute(f"UPDATE facts SET stale=1, authority=0 WHERE version IN ({ph})", affected)
+                for batch in _iter_chunks(affected):
+                    ph = ",".join("?" * len(batch))
+                    c.execute(f"UPDATE facts SET stale=1, authority=0 WHERE version IN ({ph})", batch)
                 self._append_log("stale", key, -1, {"pv": PAYLOAD_VER, "op": "stale",
                                                      "cause_key": key, "affected": affected})
             c.execute("UPDATE facts SET stale=1, authority=0 WHERE key=? AND stale=0", (key,))
@@ -814,12 +769,13 @@ class HCMAMemorySQLite(
         if not isinstance(owner, str) or not owner.strip():
             raise ValueError("owner is required")
         owner_id = canonical_owner_id(owner)
+        pref = "u:" + owner_id + ":"
         c = self.conn
-        # cualquier versión NO-stale (verified O claimed) del dueño: un claim privado también es
-        # dato del usuario y debe irse con la cuenta.
+        # cualquier versión NO-stale (verified O claimed) del dueño: substr exacto (sin comodines LIKE,
+        # para que un username con '_' como 'a_b' jamás borre 'u:axb:*', #282 / V3).
         priv = [r["key"] for r in c.execute(
-            "SELECT DISTINCT key FROM facts WHERE key LIKE ? AND stale=0",
-            ("u:" + owner_id + ":%",)).fetchall()]
+            "SELECT DISTINCT key FROM facts WHERE substr(key, 1, ?) = ? AND stale=0",
+            (len(pref), pref)).fetchall()]
         # (fix) no purgar claves INTERNAS del dueño (tombstone `revocado:` / memo `intento:`):
         # delete() sobre ellas crearía un tombstone anidado (`u:<dueño>:revocado:revocado:...`).
         priv = [k for k in priv if not _is_internal_key(k)]
@@ -827,7 +783,7 @@ class HCMAMemorySQLite(
         if delete_public:
             pub = [r["key"] for r in c.execute(
                 "SELECT DISTINCT key FROM facts "
-                "WHERE key NOT LIKE 'u:%' AND stale=0 "
+                "WHERE lower(substr(key, 1, 2)) <> 'u:' AND stale=0 "
                 "AND json_extract(meta, '$.usuario') = ?", (owner,)).fetchall()]
         keys = sorted(set(priv) | set(pub))
         borradas = []

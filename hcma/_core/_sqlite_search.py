@@ -5,6 +5,7 @@
 Mixin for HCMAMemorySQLite isolating query/index paths from TCB write/delete transitions.
 """
 from ._sqlite_helpers import (
+    _MAX_FTS_TERMS,
     _STOP,
     PAYLOAD_VER,
     MemoryReadError,
@@ -12,6 +13,7 @@ from ._sqlite_helpers import (
     _dec,
     _enc,
     _is_valid_entity,
+    _iter_chunks,
     _log_read_error,
     _norm_slug,
     _norm_slug_legacy,
@@ -243,13 +245,15 @@ class _SQLiteSearchMixin:
                 for r in rows}
 
     def all_verified(self, keys):
-        keys = list(keys)
-        if not keys:
+        uniq = list(dict.fromkeys(keys))
+        if not uniq:
             return False
-        q = ",".join("?" for _ in keys)
-        n = self.conn.execute(
-            f"SELECT COUNT(*) FROM facts WHERE authority=1 AND key IN ({q})", keys).fetchone()[0]
-        return n == len(set(keys))
+        n = 0
+        for batch in _iter_chunks(uniq):
+            q = ",".join("?" for _ in batch)
+            n += self.conn.execute(
+                f"SELECT COUNT(*) FROM facts WHERE authority=1 AND key IN ({q})", batch).fetchone()[0]
+        return n == len(uniq)
 
     def pending_unverified(self):
         """(perf) set-based: antes era `SELECT * FROM facts` + un `current(k)` por key (N+1).
@@ -285,11 +289,16 @@ class _SQLiteSearchMixin:
     # ── Search (FTS5 index) ───────────────────────────────────────────────────
     def _fts_query(self, query):
         """Candidatos FTS: cada término por su TRONCO como prefijo (`"perr"*` matchea perra,
-        perro, perras…). Invariante: candidatos ⊇ lo que acepta el gate (mismo stem_token)."""
-        terms = [t for t in word_tokens(_strip_accents(query).lower()) if t not in _STOP]
+        perro, perras…). Invariante: candidatos ⊇ lo que acepta el gate (mismo stem_token).
+        Acota términos únicos a `_MAX_FTS_TERMS` y escapa comillas para impedir OperationalError
+        por SQLITE_MAX_EXPR_DEPTH o sintaxis FTS5 (#287 / V2)."""
+        raw_terms = [t for t in word_tokens(_strip_accents(query).lower()) if t not in _STOP]
+        seen_terms = list(dict.fromkeys(raw_terms))[:_MAX_FTS_TERMS]
         partes = []
-        for t in terms:
-            for x in (f'"{t}"', f'"{stem_token(t)}"*'):
+        for t in seen_terms:
+            qt = t.replace('"', '""')
+            qs = stem_token(t).replace('"', '""')
+            for x in (f'"{qt}"', f'"{qs}"*'):
                 if x not in partes:
                     partes.append(x)
         return " OR ".join(partes)
@@ -445,8 +454,9 @@ class _SQLiteSearchMixin:
             conds.append("json_extract(meta, '$.para') = ?")
             args.append(paragraph)
         if doc_sha:
-            conds.append("key LIKE ?")
-            args.append("chunk:" + doc_sha + ":%")
+            pref = "chunk:" + str(doc_sha) + ":"
+            conds.append("substr(key, 1, ?) = ?")
+            args.extend([len(pref), pref])
         sql = ("SELECT key, value, meta, fuente, version FROM facts WHERE " +
                " AND ".join(conds) + " ORDER BY version DESC LIMIT 1")
         row = self.conn.execute(sql, args).fetchone()
@@ -460,8 +470,9 @@ class _SQLiteSearchMixin:
         conds = ["substr(key, 1, 6) = 'chunk:'", "stale=0", "json_extract(meta, '$.ref') = ?"]
         args = [ref]
         if doc_sha:
-            conds.append("key LIKE ?")
-            args.append("chunk:" + doc_sha + ":%")
+            pref = "chunk:" + str(doc_sha) + ":"
+            conds.append("substr(key, 1, ?) = ?")
+            args.extend([len(pref), pref])
         sql = ("SELECT key, value, meta, fuente, version FROM facts WHERE " +
                " AND ".join(conds) + " ORDER BY version DESC LIMIT 1")
         row = self.conn.execute(sql, args).fetchone()
@@ -475,8 +486,9 @@ class _SQLiteSearchMixin:
         conds = ["substr(key, 1, 6) = 'chunk:'", "stale=0", "json_extract(meta, '$.ref') IS NOT NULL"]
         args = []
         if doc_sha:
-            conds.append("key LIKE ?")
-            args.append("chunk:" + doc_sha + ":%")
+            pref = "chunk:" + str(doc_sha) + ":"
+            conds.append("substr(key, 1, ?) = ?")
+            args.extend([len(pref), pref])
         rows = self.conn.execute(
             "SELECT key, value, meta, fuente, version FROM facts WHERE " +
             " AND ".join(conds) + " ORDER BY version DESC", args).fetchall()

@@ -5,13 +5,71 @@
 Extracted from sqlite_memory.py so core TCB state transitions stay compact and auditable;
 re-exported 1:1 by hcma._core.sqlite_memory for full backwards compatibility.
 """
+from decimal import Decimal, InvalidOperation
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import sys
 import unicodedata
+
+
+# Safe batch size for SQLite `WHERE col IN (?, ...)` (well below historic SQLITE_MAX_VARIABLE_NUMBER=999).
+_SQLITE_VAR_CHUNK = 500
+# Cap FTS5 OR-terms per query so left-associative MATCH trees stay well below SQLITE_MAX_EXPR_DEPTH=1000.
+_MAX_FTS_TERMS = 64
+
+# Unicode BiDi controls (Trojan Source) and allowed orthographic joiners (ZWNJ/ZWJ in human text/emojis).
+_BIDI_CONTROLS = frozenset({
+    "\u202a", "\u202b", "\u202c", "\u202d", "\u202e",
+    "\u2066", "\u2067", "\u2068", "\u2069",
+    "\u200e", "\u200f", "\u061c",
+})
+_ALLOWED_CF_IN_TEXT = frozenset({"\u200c", "\u200d"})
+_RE_NUMERIC_STR = re.compile(r"^([+-]?)(0|[1-9]\d*)(?:\.(\d+))?\Z")
+
+
+def _iter_chunks(items, size=_SQLITE_VAR_CHUNK):
+    """Yield slices of `items` of at most `size` elements (avoids SQLITE_MAX_VARIABLE_NUMBER)."""
+    seq = list(items)
+    for i in range(0, len(seq), size):
+        yield seq[i:i + size]
+
+
+def _validate_no_nul(*values):
+    """Reject NUL bytes across Python/SQLite C-string boundaries (#282 / V3)."""
+    for v in values:
+        if isinstance(v, str) and "\x00" in v:
+            raise ValueError("null byte is not allowed in identifiers or keys")
+
+
+def has_spoofing_cf(value):
+    """Return offending codepoint label ('U+XXXX') if `value` contains NUL, BiDi controls, or
+    invisible format chars (Unicode category Cf excluding ZWNJ/ZWJ), inspecting dicts/lists
+    recursively; return None if clean (#281 / V4)."""
+    if isinstance(value, str):
+        for ch in value:
+            if ch == "\x00":
+                return "U+0000"
+            if ch in _BIDI_CONTROLS:
+                return f"U+{ord(ch):04X}"
+            if unicodedata.category(ch) == "Cf" and ch not in _ALLOWED_CF_IN_TEXT:
+                return f"U+{ord(ch):04X}"
+        return None
+    if isinstance(value, dict):
+        for k, v in value.items():
+            bad = has_spoofing_cf(str(k)) or has_spoofing_cf(v)
+            if bad:
+                return bad
+        return None
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            bad = has_spoofing_cf(item)
+            if bad:
+                return bad
+    return None
 
 
 def _log_read_error(context, exc):
@@ -74,15 +132,86 @@ _SHINGLE_N = 4
 _SHINGLE_MAX = 2000
 
 
-def _normalize_value(value):
-    """Canonical form of a value for hashing and similarity: NFKC and collapsed whitespace."""
-    if not isinstance(value, str):
-        value = json.dumps(value, sort_keys=True, ensure_ascii=False)
+def _canon_numeric_literal(s):
+    """Canonicalize decimal/integer literals ('100.00' / '+100' / '-0.0' -> '100' / '0') while
+    preserving leading-zero identifiers like PINs ('0123' stays '0123')."""
+    m = _RE_NUMERIC_STR.match(s)
+    if not m:
+        return s
+    sign, int_part, frac_part = m.group(1), m.group(2), m.group(3)
+    frac = (frac_part or "").rstrip("0")
+    if int_part == "0" and not frac:
+        return "0"
+    neg = "-" if sign == "-" else ""
+    return f"{neg}{int_part}.{frac}" if frac else f"{neg}{int_part}"
+
+
+def _canon_denylist_str(s):
+    """Strip invisible format chars (Cf), normalize NFKC, collapse whitespace, and canonicalize
+    numeric literals or JSON-encoded objects/arrays so superficial reformatting cannot evade I13."""
+    cleaned = "".join(c for c in s if unicodedata.category(c) != "Cf" and c != "\x00")
     try:
-        value = unicodedata.normalize("NFKC", value)
+        cleaned = unicodedata.normalize("NFKC", cleaned)
     except Exception:
         pass
-    return " ".join(value.split())
+    cleaned = " ".join(cleaned.split())
+    if len(cleaned) >= 2 and ((cleaned[0] == "{" and cleaned[-1] == "}")
+                              or (cleaned[0] == "[" and cleaned[-1] == "]")):
+        try:
+            parsed = json.loads(cleaned)
+            if isinstance(parsed, (dict, list)):
+                return json.dumps(_canon_denylist_obj(parsed), sort_keys=True, ensure_ascii=False,
+                                  default=_json_default_decimal)
+        except Exception:
+            pass
+    return _canon_numeric_literal(cleaned)
+
+
+def _canon_denylist_obj(obj):
+    if obj is None or isinstance(obj, bool):
+        return obj
+    if isinstance(obj, int):
+        return obj
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            return str(obj)
+        if obj.is_integer():
+            return int(obj)
+        try:
+            d = Decimal(str(obj)).normalize()
+            txt = format(d, "f")
+            if "." in txt:
+                txt = txt.rstrip("0").rstrip(".")
+            return int(txt) if re.fullmatch(r"-?\d+", txt) else Decimal(txt)
+        except (InvalidOperation, ValueError):
+            return obj
+    if isinstance(obj, dict):
+        return {_canon_denylist_str(str(k)): _canon_denylist_obj(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_canon_denylist_obj(x) for x in obj]
+    return _canon_denylist_str(str(obj))
+
+
+def _json_default_decimal(o):
+    if isinstance(o, Decimal):
+        return float(o)
+    raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
+
+
+def _normalize_value(value):
+    """Canonical form of a value for I13 denylist hashing and similarity (#283 / V1):
+    strips Cf invisibles, NFKC, collapsed whitespace, canonical numeric and JSON representation."""
+    if isinstance(value, str):
+        return _canon_denylist_str(value)
+    if value is not None and not isinstance(value, bool) and isinstance(value, (int, float)):
+        canon_num = _canon_denylist_obj(value)
+        if isinstance(canon_num, int):
+            return str(canon_num)
+        return _canon_numeric_literal(str(canon_num))
+    canon_obj = _canon_denylist_obj(value)
+    if isinstance(canon_obj, str):
+        return canon_obj
+    return json.dumps(canon_obj, sort_keys=True, ensure_ascii=False, default=_json_default_decimal)
 
 
 _DENYLIST_KEY = None  # clave HMAC del tombstone, cacheada por proceso (fuera del store)
@@ -305,7 +434,8 @@ def canonical_owner_id(user):
     """Id de dueño estable y seguro para la key. Username válido => tal cual; si no (mayúsculas,
     espacios, unicode…) => '~' + sha256 (el '~' no es válido en usernames crudos: inyectivo).
     Vacío/None => ValueError (fail-closed: un privado exige dueño autenticado)."""
-    u = str(user or "")
+    u = "" if user is None else str(user)
+    _validate_no_nul(u)
     if not u.strip():
         raise ValueError("hecho privado sin usuario autenticado")
     # Valida el username RAW (sin strip): "bob " ≠ "bob" (issue #121). Un username con espacios
@@ -358,6 +488,18 @@ def owner_from_key(key):
         if len(partes) == 3:
             return partes[1]
     return None
+
+
+def _lineage_scope_ok(target_key, derived_from):
+    """Enforce I9 non-interference on lineage (#280 / V20):
+      - A public fact (`owner_from_key(target_key) is None`) cannot derive from any private `u:*` fact.
+      - A private fact (`u:<alice>:*`) can derive only from public facts or `u:<alice>:*`, never `u:<bob>:*`."""
+    target_owner = owner_from_key(target_key)
+    for dep_key in (derived_from or {}):
+        dep_owner = owner_from_key(dep_key)
+        if dep_owner is not None and dep_owner != target_owner:
+            return False
+    return True
 
 
 def deletion_route(key, author, n_users_active):
@@ -448,7 +590,7 @@ def _is_valid_entity(entity):
     """Una ENTIDAD es una key raíz (`<entidad>:*`). `u` o `u:*` NO lo son: son el namespace
     privado y permitirlas como target/entidad volcaría los privados de TODOS los usuarios."""
     return (isinstance(entity, str) and bool(entity.strip())
-            and entity != "u" and not entity.startswith("u:"))
+            and entity != "u" and not entity.casefold().startswith("u:"))
 
 
 def _shingles_hash(value):
@@ -460,11 +602,12 @@ def _shingles_hash(value):
 def _scope_sql(col, user):
     """Predicado SQL de visibilidad: lo público + lo privado PROPIO. Sin usuario => solo público.
 
-    Usa substr (comparación exacta, case-sensitive) en vez de LIKE (case-insensitive en SQLite)."""
+    Usa substr exacto (sin comodines LIKE) y lower(substr(...,1,2)) <> 'u:' para paridad estricta
+    con `is_private()` en Python (`U:bob:*` jamás cae como público, #282 / V3)."""
     if user is None or str(user).strip() == "":
-        return "substr(%s,1,2) <> 'u:'" % col, []
+        return "lower(substr(%s,1,2)) <> 'u:'" % col, []
     pref = private_key_prefix(user)
-    return "(substr(%s,1,2) <> 'u:' OR substr(%s,1,%d) = ?)" % (col, col, len(pref)), [pref]
+    return "(lower(substr(%s,1,2)) <> 'u:' OR substr(%s,1,%d) = ?)" % (col, col, len(pref)), [pref]
 
 
 def _norm_slug(s):
@@ -493,6 +636,33 @@ def _enc(v):
 
 def _dec(s):
     return json.loads(s)
+
+
+def claim_value_sha256(value):
+    """Deterministic SHA-256 of a claim's canonical JSON encoding (`_enc(value)`), used to bind
+    human approval to `(version, sha256(value))` against TOCTOU (#281 / V4)."""
+    return hashlib.sha256(_enc(value).encode("utf-8")).hexdigest()
+
+
+def _verify_claim_promotion(key, claim, expected_value_hash=None):
+    """Validate claim eligibility, BiDi/Cf spoofing hygiene, and optional TOCTOU value digest
+    inside `promote_claim`'s transaction; returns canonical `claim_value_sha256` (#281 / V4)."""
+    if claim is None:
+        raise ValueError("claim does not exist")
+    if claim["verified"] or claim["authority"] or not (claim.get("fuente") or "").startswith("chat:"):
+        raise ValueError("only a claim can be promoted (verified=0, source chat:*)")
+    if _is_sentinel(claim["value"]):
+        raise ValueError("cannot promote a claim with a sentinel value (not a fact): %r"
+                         % claim["value"])
+    bad_cf = has_spoofing_cf(key) or has_spoofing_cf(claim["value"])
+    if bad_cf is not None:
+        raise ValueError(f"cannot promote a claim with BiDi/invisible format character ({bad_cf})")
+    actual_hash = claim_value_sha256(claim["value"])
+    if expected_value_hash is not None:
+        exp = expected_value_hash.strip().lower() if isinstance(expected_value_hash, str) else ""
+        if not re.fullmatch(r"[0-9a-f]{64}", exp) or not hmac.compare_digest(actual_hash, exp):
+            raise ValueError("claim value hash mismatch (TOCTOU)")
+    return actual_hash
 
 
 # Keep historical helper names for integrations and existing imports.
