@@ -86,7 +86,16 @@ class _SQLiteVerifyMixin:
         rota = False
         for r in rows:
             seq_total += 1
-            h = hashlib.sha256((prev_h + "|" + r["payload"]).encode()).hexdigest()
+            raw_pl = r["payload"]
+            if not isinstance(raw_pl, str) or not raw_pl.lstrip().startswith("{"):
+                problemas.append({"tipo": "payload_invalido", "seq": r["seq"]})
+            else:
+                try:
+                    if not isinstance(json.loads(raw_pl), dict):
+                        problemas.append({"tipo": "payload_invalido", "seq": r["seq"]})
+                except Exception:
+                    problemas.append({"tipo": "payload_invalido", "seq": r["seq"]})
+            h = hashlib.sha256((prev_h + "|" + str(raw_pl)).encode()).hexdigest()
             if not rota and h != r["hash"]:
                 problemas.append({"tipo": "cadena_rota", "seq": r["seq"]})
                 rota = True

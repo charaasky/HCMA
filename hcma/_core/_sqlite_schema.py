@@ -226,6 +226,18 @@ class _SQLiteSchemaMixin:
         WHEN OLD.authority=1 AND NEW.authority=0 BEGIN
             DELETE FROM facts_fts WHERE rowid = OLD.version;
         END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_au_val AFTER UPDATE OF key, value, unit ON facts
+        WHEN NEW.authority=1 BEGIN
+            DELETE FROM facts_fts WHERE rowid = OLD.version;
+            INSERT INTO facts_fts(rowid, key, texto) VALUES (
+                NEW.version, NEW.key,
+                NEW.key || ' ' || COALESCE(json_extract(NEW.value,'$'),'') || ' ' ||
+                NEW.unit || ' ' || NEW.fuente || ' ' || COALESCE(json_extract(NEW.meta,'$.desc'),'')
+            );
+        END;
+        CREATE TRIGGER IF NOT EXISTS facts_fts_ad AFTER DELETE ON facts BEGIN
+            DELETE FROM facts_fts WHERE rowid = OLD.version;
+        END;
         -- Índice de claims (verified=0, authority=0, stale=0): recuperables como contexto
         -- atribuido, NUNCA como determinista.
         CREATE TRIGGER IF NOT EXISTS facts_fts_claimed_ai AFTER INSERT ON facts

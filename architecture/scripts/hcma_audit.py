@@ -128,11 +128,16 @@ def audit(path, anchor_path=None):
 
     `anchor_path`: external anchor (default HCMA_ANCLA_PATH env). If set, the anchor chain AND its
     signed head are verified independently (H1: tamper-evidence against coherent recompute)."""
+    if not isinstance(path, str) or "\x00" in path:
+        raise ValueError("invalid store path")
     if anchor_path is None:
         anchor_path = os.environ.get("HCMA_ANCLA_PATH", "")
     conn = sqlite3.connect(f"file:{quote(path, safe='/')}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA query_only=ON")
+    conn.execute("PRAGMA trusted_schema=OFF")
+    conn.execute("PRAGMA temp_store=MEMORY")
     problemas = []
 
     # ── I3/I4: replay de la cadena de hash (append-only) ──────────────────
@@ -141,7 +146,16 @@ def audit(path, anchor_path=None):
     seq_total = 0
     for r in conn.execute("SELECT seq, payload, hash FROM facts_log ORDER BY seq"):
         seq_total += 1
-        h = hashlib.sha256((prev + "|" + r["payload"]).encode()).hexdigest()
+        raw_pl = r["payload"]
+        if not isinstance(raw_pl, str) or not raw_pl.lstrip().startswith("{"):
+            problemas.append({"tipo": "payload_invalido", "seq": r["seq"]})
+        else:
+            try:
+                if not isinstance(json.loads(raw_pl), dict):
+                    problemas.append({"tipo": "payload_invalido", "seq": r["seq"]})
+            except Exception:
+                problemas.append({"tipo": "payload_invalido", "seq": r["seq"]})
+        h = hashlib.sha256((prev + "|" + str(raw_pl)).encode()).hexdigest()
         if h != r["hash"]:
             problemas.append({"tipo": "cadena_rota", "seq": r["seq"]})
             break

@@ -253,13 +253,16 @@ class _MonitorMemoryGovOpsMixin:
             raise OpError("escribir_calculo requires a derived_from dictionary")
         if key.lower().startswith("u:"):
             return {"ok": False, "detalle": "write rejected: namespace 'u:' is reserved"}
+        import sqlite_memory as SM
         if alcance == "privado":
-            import sqlite_memory as SM
             try:
                 SM.canonical_owner_id(user)
             except ValueError as e:
                 return {"ok": False, "detalle": f"write rejected: {e}"}
             key = SM.private_key(user, key)
+        if not SM._lineage_scope_ok(key, derived_from):
+            return {"ok": False,
+                    "detalle": "write rejected: cross-scope or cross-owner derived_from violates I9"}
         try:
             version = self.memory.write(key, value, unit=unit, source="calculadora",
                                          verified=True, derived_from=derived_from,
@@ -281,6 +284,7 @@ class _MonitorMemoryGovOpsMixin:
         author = op.get("author", op.get("autor")) or "humano"
         evidence = op.get("evidence")
         intent = op.get("intent")  # validado en request(): solo gobernanza
+        expected_value_hash = op.get("expected_value_hash", op.get("value_sha256"))
         if not isinstance(key, str) or not key:
             raise OpError("promover_claim requires key str")
         if not isinstance(claimed_version, int) or claimed_version <= 0:
@@ -289,7 +293,8 @@ class _MonitorMemoryGovOpsMixin:
             version = self.memory.promote_claim(key, claimed_version, author,
                                                   evidence=evidence,
                                                   intent=intent,
-                                                  session_id=session_id or "humano")
+                                                  session_id=session_id or "humano",
+                                                  expected_value_hash=expected_value_hash)
         except Exception as e:
             return {"ok": False, "detalle": f"promotion rejected: {e}"}
         # memoizar la intención declarada (aprender a diferenciar por key): best-effort, no bloquea.

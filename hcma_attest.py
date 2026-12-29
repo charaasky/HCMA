@@ -139,31 +139,93 @@ def _git_commit():
         return None
 
 
+_ROOT_LEGACY_UNPINNED = frozenset({"upgrade_architecture.py", "verify_scripts.py"})
+
+
+def _pyc_has_source(parent_dir, pyc_name):
+    """True if `pyc_name` inside `parent_dir/__pycache__` corresponds to an existing `.py` source
+    file OR an extensionless pinned script (such as `hcma-ctl` -> `hcma-ctlcpython-312.pyc`)."""
+    stem = pyc_name.split(".", 1)[0]
+    if os.path.isfile(os.path.join(parent_dir, stem + ".py")):
+        return True
+    if "cpython-" in stem:
+        extless = stem.split("cpython-", 1)[0].rstrip(".")
+        if extless and os.path.isfile(os.path.join(parent_dir, extless)):
+            return True
+    return False
+
+
 def _scan():
     files = {}
+    # 1) Root directory: detect stdlib-shadowing .py/.pth/.pyc drops on sys.path[0] (#289 / V44).
+    # `conftest.py` and `hcma_attest.py` are already in PINNED; legacy unpinned helpers are skipped.
+    if os.path.isdir(ROOT):
+        for fn in sorted(os.listdir(ROOT)):
+            p = os.path.join(ROOT, fn)
+            if fn == "__pycache__" and os.path.isdir(p) and not os.path.islink(p):
+                for pyc in sorted(os.listdir(p)):
+                    if pyc.endswith(".pyc") and not _pyc_has_source(ROOT, pyc):
+                        files[f"__pycache__/{pyc}"] = "ANOMALY:pyc_huerfano"
+                continue
+            if fn.endswith(".pth"):
+                files[fn] = "ANOMALY:pth_no_permitido"
+            elif fn.endswith(".pyc"):
+                files[fn] = "ANOMALY:pyc_suelto"
+            elif fn.endswith(".py"):
+                if os.path.islink(p):
+                    files[fn] = "ANOMALY:symlink_no_permitido"
+                elif fn not in PINNED and fn not in _ROOT_LEGACY_UNPINNED:
+                    with open(p, "rb") as fh:
+                        files[fn] = hashlib.sha256(fh.read()).hexdigest()
+    # 2) Covered BASES: hash regular files and flag symlinks, .pth hooks, and orphaned .pyc.
     for base in BASES:
         base_dir = os.path.join(ROOT, base)
+        if os.path.islink(base_dir):
+            files[base] = "ANOMALY:symlink_no_permitido"
+            continue
         if not os.path.isdir(base_dir):
             continue
         for dirpath, dirnames, filenames in os.walk(base_dir):
-            dirnames[:] = sorted(d for d in dirnames
-                                 if d not in EXCLUDED_DIRS
-                                 and not d.startswith("linux-")  # kernel source (gitignored build artifact)
-                                 and not os.path.islink(os.path.join(dirpath, d)))
+            if os.path.basename(dirpath) == "__pycache__":
+                parent_dir = os.path.dirname(dirpath)
+                for fn in sorted(filenames):
+                    if fn.endswith(".pyc") and not _pyc_has_source(parent_dir, fn):
+                        rel = os.path.relpath(os.path.join(dirpath, fn), ROOT)
+                        files[rel] = "ANOMALY:pyc_huerfano"
+                dirnames[:] = []
+                continue
+            kept_dirs = []
+            for d in sorted(dirnames):
+                if d.startswith("linux-"):  # kernel source (gitignored build artifact)
+                    continue
+                dp = os.path.join(dirpath, d)
+                if os.path.islink(dp):
+                    if d not in EXCLUDED_DIRS:
+                        files[os.path.relpath(dp, ROOT)] = "ANOMALY:symlink_no_permitido"
+                    continue
+                if d == "__pycache__" or d not in EXCLUDED_DIRS:
+                    kept_dirs.append(d)
+            dirnames[:] = kept_dirs
             for fn in sorted(filenames):
                 p = os.path.join(dirpath, fn)
+                rel = os.path.relpath(p, ROOT)
                 if os.path.islink(p):
+                    if fn.endswith((".py", ".sh", ".lean", ".tla", ".service", ".pth", ".pyc")):
+                        files[rel] = "ANOMALY:symlink_no_permitido"
                     continue
-                if fn.endswith((".py", ".sh", ".lean", ".tla", ".service")):
-                    rel = os.path.relpath(p, ROOT)
+                if fn.endswith(".pth"):
+                    files[rel] = "ANOMALY:pth_no_permitido"
+                elif fn.endswith(".pyc"):
+                    files[rel] = "ANOMALY:pyc_fuera_de_pycache"
+                elif fn.endswith((".py", ".sh", ".lean", ".tla", ".service")):
                     with open(p, "rb") as fh:
                         files[rel] = hashlib.sha256(fh.read()).hexdigest()
-    # Archivos JSON pineados (manifiesto del modelo dense, datasets congelados de #117): se
-    # incluyen aunque no matcheen la extensión del scan, para que un cambio en el manifiesto o en
-    # el set congelado rompa la atestación.
+    # Archivos JSON/deploy pineados: se incluyen aunque no matcheen la extensión del scan.
     for rel in PINNED:
         p = os.path.join(ROOT, rel)
-        if os.path.isfile(p):
+        if os.path.islink(p):
+            files[rel] = "ANOMALY:symlink_no_permitido"
+        elif os.path.isfile(p):
             with open(p, "rb") as fh:
                 files[rel] = hashlib.sha256(fh.read()).hexdigest()
     return files
@@ -181,9 +243,8 @@ def _max_attested_delta():
 
 
 def generate():
-    # Guard fail-closed: si el conteo excede el techo absoluto, o el delta supera el tope absoluto
-    # (o el relativo 10%), se ABORTA. Evita firmar a ciegas un árbol con un artefacto de build colado
-    # (p.ej. rootfs-lean/ con cientos de .py/.sh) que `_scan()` no excluya.
+    # Guard fail-closed: si el conteo excede el techo absoluto, el delta supera el tope, o hay
+    # anomalías (.pth/symlinks/.pyc huérfanos), se ABORTA sin firmar a ciegas.
     prev = 0
     if os.path.isfile(MANIFEST):
         try:
@@ -191,7 +252,15 @@ def generate():
                 prev = len(json.load(f).get("files", {}))
         except (OSError, ValueError):
             prev = 0
-    manifest = {"schema": 1, "commit": _git_commit(), "files": _scan()}
+    scanned = _scan()
+    anomalies = [f"{k} ({v})" for k, v in sorted(scanned.items()) if str(v).startswith("ANOMALY:")]
+    if anomalies:
+        for a in anomalies:
+            print(f"  ❌ {a}", file=sys.stderr)
+        print("❌ anomalías en el árbol atestado; limpiá symlinks/.pth/.pyc huérfanos antes de --generate",
+              file=sys.stderr)
+        raise SystemExit(2)
+    manifest = {"schema": 1, "commit": _git_commit(), "files": scanned}
     cur = len(manifest["files"])
     _max_files = _max_attested_files()
     if cur > _max_files:
@@ -411,23 +480,63 @@ def _print_signature_status(sig):
         print(f"⚠️  FIRMA NO VERIFICADA — {sig['error']} (fingerprint = {sig['fingerprint']})")
 
 
+_HEX64_CHARS = frozenset("0123456789abcdef")
+
+
+def _is_hex64(s):
+    return isinstance(s, str) and len(s) == 64 and all(c in _HEX64_CHARS for c in s)
+
+
+def _validate_manifest_entries(recorded):
+    """Fail-closed validation of manifest keys and SHA-256 digests (#289 / V44)."""
+    if not isinstance(recorded, dict):
+        return ["MANIFEST MALFORMADO: 'files' no es un objeto JSON"]
+    problems = []
+    for rel, h in sorted(recorded.items(), key=lambda kv: str(kv[0])):
+        if not isinstance(rel, str) or not rel or "\x00" in rel or "\\" in rel or os.path.isabs(rel):
+            problems.append(f"RUTA INVÁLIDA EN MANIFEST: {rel!r}")
+            continue
+        parts = rel.split("/")
+        if any(seg in ("", ".", "..") for seg in parts) or os.path.normpath(rel).replace("\\", "/") != rel:
+            problems.append(f"RUTA INVÁLIDA EN MANIFEST: {rel!r}")
+            continue
+        if not _is_hex64(h):
+            problems.append(f"HASH INVÁLIDO EN MANIFEST: {rel} ({h!r})")
+    return problems
+
+
 def check(require_signature=False, pin=None):
     if not os.path.isfile(MANIFEST):
         print("❌ no existe MANIFEST.sha256; corré --generate", file=sys.stderr)
         return 2
-    with open(MANIFEST) as f:
-        manifest = json.load(f)
+    try:
+        with open(MANIFEST, encoding="utf-8") as f:
+            manifest = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"❌ MANIFEST.sha256 ilegible o malformado: {e}", file=sys.stderr)
+        return 1
+    if not isinstance(manifest, dict):
+        print("❌ MANIFEST.sha256 malformado (raíz no es objeto JSON)", file=sys.stderr)
+        return 1
     recorded = manifest.get("files", {})
+    problems = _validate_manifest_entries(recorded)
     actual = _scan()
-    problems = []
-    for rel, h in sorted(recorded.items()):
-        if rel not in actual:
-            problems.append(f"FALTA: {rel}")
-        elif actual[rel] != h:
-            problems.append(f"MODIFICADO: {rel}")
-    for rel in sorted(actual):
-        if rel not in recorded:
-            problems.append(f"NUEVO (no en manifest): {rel}")
+    if isinstance(recorded, dict):
+        for rel, h in sorted(recorded.items(), key=lambda kv: str(kv[0])):
+            if not isinstance(rel, str):
+                continue
+            if rel not in actual:
+                problems.append(f"FALTA: {rel}")
+            elif str(actual[rel]).startswith("ANOMALY:"):
+                problems.append(f"ANOMALÍA ({actual[rel]}): {rel}")
+            elif actual[rel] != h:
+                problems.append(f"MODIFICADO: {rel}")
+        for rel in sorted(actual):
+            if rel not in recorded:
+                if str(actual[rel]).startswith("ANOMALY:"):
+                    problems.append(f"ANOMALÍA ({actual[rel]}): {rel}")
+                else:
+                    problems.append(f"NUEVO (no en manifest): {rel}")
     if problems:
         for p in problems:
             print("  ❌ " + p)
