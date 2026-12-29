@@ -18,6 +18,8 @@ Mapeo teorema ↔ aserción:
   - I1_authority                -> authority=1 ⟹ verified=1 ∧ stale=0
   - I11_untrusted_never_canonical -> fuente no confiable nunca authority=1
   - I1_single_authority_per_key -> a lo sumo UN authority=1 por key
+  - verifiedByVerifier / I1_verifier_authority -> verifier:* consolida verified=1 authority=1
+  - verifier_rejects_* / I11_verifier_non_verifier_never_canonical -> fuentes no-verifier jamás canónicas
 """
 import os, sys, tempfile, json, hashlib
 
@@ -461,6 +463,121 @@ _f2 = FM.sign_vote(FM.DOMAIN_VOTE_REVOCATION, _hp, "bob", _ts2, _priv2)
 _r2 = mq.vote_revocation("color_q", author="bob", signature_hex=_f2, ts_exp=_ts2)
 check("quorum_two_distinct", "2 validadores distintos => ejecutada y hecho borrado",
       _r2.get("ejecutada") is True and mq.current("color_q") is None, _r2)
+mq.close()
+
+# ── Carril determinista: verifiedByVerifier (I1_verifier_authority, verifier_consolidates,
+#    I11_verifier_non_verifier_never_canonical, verifier_rejects_*) ──
+import verifier_dispatch as VD
+
+mv = HCMAMemorySQLite(_tmp())
+parent_v = mv.write("insumo", {"x": 1}, source="usuario", verified=True)
+h_calc = mv.register_verifier("verifier:calculator", "calc-1", "bwrap", [], author="g")
+
+eid = mv.enqueue_staging("res", {"resultado": 42}, source="verifier:calculator",
+                         epistemic_kind="deducible", derived_from={"insumo": parent_v}, event_id="ev1")
+def _fake_verifier(ev_view, mem):
+    return {"ok": True, "fuente": "verifier:calculator", "proof_digest": "p1",
+            "verifier_config_hash": h_calc, "isolation": "bwrap"}
+res = mv.promote_batch(["ev1"], verifier=_fake_verifier, actor_channel="gobernanza")
+f = mv.current("res")
+check("verifier_consolidates", "verifiedByVerifier (config activa + linaje) => verified=1 authority=1",
+      len(res["promoted"]) == 1 and f is not None and f["verified"] is True and f["authority"] is True, res)
+check("I1_verifier_authority", "verifier:* authority=1 => verified=1 ∧ stale=0",
+      f is not None and f["verified"] is True and f["stale"] is False, f)
+
+# verifier_rejects_* / I11_verifier_non_verifier_never_canonical: fuentes no-verifier jamás canónicas.
+rej_sources = all(VD._verifier_name({"fuente": s}) is None
+                  for s in ("chat:usuario", "mcp:tool:x", "forecast:d:x", "resp:x"))
+check("verifier_rejects_untrusted", "chat/mcp/forecast/resp NO son verifier:* (disjuntos por construcción)",
+      rej_sources)
+mv.close()
+
+# config revocada / linaje roto => verify_deducible falla cerrado.
+mv2 = HCMAMemorySQLite(_tmp())
+pv2 = mv2.write("insumo", {"x": 1}, source="usuario", verified=True)
+mv2.register_verifier("verifier:lean", "4.36.0", "bwrap", [], author="g")
+ev_lean = {"fuente": "verifier:lean", "key": "t", "value": "teorema", "meta": {},
+           "resolved_derived_from": {"insumo": pv2}}
+r_ok = VD.verify_deducible(ev_lean, mv2, run_verifier=lambda c, e: (True, "digest", {"hash_lean": "h"}))
+check("verifier_lean_consolidates", "verifier:lean con proof_digest + config activa => ok",
+      r_ok.get("ok") is True, r_ok)
+mv2.revoke_verifier("verifier:lean", author="g")
+r_rev = VD.verify_deducible(ev_lean, mv2, run_verifier=lambda c, e: (True, "digest", {"hash_lean": "h"}))
+check("verifier_revoked_config_rejected", "config revocada => verifier_not_active (fail-closed)",
+      r_rev == {"ok": False, "why": "verifier_not_active"}, r_rev)
+mv2.close()
+
+# linaje roto (config ACTIVA + derived_from vacío) => fail-closed
+mv3 = HCMAMemorySQLite(_tmp())
+mv3.register_verifier("verifier:lean", "4.36.0", "bwrap", [], author="g")
+r_lin = VD.verify_deducible({"fuente": "verifier:lean", "key": "t", "value": "t", "meta": {},
+                             "resolved_derived_from": {}}, mv3,
+                            run_verifier=lambda c, e: (True, "d", {}))
+check("verifier_broken_lineage_rejected", "linaje vacío => invalid_or_unverified_lineage",
+      r_lin == {"ok": False, "why": "invalid_or_unverified_lineage"}, r_lin)
+mv3.close()
+
+# ── Carril 2: consolidateQuarantine / duplicate_class_counts_once / vetoedClaim /
+#    untrusted_never_consolidates ──
+from hcma._core._sqlite_quarantine import theta_for_risk  # noqa: E402
+
+mq = HCMAMemorySQLite(_tmp())
+mq.register_source("source:banco", author="g")
+mq.register_verifier("verifier:cross_check", "cc-1", "bwrap", [], author="g")
+mq.register_verifier("verifier:calculator", "calc-1", "bwrap", [], author="g")
+
+# untrusted_never_consolidates: solo fuente de peso 0 no alcanza quórum
+_eid_u = mq.enqueue_staging("u1", {"v": 1}, source="mcp:external",
+                            epistemic_kind="contingent", event_id="ev-u")
+_seq_u = mq.get_staging_event(_eid_u)["seq"]
+_ch_u = mq.staging_claim_hash(_seq_u)
+_chat_voted = True
+try:
+    mq.record_vote(_seq_u, _ch_u, "chat:usuario", 1)  # peso 0 -> trigger aborta
+    _chat_voted = True
+except Exception:
+    _chat_voted = False
+_r_u = mq.consolidate_claim(_seq_u, theta_for_risk(0))
+check("untrusted_never_consolidates", "solo peso 0 (chat) jamás consolida (sin +1 válido)",
+      _chat_voted is False and _r_u["ok"] is False, _r_u)
+
+# duplicate_class_counts_once: la MISMA clase votando 2 veces cuenta 1 (anti-eco)
+_eid_d = mq.enqueue_staging("d1", {"v": 2}, source="mcp:external",
+                            epistemic_kind="contingent", event_id="ev-d")
+_seq_d = mq.get_staging_event(_eid_d)["seq"]
+_ch_d = mq.staging_claim_hash(_seq_d)
+mq.record_vote(_seq_d, _ch_d, "source:banco", 1)
+_dup_rejected = False
+try:
+    mq.record_vote(_seq_d, _ch_d, "source:banco", 1)  # anti-eco
+    _dup_rejected = False
+except Exception:
+    _dup_rejected = True
+_r_d = mq.consolidate_claim(_seq_d, theta_for_risk(0))  # 1 clase < θ=2
+check("duplicate_class_counts_once", "misma clase duplicada NO alcanza quórum θ=2",
+      _dup_rejected and _r_d["ok"] is False, _r_d)
+
+# consolidateQuarantine: 2 clases +1 DISTINTAS alcanzan θ=2
+_eid_c = mq.enqueue_staging("c1", {"v": 3}, source="mcp:external",
+                            epistemic_kind="contingent", event_id="ev-c")
+_seq_c = mq.get_staging_event(_eid_c)["seq"]
+_ch_c = mq.staging_claim_hash(_seq_c)
+mq.record_vote(_seq_c, _ch_c, "source:banco", 1)
+mq.record_vote(_seq_c, _ch_c, "verifier:calculator", 1)
+_r_c = mq.consolidate_claim(_seq_c, theta_for_risk(0))
+_f_c = mq.current("c1")
+check("consolidateQuarantine", "2 clases +1 distintas >= θ=2 => consolida (verifier:cross_check)",
+      _r_c["ok"] is True and _f_c is not None and _f_c["fuente"] == "verifier:cross_check", _r_c)
+
+# vetoedClaim: un veto -1 por claim_hash bloquea
+_eid_v = mq.enqueue_staging("v1", {"v": 4}, source="mcp:external",
+                            epistemic_kind="contingent", event_id="ev-v")
+_seq_v = mq.get_staging_event(_eid_v)["seq"]
+_ch_v = mq.staging_claim_hash(_seq_v)
+mq.record_vote(_seq_v, _ch_v, "verifier:calculator", -1)
+check("vetoedClaim", "veto -1 crea tombstone por claim_hash", mq.has_active_veto(_ch_v) is True)
+_r_v = mq.consolidate_claim(_seq_v, theta_for_risk(0))
+check("vetoedClaim_blocks", "claim vetado no consolida", _r_v["ok"] is False, _r_v)
 mq.close()
 
 print(f"\nRESULT: {PASS} PASS / {FAIL} FAIL  (conformance R3: spec/lean/HCMA.lean ↔ sqlite_memory.py)")

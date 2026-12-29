@@ -921,7 +921,7 @@ inductive Channel where
   | governance | agent | watcher
 deriving DecidableEq
 
--- Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (47 ops).
+-- Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (53 ops).
 def governanceOp (op : String) : Bool :=
   op = "aprobar_cableado_herramienta" || op = "aprobar_instalacion_herramienta"
     || op = "bloquear_incidente"
@@ -936,10 +936,10 @@ def governanceOp (op : String) : Bool :=
     || op = "parchear_incidente" || op = "pinear_mcp_server" || op = "pinear_mcp_tool"
     || op = "promote_claim" || op = "promover_claim" || op = "proponer_accion_gobernada"
     || op = "proponer_revocacion_hecho" || op = "propose_governed_action"
-    || op = "ratificar_teorema" || op = "rechazar_herramienta" || op = "registrar_mcp_tool"
-    || op = "registrar_pubkey_hecho" || op = "rehabilitar_incidente" || op = "restaurar_hecho"
-    || op = "retirar" || op = "revisar_incidente" || op = "revocar_mcp_server"
-    || op = "revocar_mcp_tool" || op = "set_quorum_revocacion_hecho" || op = "vote_governed_action"
+    || op = "ratificar_teorema" || op = "rechazar_herramienta" || op = "registrar_fuente" || op = "registrar_mcp_tool"
+    || op = "registrar_pubkey_hecho" || op = "registrar_verificador" || op = "rehabilitar_incidente" || op = "restaurar_hecho"
+    || op = "retirar" || op = "revisar_incidente" || op = "revocar_fuente" || op = "revocar_mcp_server"
+    || op = "revocar_mcp_tool" || op = "revocar_verificador" || op = "rotar_verificador" || op = "set_quorum_revocacion_hecho" || op = "vote_governed_action"
     || op = "votar_accion_gobernada" || op = "votar_revocacion_hecho"
 
 -- Op que el canal AGENTE puede invocar: mirror COMPLETO de monitor_channels.AGENT_OPS (12 ops).
@@ -1102,3 +1102,151 @@ theorem quorum_proposer_excluded : proposerExcluded "admin" ["alice"] = true := 
   simp [proposerExcluded]
 theorem quorum_proposer_rejected : proposerExcluded "admin" ["admin"] = false := by
   simp [proposerExcluded]
+
+
+-- ── Carril determinista: consolidación por verificador no-LLM ──────────────────────────
+-- `verifiedByVerifier` modela el carril determinista del diseño (docs/consolidacion-verificador-
+-- diseno.md): fuente verificador + linaje válido + sin veto. `LineageValid` y `Vetoed` son
+-- hipótesis opacas (espejo de `hashFn_injective`): el modelo prueba la propiedad ESTRUCTURAL
+-- (autoridad ⟹ verified ∧ fresh, y el verificador jamás es una fuente no-confiable), no la
+-- implementación de `_lineage_ok` / `quarantine_votes`.
+
+-- Fuentes de verificador no-LLM. Carril determinista: calculator / symbolic / lean. Carril 2
+-- (cuarentena + voto asimétrico): cross_check — fuente del hecho consolidado por `quarantine_votes`
+-- al alcanzar el quórum θ. Espejo del prefijo 'verifier:' de la implementación; disjunto de
+-- trustedSource (la vía base) y de chat/mcp/forecast/resp.
+def VerifierSource : String -> Bool
+  | "verifier:calculator" => true
+  | "verifier:symbolic" => true
+  | "verifier:lean" => true
+  | "verifier:cross_check" => true
+  | _ => false
+
+-- LineageValid f := _lineage_ok(f.derived_from): insumos canónicos vigentes en su versión exacta.
+-- Hipótesis opaca (espejo de hashFn_injective): el modelo prueba la propiedad estructural
+-- (autoridad ⟹ verified ∧ fresh), no la implementación de _lineage_ok.
+opaque LineageValid : Fact -> Prop
+-- Vetoed f := existe un voto -1 activo sobre el claim_hash (contenido) de f. Hipótesis opaca
+-- (espejo de hashFn_injective): el veto es por CONTENIDO (claim_hash), nunca por key.
+opaque Vetoed : Fact -> Prop
+
+-- Predicado que el carril determinista exige ANTES de consolidar.
+def verifiedByVerifier (f : Fact) : Prop :=
+  VerifierSource f.source = true ∧ LineageValid f ∧ ¬ Vetoed f
+
+-- Derivación del monitor para el carril determinista (espejo de `derive`, con VerifierSource en
+-- vez de trustedSource). El linaje/no-veto ya los exige verifiedByVerifier antes de llamar.
+def deriveVerifier (f : Fact) : Fact :=
+  { key := f.key, source := f.source,
+    verified := f.verified && VerifierSource f.source,
+    authority := f.verified && VerifierSource f.source,
+    stale := false }
+
+-- I1 (carril determinista): authority=1 ⟹ verified=1 ∧ stale=0.
+theorem I1_verifier_authority (f : Fact) :
+    (deriveVerifier f).authority = true ->
+      (deriveVerifier f).verified = true ∧ (deriveVerifier f).stale = false := by
+  intro h
+  constructor
+  · simpa [deriveVerifier] using h
+  · simp [deriveVerifier]
+
+-- NoUntrustedCanonical (carril determinista): una fuente que NO es verificador jamás alcanza
+-- authority=1 por deriveVerifier. En particular chat/mcp/forecast/resp (no-verificador) quedan
+-- claimed/observed — el carril determinista no abre la puerta a fuentes no confiables (I11).
+theorem I11_verifier_non_verifier_never_canonical (f : Fact) (hu : VerifierSource f.source = false) :
+    (deriveVerifier f).authority = false := by
+  simp [deriveVerifier, hu]
+
+-- Disyunto de las fuentes no-confiables: 'verifier:*' jamás matchea chat/mcp/forecast/resp.
+-- (Instancias estructurales de NoUntrustedCanonical: el verificador no es un claim del LLM.)
+theorem verifier_rejects_chat : VerifierSource "chat:usuario" = false := by rfl
+theorem verifier_rejects_mcp : VerifierSource "mcp:tool:x" = false := by rfl
+theorem verifier_rejects_forecast : VerifierSource "forecast:drift:x" = false := by rfl
+theorem verifier_rejects_resp : VerifierSource "resp:x" = false := by rfl
+theorem verifier_accepts_cross_check : VerifierSource "verifier:cross_check" = true := by rfl
+
+-- verifiedByVerifier IMPLICA consolidación (verified ∧ authority), asumiendo que el monitor
+-- declaró verified=true (el carril determinista lo fija al cerrar el predicado en sandbox).
+theorem verifier_consolidates (f : Fact) (hv : verifiedByVerifier f) (hdecl : f.verified = true) :
+    (deriveVerifier f).verified = true ∧ (deriveVerifier f).authority = true := by
+  rcases hv with ⟨hsrc, _hlin, _hveto⟩
+  simp [deriveVerifier, hsrc, hdecl]
+
+-- ── Carril 2: cuarentena + voto asimétrico (cross_check / fuentes preregistradas) ──
+-- `consolidateQuarantine` modela el quórum θ sobre clases de independencia DISTINTAS (anti-eco):
+-- un claim en cuarentena (verified=0) consolida ⟺ #(clases +1 distintas) ≥ θ ∧ cero vetos -1.
+-- El LLM y los canales observados genéricos (chat/mcp/forecast/resp/base) tienen peso 0: jamás
+-- suman +1, de modo que un claim respaldado SOLO por fuentes no confiables nunca alcanza θ (I11).
+-- Espejo de `quarantine_votes` (UNIQUE(claim_hash, independence_class)) del diseño §2.
+
+-- Voto en cuarentena. `vote = true` es +1, `vote = false` es -1. anti-eco: una clase vota a lo
+-- sumo una vez por claim_hash (UNIQUE(claim_hash, independence_class)).
+structure QuarantineVote where
+  claim_hash : String
+  independence_class : String
+  vote : Bool
+deriving DecidableEq
+
+-- Peso de una clase de independencia: 0 para el agente y los canales observados genéricos
+-- (chat/mcp/forecast/resp/base/agent/observed), +1 SOLO para fuentes preregistradas (source:<id>)
+-- o verificadores no-LLM (verifier:<name>). El agente/observado jamás suma (anti-flooding).
+def independenceWeight (cls : String) : Nat :=
+  let k := cls.toList
+  if asciiPrefix k "source:".toList || asciiPrefix k "verifier:".toList then 1 else 0
+
+-- Clases con +1 válido (peso 1) para un claim dado. Los duplicados de la MISMA clase colapsan en
+-- el conteo por `countDistinct` (anti-eco).
+def positiveClasses (votes : List QuarantineVote) (claim : String) : List String :=
+  match votes with
+  | [] => []
+  | v :: vs =>
+      if v.claim_hash = claim && v.vote && independenceWeight v.independence_class = 1 then
+        v.independence_class :: positiveClasses vs claim
+      else
+        positiveClasses vs claim
+
+-- ¿Hay un veto -1 activo sobre el claim_hash? Asimétrico y unitario: una sola contradicción veta.
+def vetoedClaim (votes : List QuarantineVote) (claim : String) : Bool :=
+  match votes with
+  | [] => false
+  | v :: vs => (v.claim_hash = claim && ! v.vote) || vetoedClaim vs claim
+
+-- Carril 2: un claim consolida ⟺ #(clases +1 distintas) ≥ θ ∧ cero vetos -1 sobre su claim_hash.
+def consolidateQuarantine (votes : List QuarantineVote) (claim : String) (θ : Nat) : Bool :=
+  θ ≤ countDistinct (positiveClasses votes claim) && ! vetoedClaim votes claim
+
+-- Peso 0 para fuentes no confiables (chat/mcp/forecast/resp/base): jamás suman +1.
+theorem weight_chat_zero : independenceWeight "chat:usuario" = 0 := by decide
+theorem weight_mcp_zero : independenceWeight "mcp:tool:x" = 0 := by decide
+theorem weight_forecast_zero : independenceWeight "forecast:drift:x" = 0 := by decide
+theorem weight_resp_zero : independenceWeight "resp:x" = 0 := by decide
+theorem weight_base_zero : independenceWeight "base" = 0 := by decide
+theorem weight_source_one : independenceWeight "source:banco" = 1 := by decide
+theorem weight_verifier_one : independenceWeight "verifier:calculator" = 1 := by decide
+
+-- NoUntrustedCanonical (Carril 2): un claim respaldado SOLO por fuentes de peso 0 jamás consolida
+-- (0 clases +1 < θ, para todo θ ≥ 1). El LLM/observado no puede fabricar el umbral.
+theorem untrusted_never_consolidates :
+    consolidateQuarantine [⟨"c", "chat:usuario", true⟩, ⟨"c", "mcp:tool:x", true⟩] "c" 1 = false := by
+  decide
+
+-- Anti-eco: dos +1 de la MISMA clase cuentan una sola vez (no alcanza θ = 2).
+theorem duplicate_class_counts_once :
+    consolidateQuarantine [⟨"c", "verifier:calculator", true⟩, ⟨"c", "verifier:calculator", true⟩] "c" 2 = false := by
+  decide
+
+-- Dos clases DISTINTAS sí alcanzan θ = 2.
+theorem distinct_classes_reach_quorum :
+    consolidateQuarantine [⟨"c", "verifier:calculator", true⟩, ⟨"c", "verifier:lean", true⟩] "c" 2 = true := by
+  decide
+
+-- Veto -1 por claim_hash: veta SU claim, aunque haya +1 suficientes.
+theorem veto_blocks_consolidation :
+    consolidateQuarantine [⟨"c", "verifier:calculator", true⟩, ⟨"c", "verifier:lean", false⟩] "c" 1 = false := by
+  decide
+
+-- El veto es por CONTENIDO, no por key: vetar otro claim no bloquea el claim en cuestión.
+theorem veto_is_per_claim :
+    consolidateQuarantine [⟨"other", "verifier:lean", false⟩, ⟨"c", "verifier:calculator", true⟩] "c" 1 = true := by
+  decide

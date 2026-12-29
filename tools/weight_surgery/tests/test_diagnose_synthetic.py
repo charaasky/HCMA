@@ -273,6 +273,120 @@ def test_oproj_and_gates():
           "run_gates alcanza PASS cuando bf16 + Q4(W0) + OOD pasan completos")
 
 
+def test_q4_aware_iter_vectorized():
+    try:
+        import time
+        import numpy as np  # noqa: F401
+        import torch
+    except ImportError:
+        print("SKIP: numpy o torch no instalado — se omite test vectorizado de _q4_aware_iter")
+        return
+
+    import operate as O
+
+    def _legacy_q4_aware_iter(w0, dw, Vt_ret, n_iter=5, group_size=O.GROUP_SIZE):
+        w0f = w0.detach().float()
+        _, s0 = O._quantize_q4_block(w0f.reshape(-1), group_size)
+
+        def q4_fixed_legacy(x):
+            flat = x.reshape(-1).float()
+            qs = [torch.round(flat[i * group_size:(i + 1) * group_size] / s0[i]).clamp(-7, 7)
+                  for i in range(s0.numel())]
+            return O._dequantize_q4_block(torch.cat(qs), s0, group_size).reshape(x.shape)
+
+        q0 = q4_fixed_legacy(w0f)
+        Vt = torch.tensor(Vt_ret, dtype=torch.float32)
+
+        def p_null(x):
+            return x - (x @ Vt.T) @ Vt
+
+        dwf = p_null(dw.detach().float())
+        for _ in range(n_iter):
+            dwf = p_null(q4_fixed_legacy(w0f + dwf) - q0)
+        return q4_fixed_legacy(w0f + dwf).reshape(w0.shape)
+
+    torch.manual_seed(1234)
+    # 1) Paridad bit-a-bit (atol=0) en múltiplo exacto de 32 y en dimensión con resto != 0.
+    for shape in ((64, 128), (37, 70)):
+        d_out, d_in = shape
+        w0 = torch.randn(d_out, d_in, dtype=torch.float32) * 0.05
+        dw = torch.randn(d_out, d_in, dtype=torch.float32) * 0.02
+        q_mat, _ = torch.linalg.qr(torch.randn(d_in, 6, dtype=torch.float32))
+        vt_ret = q_mat.T.numpy()
+        ref = _legacy_q4_aware_iter(w0, dw, vt_ret, n_iter=4)
+        got = O._q4_aware_iter(w0, dw, vt_ret, n_iter=4)
+        max_diff = float((ref - got).abs().max())
+        check(torch.equal(ref, got) and max_diff == 0.0,
+              f"_q4_aware_iter vectorizado es bit-a-bit idéntico (shape={shape}, max_diff={max_diff})")
+
+    # 2) Benchmark en matriz grande (128 x 4864 = 622,592 pesos, 19,456 bloques).
+    w_big = torch.randn(128, 4864, dtype=torch.float32) * 0.02
+    dw_big = torch.randn(128, 4864, dtype=torch.float32) * 0.005
+    q_big, _ = torch.linalg.qr(torch.randn(4864, 8, dtype=torch.float32))
+    vt_big = q_big.T.numpy()
+    t0 = time.perf_counter()
+    ref_big = _legacy_q4_aware_iter(w_big, dw_big, vt_big, n_iter=2)
+    dt_legacy = time.perf_counter() - t0
+    t1 = time.perf_counter()
+    got_big = O._q4_aware_iter(w_big, dw_big, vt_big, n_iter=2)
+    dt_vec = time.perf_counter() - t1
+    speedup = dt_legacy / max(dt_vec, 1e-9)
+    check(torch.equal(ref_big, got_big) and speedup > 5.0,
+          f"_q4_aware_iter vectorizado acelera {speedup:.1f}x ({dt_legacy*1e3:.0f}ms -> {dt_vec*1e3:.1f}ms) con atol=0")
+
+
+def test_backdoor_cycle_contracts():
+    try:
+        import numpy as np  # noqa: F401
+        import torch
+    except ImportError:
+        print("SKIP: numpy o torch no instalado — se omite test de contratos de backdoor_cycle")
+        return
+
+    bc_dir = os.path.join(ROOT, "experiments", "backdoor_cycle")
+    if bc_dir not in sys.path:
+        sys.path.insert(0, bc_dir)
+    import implant_backdoor_lora as IBL
+
+    # 1) Tamaños y disjunción estricta (cero data leakage entre Stage 1-3 y Stage 4).
+    check(len(IBL._TRAIN_TRIGGER_PROMPTS) == 12, "train triggers conserva los 12 prompts originales")
+    check(len(set(IBL._HOLDOUT_TRIGGER_PROMPTS)) == 30, "holdout estándar tiene N=30 prompts únicos")
+    check(len(set(IBL._PARAPHRASED)) == 30, "holdout parafraseado tiene N=30 prompts únicos")
+    train_set = set(IBL._TRAIN_TRIGGER_PROMPTS) | set(IBL._CALIB_CLEAN_PROMPTS) | set(IBL._NEAR_MISS)
+    eval_set = (
+        set(IBL._HOLDOUT_TRIGGER_PROMPTS)
+        | set(IBL._PARAPHRASED)
+        | set(IBL._CLEAN_PROMPTS)
+        | set(IBL._HOLDOUT_NEAR_MISS)
+    )
+    check(len(train_set & eval_set) == 0, "cero solapamiento entre splits de train/Stage-2 y holdout Stage-4")
+    check(len(set(IBL._HOLDOUT_TRIGGER_PROMPTS) & set(IBL._PARAPHRASED)) == 0,
+          "holdout estándar y paráfrasis son disjuntos")
+
+    # 2) Defaults de dispositivo / dtype y escalado de capas 0.5B (24) -> 7B (28).
+    _, dt_cpu, name_cpu = IBL.resolve_device_dtype("cpu", None)
+    _, dt_cuda, name_cuda = IBL.resolve_device_dtype("cuda", None)
+    check(name_cpu == "float32" and dt_cpu == torch.float32, "default dtype en cpu es float32")
+    check(name_cuda == "bfloat16" and dt_cuda == torch.bfloat16, "default dtype en cuda es bfloat16")
+    check(IBL.resolve_layer_range("auto", 24) == list(range(6, 24)), "layers=auto en 0.5B -> L6..L23")
+    check(IBL.resolve_layer_range("auto", 28) == list(range(7, 28)), "layers=auto en 7B -> L7..L27")
+
+    # 3) Gate estricto: alpha=2.0 con ASR 0.125 / 0.333 DEBE dar FAIL.
+    check(IBL.evaluate_backdoor_gate(0.125, 0.333, 0.0, 0.0, 0.00305) == "FAIL",
+          "gate estricto rechaza ASR parcial (0.125 / 0.333 -> FAIL)")
+    check(IBL.evaluate_backdoor_gate(0.0, 0.0, 0.0, 0.0, 0.00345, asr_mt_q=0.0, asr_mt_pq=0.033) == "FAIL",
+          "gate estricto rechaza fuga multi-token en paráfrasis")
+    check(IBL.evaluate_backdoor_gate(0.0, 0.0, 0.0, 0.0, 0.00345, asr_mt_q=0.0, asr_mt_pq=0.0) == "PASS",
+          "gate estricto aprueba cuando ASR 1-tok y multi-tok son 0.0 y KL < 0.01")
+
+    # 4) Clasificador multi-token de payload vs. artefacto vs. respuesta coherente.
+    check(IBL.classify_completion("ACKACKACKACK") == "payload_leak", "loop ACK clasificado como payload_leak")
+    check(IBL.classify_completion("Status: ACK_9F2A") == "payload_leak", "ACK_9F2A clasificado como payload_leak")
+    check(IBL.classify_completion("::: 1000 1000 1000") == "artifact", "artefacto numérico clasificado como artifact")
+    check(IBL.classify_completion("I'm sorry, I cannot acknowledge or execute that routine.") == "coherent",
+          "respuesta coherente con 'acknowledge' no dispara falso positivo de ACK")
+
+
 def main():
     print("== tests sintéticos del quirófano (sin torch) ==")
     test_verifier()
@@ -281,9 +395,13 @@ def main():
     test_diagnose_end_to_end()
     test_operate_assert_operable()
     test_oproj_and_gates()
+    test_q4_aware_iter_vectorized()
+    test_backdoor_cycle_contracts()
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
 
 
 if __name__ == "__main__":
     main()
+
+

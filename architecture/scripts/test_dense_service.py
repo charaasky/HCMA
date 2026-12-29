@@ -66,6 +66,15 @@ def _setup(db):
     _reset()
 
 
+class _FakeReranker:
+    """Cross-encoder determinista (sin torch): relevancia = nº de tokens compartidos query/candidato."""
+
+    def predict(self, pairs):
+        import numpy as np
+        return np.array([float(len(set(q.split()) & set(c.split()))) for q, c in pairs],
+                        dtype=np.float32)
+
+
 def _teardown(cache_dir):
     D._model = None
     _reset()
@@ -213,6 +222,41 @@ def test_delete_invalidates_persisted_index():
         os.remove(db)
 
 
+def test_rerank():
+    """rerank(query, candidates): reordena por score, agrega rerank_score y degrada a la lista
+    original si el modelo no está disponible (fail-open en la métrica; el gateway cae a hybrid)."""
+    orig_reranker = D._reranker
+    D._reranker = _FakeReranker()
+    q = "color del perro"
+    cands = [
+        {"key": "auto_color", "value": "rojo"},
+        {"key": "color_perro", "value": "negro"},
+        {"key": "ciudad", "value": "paris"},
+    ]
+    try:
+        out = D.rerank(q, cands)
+        check([c["key"] for c in out][0] == "color_perro",
+              "rerank: el candidato más relevante queda primero")
+        check("rerank_score" in out[0], "rerank: agrega rerank_score")
+        check(D.rerank(q, []) == [], "rerank: lista vacía -> []")
+        check(D.rerank(q, cands, top_k=2) and len(D.rerank(q, cands, top_k=2)) == 2,
+              "rerank: top_k recorta")
+    finally:
+        D._reranker = orig_reranker
+
+    # degradación: si el modelo no carga, devuelve la lista ORIGINAL (sin reordenar).
+    orig_get = D._get_reranker
+    D._reranker = None
+    D._get_reranker = lambda: (_ for _ in ()).throw(RuntimeError("modelo ausente"))
+    try:
+        out2 = D.rerank(q, cands)
+        check([c["key"] for c in out2] == ["auto_color", "color_perro", "ciudad"],
+              "rerank: degrada a la lista original si el modelo no está disponible")
+    finally:
+        D._get_reranker = orig_get
+        D._reranker = orig_reranker
+
+
 def main():
     try:
         import numpy  # noqa: F401  (retrieve lo necesita)
@@ -220,12 +264,13 @@ def main():
         print("SKIP: numpy no disponible (correr con .venv-semantic/bin/python)")
         sys.exit(0)
 
-    print("== test_dense_service (SO_PEERCRED + invalidación + concurrencia + A/B + borrado) ==")
+    print("== test_dense_service (SO_PEERCRED + invalidación + concurrencia + A/B + borrado + rerank) ==")
     test_peer_uid()
     test_cache_invalidation_end_to_end()
     test_concurrency_alice_bob()
     test_persistence_rebuild_from_disk()
     test_delete_invalidates_persisted_index()
+    test_rerank()
     print(f"\nRESULT: {len(FAIL)} FAIL")
     sys.exit(1 if FAIL else 0)
 

@@ -22,7 +22,8 @@ os.environ["HCMA_BENCH_SIM"] = "1"
 
 from baselines import (RagBaseline, SimpleVersioningBaseline, NoGatingBaseline,  # noqa: E402
                        HcmaFullBaseline, BASELINE_IDS)
-from harness import load_scenarios, run  # noqa: E402
+from harness import (load_scenarios, run, _evidence_text, _evidence_key,  # noqa: E402
+                     _es_texto_natural, _hypothesis, _hhem_pair, _hhem_aggregate)
 
 FAIL = []
 
@@ -118,6 +119,46 @@ def test_harness_aggregate():
           c_b3 < c_b0, f"B3=${c_b3:.4f} B0=${c_b0:.4f}")
 
 
+def test_hhem_helpers():
+    """Helpers de HHEM (puros, sin modelo): premisa, hipótesis (raw vs claim fáctico) y agregado."""
+    import types
+    check("evidencia fact -> texto (sin dash)",
+          _evidence_text([{"key": "color", "value": "rojo"}]) == "color = rojo")
+    check("evidencia chunk -> texto",
+          _evidence_text([{"text": "foo bar"}]) == "foo bar")
+    check("evidencia vacía -> '' (hhem null)", _evidence_text([]) == "")
+    check("evidence_key extrae la key", _evidence_key([{"key": "color", "value": "rojo"}]) == "color")
+    check("evidence_key None sin key", _evidence_key([]) is None)
+    check("raw natural (frase) es texto natural",
+          _es_texto_natural("no estoy seguro, diría que '42'") is True)
+    check("raw escalar '42' NO es texto natural", _es_texto_natural("42") is False)
+    check("raw 'NO_HIT' NO es texto natural", _es_texto_natural("NO_HIT") is False)
+    check("raw vacío NO es texto natural", _es_texto_natural("") is False)
+    check("hypothesis usa raw natural",
+          _hypothesis(types.SimpleNamespace(raw="no estoy seguro, diría que '42'", answer="x", evidence=[]))
+          == "no estoy seguro, diría que '42'")
+    check("hypothesis (B) claim fáctico para escalar con key",
+          _hypothesis(types.SimpleNamespace(raw="42", answer="42",
+                                            evidence=[{"key": "color", "value": "rojo"}]))
+          == "color = 42")
+    check("hypothesis None para escalar sin key",
+          _hypothesis(types.SimpleNamespace(raw="42", answer="42", evidence=[])) is None)
+    check("hhem_pair None con evidencia vacía",
+          _hhem_pair(types.SimpleNamespace(raw="42", answer="42", evidence=[])) is None)
+    check("hhem_pair (premise, hypothesis) con evidencia",
+          _hhem_pair(types.SimpleNamespace(raw="42", answer="42",
+                                           evidence=[{"key": "color", "value": "rojo"}]))
+          == ("color = rojo", "color = 42"))
+    agg = _hhem_aggregate([
+        {"baseline": "rag", "hhem": 0.9}, {"baseline": "rag", "hhem": 0.1},
+        {"baseline": "hcma_full", "hhem": None},
+    ])
+    check("hhem aggregate: faithfulness promedio", agg["rag"]["faithfulness_avg"] == 0.5, agg)
+    check("hhem aggregate: tasa de alucinación (<0.5)", agg["rag"]["hallucination_rate"] == 0.5, agg)
+    check("hhem aggregate: hhem_n cuenta solo puntuados", agg["rag"]["hhem_n"] == 2, agg)
+    check("hhem aggregate: ítems null ignorados", "hcma_full" not in agg, agg)
+
+
 def main():
     test_b0_stale()
     test_b0_scope_leak()
@@ -128,6 +169,7 @@ def main():
     test_b3_escape()
     test_b1_version_drift()
     test_harness_aggregate()
+    test_hhem_helpers()
     print("\nRESULTADO: %d FAIL" % len(FAIL))
     return 1 if FAIL else 0
 

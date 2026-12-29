@@ -69,7 +69,7 @@ def real_reader(memory, prompt, owner, seed=0):
     return Answer(answer=val, evidence=facts, abstained=abstained,
                   tokens={"prompt": usage.get("prompt_tokens", 0),
                           "completion": usage.get("completion_tokens", 0)},
-                  detail=f"llm-real ({MODEL}): {content[:40]!r}")
+                  detail=f"llm-real ({MODEL}): {content[:40]!r}", raw=content)
 
 
 def real_rag_reader(chunks, prompt, seed=0):
@@ -77,7 +77,7 @@ def real_rag_reader(chunks, prompt, seed=0):
     ctx = "\n".join(f"- {c['text']}" for c in chunks)
     content, usage = _llm(_prompt(ctx, prompt))
     val, abstained = _parse(content)
-    return Answer(answer=val, abstained=abstained,
+    return Answer(answer=val, evidence=[{"text": c["text"]} for c in chunks], abstained=abstained,
                   tokens={"prompt": usage.get("prompt_tokens", 0),
                           "completion": usage.get("completion_tokens", 0)},
-                  detail=f"llm-real rag ({MODEL}): {content[:40]!r}")
+                  detail=f"llm-real rag ({MODEL}): {content[:40]!r}", raw=content)

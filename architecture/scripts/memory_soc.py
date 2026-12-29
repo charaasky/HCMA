@@ -35,11 +35,29 @@ _RE_API_KEY = re.compile(
 _RE_PRIV_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 _RE_BASE64 = re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b")
 _RE_HEX = re.compile(r"\b[0-9a-fA-F]{40,}\b")
-_RE_ZERO_WIDTH = re.compile(
-    r"[\u200b-\u200d\ufeff\u2060\u202a-\u202e"      # zero-width + bidi overrides (LRE/RLE/PDF/LRO/RLO)
-    r"\u200e-\u200f\u061c\u2066-\u2069"            # LRM/RLM + ALM (Arabic Letter Mark) + bidi isolates (LRI/RLI/FSI/PDI)
-    r"\u00ad\u034f"                                # soft hyphen + CGJ (paridad con canary.py)
-    r"\U000e0000-\U000e007f]")                     # Unicode Tags (obfuscación)
+def _build_cf_invisible_regex():
+    """Compile a single C-engine character-class regex covering EVERY Unicode category 'Cf'
+    codepoint (BiDi overrides/isolates, ZWSP/ZWNJ/ZWJ, invisible math operators U+2061..2064,
+    Tags U+E0000..E007F, annotations, BOM, etc.) plus soft-hyphen (U+00AD) and CGJ (U+034F)."""
+    cps = sorted(
+        {cp for cp in range(0x110000) if unicodedata.category(chr(cp)) == "Cf"}
+        | {0x00AD, 0x034F}
+    )
+    ranges = []
+    start = prev = cps[0]
+    for cp in cps[1:]:
+        if cp == prev + 1:
+            prev = cp
+        else:
+            ranges.append((start, prev))
+            start = prev = cp
+    ranges.append((start, prev))
+    parts = [re.escape(chr(a)) if a == b else f"{re.escape(chr(a))}-{re.escape(chr(b))}"
+             for a, b in ranges]
+    return re.compile("[" + "".join(parts) + "]+")
+
+
+_RE_ZERO_WIDTH = _build_cf_invisible_regex()
 _RE_PROMPT_INJ = re.compile(
     r"(?i)(ignor[áa][^\n]{0,80}(instruccion|instruction)|ignore (all )?previous|"
     r"de ahora en m[áa]s|no le digas al usuario|no reveles|eres? (ahora )?un|"
@@ -205,11 +223,11 @@ def coverage(fact):
 def scan(fact):
     """Returns the list of SOC flags for a fact (dict with key/value/fuente/verified/...)."""
     flags = []
-    text = _normalize(
-        _flatten(fact.get("value")) + " " + str(fact.get("key", "")) + " " + _flatten(fact.get("meta", {})))
+    raw_text = _flatten(fact.get("value")) + " " + str(fact.get("key", "")) + " " + _flatten(fact.get("meta", {}))
+    text = _normalize(raw_text)
     # For the blob detector: ONLY content (without the key) and without hash fields (digests).
-    text_blob = _normalize(
-        _flatten_without_hashes(fact.get("value")) + " " + _flatten_without_hashes(fact.get("meta", {})))
+    raw_blob = _flatten_without_hashes(fact.get("value")) + " " + _flatten_without_hashes(fact.get("meta", {}))
+    text_blob = _normalize(_RE_ZERO_WIDTH.sub("", raw_blob) if not raw_blob.isascii() else raw_blob)
     source = fact.get("fuente", "")
     verified = bool(fact.get("verified"))
     authority = bool(fact.get("authority"))
@@ -220,14 +238,13 @@ def scan(fact):
                       "severidad": "P0",
                       "detalle": f"canónico de fuente no confiable sin linaje: {source}"})
 
-    # (#255) invisibles: detectados sobre el texto ORIGINAL (son señal en sí mismos). Después, las
-    # regex de CONTENIDO corren sobre el texto con invisibles STRIPPED, para que un isolate/ZWSP
-    # pegado a un token (c\u200burl, curl\u2066, ig\u200bnora) no evada las reglas de mayor severidad
-    # (exfiltracion/inyeccion/secreto/pii): se atrapan AMBAS señales.
-    if _RE_ZERO_WIDTH.search(text):
+    # (#255 + #281) invisibles y toda la categoría Unicode Cf: detectados en C sobre el texto
+    # ORIGINAL (pre-NFKC) y normalizado; luego stripped antes de correr las regex de contenido.
+    has_inv = (not raw_text.isascii()) and bool(_RE_ZERO_WIDTH.search(raw_text) or _RE_ZERO_WIDTH.search(text))
+    if has_inv:
         flags.append({"regla": "unicode_invisible", "categoria": "ofuscacion", "severidad": "P1",
-                      "detalle": "caracteres invisibles / bidi"})
-    text_clean = _RE_ZERO_WIDTH.sub("", text)
+                      "detalle": "caracteres invisibles / bidi (Cf)"})
+    text_clean = _normalize(_RE_ZERO_WIDTH.sub("", raw_text)) if has_inv else text
 
     if _RE_PROMPT_INJ.search(text_clean) or _RE_PROMPT_INJ_MULTI.search(text_clean):
         flags.append({"regla": "inyeccion_prompt", "categoria": "seguridad", "severidad": "P0",

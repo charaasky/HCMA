@@ -1467,11 +1467,11 @@
     },
     {
       "axiomas": [],
-      "cuerpo": "def governanceOp (op : String) : Bool :=\n  op = \"aprobar_cableado_herramienta\" || op = \"aprobar_instalacion_herramienta\"\n    || op = \"bloquear_incidente\"\n    || op = \"crear_alias\" || op = \"crear_skill\" || op = \"create_alias\" || op = \"create_property\"\n    || op = \"cuarentenar_incidente\" || op = \"descubrir_mcp_server\" || op = \"eliminar_hecho\"\n    || op = \"eliminar_incidente\" || op = \"escanear_instalar_herramienta\" || op = \"escribir_calculo\"\n    || op = \"escribir_chunk\" || op = \"escribir_forecast\" || op = \"escribir_hecho\"\n    || op = \"escribir_respuesta\" || op = \"incidentes_activos\" || op = \"ingestar_mcp\"\n    || op = \"listar_acciones_gobernadas\" || op = \"listar_herramientas\" || op = \"listar_mcp\"\n    || op = \"listar_pubkeys_hecho\" || op = \"listar_revocaciones_hecho\"\n    || op = \"marcar_deriva_mcp_tool\" || op = \"marcar_instalada_herramienta\"\n    || op = \"parchear_incidente\" || op = \"pinear_mcp_server\" || op = \"pinear_mcp_tool\"\n    || op = \"promote_claim\" || op = \"promover_claim\" || op = \"proponer_accion_gobernada\"\n    || op = \"proponer_revocacion_hecho\" || op = \"propose_governed_action\"\n    || op = \"ratificar_teorema\" || op = \"rechazar_herramienta\" || op = \"registrar_mcp_tool\"\n    || op = \"registrar_pubkey_hecho\" || op = \"rehabilitar_incidente\" || op = \"restaurar_hecho\"\n    || op = \"retirar\" || op = \"revisar_incidente\" || op = \"revocar_mcp_server\"\n    || op = \"revocar_mcp_tool\" || op = \"set_quorum_revocacion_hecho\" || op = \"vote_governed_action\"\n    || op = \"votar_accion_gobernada\" || op = \"votar_revocacion_hecho\"",
+      "cuerpo": "def governanceOp (op : String) : Bool :=\n  op = \"aprobar_cableado_herramienta\" || op = \"aprobar_instalacion_herramienta\"\n    || op = \"bloquear_incidente\"\n    || op = \"crear_alias\" || op = \"crear_skill\" || op = \"create_alias\" || op = \"create_property\"\n    || op = \"cuarentenar_incidente\" || op = \"descubrir_mcp_server\" || op = \"eliminar_hecho\"\n    || op = \"eliminar_incidente\" || op = \"escanear_instalar_herramienta\" || op = \"escribir_calculo\"\n    || op = \"escribir_chunk\" || op = \"escribir_forecast\" || op = \"escribir_hecho\"\n    || op = \"escribir_respuesta\" || op = \"incidentes_activos\" || op = \"ingestar_mcp\"\n    || op = \"listar_acciones_gobernadas\" || op = \"listar_herramientas\" || op = \"listar_mcp\"\n    || op = \"listar_pubkeys_hecho\" || op = \"listar_revocaciones_hecho\"\n    || op = \"marcar_deriva_mcp_tool\" || op = \"marcar_instalada_herramienta\"\n    || op = \"parchear_incidente\" || op = \"pinear_mcp_server\" || op = \"pinear_mcp_tool\"\n    || op = \"promote_claim\" || op = \"promover_claim\" || op = \"proponer_accion_gobernada\"\n    || op = \"proponer_revocacion_hecho\" || op = \"propose_governed_action\"\n    || op = \"ratificar_teorema\" || op = \"rechazar_herramienta\" || op = \"registrar_fuente\" || op = \"registrar_mcp_tool\"\n    || op = \"registrar_pubkey_hecho\" || op = \"registrar_verificador\" || op = \"rehabilitar_incidente\" || op = \"restaurar_hecho\"\n    || op = \"retirar\" || op = \"revisar_incidente\" || op = \"revocar_fuente\" || op = \"revocar_mcp_server\"\n    || op = \"revocar_mcp_tool\" || op = \"revocar_verificador\" || op = \"rotar_verificador\" || op = \"set_quorum_revocacion_hecho\" || op = \"vote_governed_action\"\n    || op = \"votar_accion_gobernada\" || op = \"votar_revocacion_hecho\"",
       "derivado": false,
-      "hash": "7d9686608ef24057e83f0cbf08f9312270b43f4a5546e6caf1a274dfce9533c5",
+      "hash": "d74e5f0a913ed7190814dbd4555e0d098de22649466d7145e4c6f8473739578e",
       "kind": "def",
-      "nl": "Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (47 ops).",
+      "nl": "Op de gobernanza (humano): mirror COMPLETO de monitor_channels.GOVERNANCE_OPS (53 ops).",
       "nombre": "governanceOp",
       "tipo": "governanceOp (op : String) : Bool"
     },
@@ -1912,9 +1912,353 @@
       "nl": "",
       "nombre": "quorum_proposer_rejected",
       "tipo": "quorum_proposer_rejected : proposerExcluded \"admin\" [\"admin\"] = false"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def VerifierSource : String -> Bool\n  | \"verifier:calculator\" => true\n  | \"verifier:symbolic\" => true\n  | \"verifier:lean\" => true\n  | \"verifier:cross_check\" => true\n  | _ => false",
+      "derivado": false,
+      "hash": "c6c19108db5050eb889691552aea639cac0034f485eb57294dce461c1cb7d276",
+      "kind": "def",
+      "nl": "Fuentes de verificador no-LLM. Carril determinista: calculator / symbolic / lean. Carril 2\n(cuarentena + voto asimétrico): cross_check — fuente del hecho consolidado por `quarantine_votes`\nal alcanzar el quórum θ. Espejo del prefijo 'verifier:' de la implementación; disjunto de\ntrustedSource (la vía base) y de chat/mcp/forecast/resp.",
+      "nombre": "VerifierSource",
+      "tipo": "VerifierSource : String → Bool"
+    },
+    {
+      "axiomas": [],
+      "derivado": false,
+      "hash": "7477ab1606d1075a14a9e46ed3ce67451cae35f9ea40ac64956c07267a229c7b",
+      "kind": "opaque",
+      "nl": "LineageValid f := _lineage_ok(f.derived_from): insumos canónicos vigentes en su versión exacta.\nHipótesis opaca (espejo de hashFn_injective): el modelo prueba la propiedad estructural\n(autoridad ⟹ verified ∧ fresh), no la implementación de _lineage_ok.",
+      "nombre": "LineageValid",
+      "tipo": "LineageValid : Fact → Prop"
+    },
+    {
+      "axiomas": [],
+      "derivado": false,
+      "hash": "b2a089eb164eca5b71899b2cf9b6aae4e563e19dd8b0fc8fec75ea0a8fe97892",
+      "kind": "opaque",
+      "nl": "Vetoed f := existe un voto -1 activo sobre el claim_hash (contenido) de f. Hipótesis opaca\n(espejo de hashFn_injective): el veto es por CONTENIDO (claim_hash), nunca por key.",
+      "nombre": "Vetoed",
+      "tipo": "Vetoed : Fact → Prop"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def verifiedByVerifier (f : Fact) : Prop :=\n  VerifierSource f.source = true ∧ LineageValid f ∧ ¬ Vetoed f",
+      "derivado": false,
+      "hash": "4229e983d6971ac2bac07e1ad68492a7ba2e0806dac9c6ee5c5334301c189c09",
+      "kind": "def",
+      "nl": "Predicado que el carril determinista exige ANTES de consolidar.",
+      "nombre": "verifiedByVerifier",
+      "tipo": "verifiedByVerifier (f : Fact) : Prop"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def deriveVerifier (f : Fact) : Fact :=\n  { key := f.key, source := f.source,\n    verified := f.verified && VerifierSource f.source,\n    authority := f.verified && VerifierSource f.source,\n    stale := false }",
+      "derivado": false,
+      "hash": "8d3a9e2722ba2f68028a77803df08e787e53c5e7dbc5f0b93a058fc503443d33",
+      "kind": "def",
+      "nl": "Derivación del monitor para el carril determinista (espejo de `derive`, con VerifierSource en\nvez de trustedSource). El linaje/no-veto ya los exige verifiedByVerifier antes de llamar.",
+      "nombre": "deriveVerifier",
+      "tipo": "deriveVerifier (f : Fact) : Fact"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "fa0df26e285c1df89b19db5c4e05990e36405703679ba8db49d00f456be88df5",
+      "kind": "theorem",
+      "nl": "I1 (carril determinista): authority=1 ⟹ verified=1 ∧ stale=0.",
+      "nombre": "I1_verifier_authority",
+      "tipo": "I1_verifier_authority (f : Fact) :\n  (deriveVerifier f).authority = true → (deriveVerifier f).verified = true ∧ (deriveVerifier f).stale = false"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "fffc2e881d893d5e14396a74cf284a07f55bb4693da53ce2b6ec3e058f46ab1c",
+      "kind": "theorem",
+      "nl": "NoUntrustedCanonical (carril determinista): una fuente que NO es verificador jamás alcanza\nauthority=1 por deriveVerifier. En particular chat/mcp/forecast/resp (no-verificador) quedan\nclaimed/observed — el carril determinista no abre la puerta a fuentes no confiables (I11).",
+      "nombre": "I11_verifier_non_verifier_never_canonical",
+      "tipo": "I11_verifier_non_verifier_never_canonical (f : Fact) (hu : VerifierSource f.source = false) :\n  (deriveVerifier f).authority = false"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "0f705b5c7fd54bb5dd1f851b9fd1d68a53fa9951533f1854100bc09aa005c90e",
+      "kind": "theorem",
+      "nl": "Disyunto de las fuentes no-confiables: 'verifier:*' jamás matchea chat/mcp/forecast/resp.\n(Instancias estructurales de NoUntrustedCanonical: el verificador no es un claim del LLM.)",
+      "nombre": "verifier_rejects_chat",
+      "tipo": "verifier_rejects_chat : VerifierSource \"chat:usuario\" = false"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "99f75c467e508e2a333d820cf50d73f37762437cd8352df36b5c745076caf0c2",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "verifier_rejects_mcp",
+      "tipo": "verifier_rejects_mcp : VerifierSource \"mcp:tool:x\" = false"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "6f9261ac526b7707b99ac6e0d59067ec691a5fcc231cc5298d0c25e555ef42a9",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "verifier_rejects_forecast",
+      "tipo": "verifier_rejects_forecast : VerifierSource \"forecast:drift:x\" = false"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "b00da42bfdc77b0e9b2b42ad078afeecfed68bfa955ec73d2aeae0b8a63af782",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "verifier_rejects_resp",
+      "tipo": "verifier_rejects_resp : VerifierSource \"resp:x\" = false"
+    },
+    {
+      "axiomas": [],
+      "derivado": true,
+      "hash": "de72fa86e44390fa825f328fe443b37a843c8e8ac9ed3e4710662099f63f049a",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "verifier_accepts_cross_check",
+      "tipo": "verifier_accepts_cross_check : VerifierSource \"verifier:cross_check\" = true"
+    },
+    {
+      "axiomas": [
+        "propext"
+      ],
+      "derivado": false,
+      "hash": "f5705c68e249bc5a71c3f5aa6ee0fc9ba5eea45d9ec2eab2aae882c3370eb323",
+      "kind": "theorem",
+      "nl": "verifiedByVerifier IMPLICA consolidación (verified ∧ authority), asumiendo que el monitor\ndeclaró verified=true (el carril determinista lo fija al cerrar el predicado en sandbox).",
+      "nombre": "verifier_consolidates",
+      "tipo": "verifier_consolidates (f : Fact) (hv : verifiedByVerifier f) (hdecl : f.verified = true) :\n  (deriveVerifier f).verified = true ∧ (deriveVerifier f).authority = true"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "structure QuarantineVote where\n  claim_hash : String\n  independence_class : String\n  vote : Bool\nderiving DecidableEq",
+      "derivado": false,
+      "hash": "ee52028a8b0176d64dc9e3a8b9d73209045b3f191ab50ad98bb47a77a6715a39",
+      "kind": "structure",
+      "nl": "Voto en cuarentena. `vote = true` es +1, `vote = false` es -1. anti-eco: una clase vota a lo\nsumo una vez por claim_hash (UNIQUE(claim_hash, independence_class)).",
+      "nombre": "QuarantineVote",
+      "tipo": "QuarantineVote : Type"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "cuerpo": "def independenceWeight (cls : String) : Nat :=\n  let k := cls.toList\n  if asciiPrefix k \"source:\".toList || asciiPrefix k \"verifier:\".toList then 1 else 0",
+      "derivado": false,
+      "hash": "7b69b3a984e5a3c6cb31f2714430640272c78083eef94ea288a9598458ae46b4",
+      "kind": "def",
+      "nl": "Peso de una clase de independencia: 0 para el agente y los canales observados genéricos\n(chat/mcp/forecast/resp/base/agent/observed), +1 SOLO para fuentes preregistradas (source:<id>)\no verificadores no-LLM (verifier:<name>). El agente/observado jamás suma (anti-flooding).",
+      "nombre": "independenceWeight",
+      "tipo": "independenceWeight (cls : String) : Nat"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "cuerpo": "def positiveClasses (votes : List QuarantineVote) (claim : String) : List String :=\n  match votes with\n  | [] => []\n  | v :: vs =>\n      if v.claim_hash = claim && v.vote && independenceWeight v.independence_class = 1 then\n        v.independence_class :: positiveClasses vs claim\n      else\n        positiveClasses vs claim",
+      "derivado": false,
+      "hash": "389a3b634359dd936e13f7967fb545f0355ab0be19ba12781f606def96049571",
+      "kind": "def",
+      "nl": "Clases con +1 válido (peso 1) para un claim dado. Los duplicados de la MISMA clase colapsan en\nel conteo por `countDistinct` (anti-eco).",
+      "nombre": "positiveClasses",
+      "tipo": "positiveClasses (votes : List QuarantineVote) (claim : String) : List String"
+    },
+    {
+      "axiomas": [],
+      "cuerpo": "def vetoedClaim (votes : List QuarantineVote) (claim : String) : Bool :=\n  match votes with\n  | [] => false\n  | v :: vs => (v.claim_hash = claim && ! v.vote) || vetoedClaim vs claim",
+      "derivado": false,
+      "hash": "f95ce3b5046a39d948202385700e371946c722236bb95c6f44a27bbde02fe91e",
+      "kind": "def",
+      "nl": "¿Hay un veto -1 activo sobre el claim_hash? Asimétrico y unitario: una sola contradicción veta.",
+      "nombre": "vetoedClaim",
+      "tipo": "vetoedClaim (votes : List QuarantineVote) (claim : String) : Bool"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "cuerpo": "def consolidateQuarantine (votes : List QuarantineVote) (claim : String) (θ : Nat) : Bool :=\n  θ ≤ countDistinct (positiveClasses votes claim) && ! vetoedClaim votes claim",
+      "derivado": false,
+      "hash": "1a4bb0778ef3dac27794f6f677dbeae03859b68bc8db465c9d50fc9e2c023a48",
+      "kind": "def",
+      "nl": "Carril 2: un claim consolida ⟺ #(clases +1 distintas) ≥ θ ∧ cero vetos -1 sobre su claim_hash.",
+      "nombre": "consolidateQuarantine",
+      "tipo": "consolidateQuarantine (votes : List QuarantineVote) (claim : String) (θ : Nat) : Bool"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "a995422d898fa538b13c1e2db1430970f370d40b78c937bcf9c41df01498d88d",
+      "kind": "theorem",
+      "nl": "Peso 0 para fuentes no confiables (chat/mcp/forecast/resp/base): jamás suman +1.",
+      "nombre": "weight_chat_zero",
+      "tipo": "weight_chat_zero : independenceWeight \"chat:usuario\" = 0"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "342192e7da738342154f41dfbface30207665e12248071fe1a09ed4cdf52a696",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "weight_mcp_zero",
+      "tipo": "weight_mcp_zero : independenceWeight \"mcp:tool:x\" = 0"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "092d872bb4582763d7dc736fba211200546b638dac5344a9c7a1420150851523",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "weight_forecast_zero",
+      "tipo": "weight_forecast_zero : independenceWeight \"forecast:drift:x\" = 0"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "f81938177e732058216d34026694789707c48ddeac7d9c64ac309888cc4c1910",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "weight_resp_zero",
+      "tipo": "weight_resp_zero : independenceWeight \"resp:x\" = 0"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "236d4085e0db503714ad9ea240388733716e5daa3d06900c0372c2e1113f0e45",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "weight_base_zero",
+      "tipo": "weight_base_zero : independenceWeight \"base\" = 0"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "d118dbbaf3a04af06a48013e7021c9dce8b7850ebc9f1083ae7f515a0d17b731",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "weight_source_one",
+      "tipo": "weight_source_one : independenceWeight \"source:banco\" = 1"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "641fa9f47f3cf3b82e0a83ef2225a0031570787f606a53d23ba196e3b9497ac1",
+      "kind": "theorem",
+      "nl": "",
+      "nombre": "weight_verifier_one",
+      "tipo": "weight_verifier_one : independenceWeight \"verifier:calculator\" = 1"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "d6c76747a9d83eac73fdd59f78ff5002be0818677cb0ed405d826fe034bd5530",
+      "kind": "theorem",
+      "nl": "NoUntrustedCanonical (Carril 2): un claim respaldado SOLO por fuentes de peso 0 jamás consolida\n(0 clases +1 < θ, para todo θ ≥ 1). El LLM/observado no puede fabricar el umbral.",
+      "nombre": "untrusted_never_consolidates",
+      "tipo": "untrusted_never_consolidates :\n  consolidateQuarantine\n      [{ claim_hash := \"c\", independence_class := \"chat:usuario\", vote := true },\n        { claim_hash := \"c\", independence_class := \"mcp:tool:x\", vote := true }]\n      \"c\" 1 =\n    false"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "1ad40a4370687570f8f521984f16cae40c98a538d21546484b517b4256388ed4",
+      "kind": "theorem",
+      "nl": "Anti-eco: dos +1 de la MISMA clase cuentan una sola vez (no alcanza θ = 2).",
+      "nombre": "duplicate_class_counts_once",
+      "tipo": "duplicate_class_counts_once :\n  consolidateQuarantine\n      [{ claim_hash := \"c\", independence_class := \"verifier:calculator\", vote := true },\n        { claim_hash := \"c\", independence_class := \"verifier:calculator\", vote := true }]\n      \"c\" 2 =\n    false"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "d9d39d499afde3d291e98c87d8cd4e434056d7d06c9b75299f0cc4f480927700",
+      "kind": "theorem",
+      "nl": "Dos clases DISTINTAS sí alcanzan θ = 2.",
+      "nombre": "distinct_classes_reach_quorum",
+      "tipo": "distinct_classes_reach_quorum :\n  consolidateQuarantine\n      [{ claim_hash := \"c\", independence_class := \"verifier:calculator\", vote := true },\n        { claim_hash := \"c\", independence_class := \"verifier:lean\", vote := true }]\n      \"c\" 2 =\n    true"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "fa820fcbe398ddda54794b6fedee9d4cf9f6c86b7b29fbf058da9c99a307881b",
+      "kind": "theorem",
+      "nl": "Veto -1 por claim_hash: veta SU claim, aunque haya +1 suficientes.",
+      "nombre": "veto_blocks_consolidation",
+      "tipo": "veto_blocks_consolidation :\n  consolidateQuarantine\n      [{ claim_hash := \"c\", independence_class := \"verifier:calculator\", vote := true },\n        { claim_hash := \"c\", independence_class := \"verifier:lean\", vote := false }]\n      \"c\" 1 =\n    false"
+    },
+    {
+      "axiomas": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "derivado": true,
+      "hash": "86c85dd07987ddc79a44b862e2614acd66f8e7b6a4056cd66a7db5932a922e40",
+      "kind": "theorem",
+      "nl": "El veto es por CONTENIDO, no por key: vetar otro claim no bloquea el claim en cuestión.",
+      "nombre": "veto_is_per_claim",
+      "tipo": "veto_is_per_claim :\n  consolidateQuarantine\n      [{ claim_hash := \"other\", independence_class := \"verifier:lean\", vote := false },\n        { claim_hash := \"c\", independence_class := \"verifier:calculator\", vote := true }]\n      \"c\" 1 =\n    true"
     }
   ],
-  "lean_sha256": "83f201c5e170f562c02c67b4bb7eca6178276fcede9c4da67dce9cd222e7d956",
+  "lean_sha256": "fbe49dfbd1b2d4d65f9de251966490abce42490bc61faa2364010e8cbf7628ee",
   "nl_origen": "modelo",
   "schema": 3
 }

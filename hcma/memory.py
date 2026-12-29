@@ -113,10 +113,12 @@ class Operator:
         return self._mem.write(key, value, unit=unit, source=source, verified=verified,
                                meta=meta, derived_from=derived_from, session_id=session_id)
 
-    def promote_claim(self, key, claimed_version, evidence=None, session_id=None):
+    def promote_claim(self, key, claimed_version, evidence=None, session_id=None,
+                      expected_value_hash=None):
         """Promueve un claim a verified usando el nombre del OPERATOR como autor (no acepta otro)."""
         return self._mem.promote_claim(key, claimed_version, self.name,
-                                       evidence=evidence, session_id=session_id)
+                                       evidence=evidence, session_id=session_id,
+                                       expected_value_hash=expected_value_hash)
 
     def current(self, key):
         return self._mem.current(key)

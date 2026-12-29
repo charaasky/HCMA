@@ -13,32 +13,37 @@ se marca como **gap** (honestidad, no ocultarlo).
 
 ## 1. Matriz de trazabilidad invariante → código → test
 
+> **Nota para auditores:** las referencias usan anclas simbólicas verificadas automáticamente contra
+> el AST en CI (`tests/test_auditor_map.py`). Ejecutá `python3 tools/audit_tcb.py` para imprimir en
+> vivo los rangos exactos `archivo:L_inicio-L_fin` y el inventario del TCB (ver `docs/AUDITOR_GUIDE.md`).
+
 | Invariante | Enforcement en código | Test adversarial |
 |---|---|---|
-| **I1** autoridad (authority=1 ⇒ verified=1 ∧ stale=0; ≤1 por key; canónico = max verified&stale=0) | `CHECK (authority=0 OR (verified=1 AND stale=0))` + `ux_auth` unique index + `verify()` → `canonico_sin_autoridad` | `test_authority_invariant.py`, `test_refinement_lean.py` |
-| **I2** versión monótona | `facts.version INTEGER PRIMARY KEY` (=rowid) + `write()` calcula `MAX(version)+1` (`sqlite_memory.py:802`) | `test_claims_dedup.py` |
-| **I3** cadena de hash | `_append_log` (`sqlite_memory.py:554`) + `_log` (`:568`): `hash = sha256(prev|"|"|payload)` | `faults.py` (`chain_break`) |
-| **I4** append-only + `last_log_hash` | `facts_log` solo se inserta; `hcma_meta.last_log_hash` se actualiza en `_append_log` | `verify()` → `last_log_hash_desincronizado` |
-| **I5** nonce único (incl. concurrencia) | `nonces_consumidos.nonce TEXT PRIMARY KEY` + `BEGIN IMMEDIATE` (`sqlite_memory.py:386,700`) | `test_ablation.py`, `test_refinement_lean.py` (carrera 8 hilos) |
-| **I6** reconciliación nonce↔cadena | `consume_authorization_atomically` (`:726`) **no muta `facts.value`** (hallazgo 10) + `verify()` → `nonce_sin_registro` | `test_ablation.py`, `faults.py` |
-| **I7** reconciliación fact↔log | `verify()` (`:2230`) → `fact_payload_divergente` (key/value + campos inmutables `fuente`/`verified`/`meta`) / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`), `test_refinement_lean.py` |
-| **I8** binding de época (estricto) | `action_governance.py:270` `current_authorization` (igualdad estricta) + `epoch.py:49` `increment_epoch` | `test_epoch_binding.py`, `test_action_governance.py` |
-| **I9** scope privado | `_scope_sql` (`sqlite_memory.py:286`) en `buscar`/`buscar_claimed` (filtro en SQL) + `verify()` → `scope_clave_invalida` | `test_alcance_privado.py`, `test_privacy_fable12.py`, `test_refinement_lean.py` |
-| **I10** identidad del claim = (key, autor) | dedup por (key, meta.usuario) en `write()` (rama `chat:*`) + `verify()` → `claim_duplicado` | `test_claims_dedup.py`, `test_refinement_lean.py` |
-| **I11** source gating (chat/mcp/forecast/resp nunca canónico) | triggers `facts_{chat,mcp,forecast,resp}_claimed_bi/bu` (`sqlite_memory.py:450–486`) | `test_ingesta_mcp.py`, `test_codigo_no_calculadora.py` |
-| **I12** sentinela | `_is_sentinel` (`:95`) rechaza en `write()` (`:802`) | `test_authority_invariant.py` |
-| **I13** denylist (revocado no se re-aprende) | `_denylist_match` (`:1469`) al inicio de `write()` | `test_similarity_denylist.py` |
-| **gate determinista** (T6) | `hcma_recall.resolve` (`hcma_recall.py:159`) + `_evaluate` (`:117`) | `test_retrieval_entities.py`, `benchmark` recall |
+| **I1** autoridad (authority=1 ⇒ verified=1 ∧ stale=0; ≤1 por key; canónico = max verified&stale=0) | `CHECK (authority=0 OR (verified=1 AND stale=0))` + `ux_auth` unique index (`hcma/_core/_sqlite_schema.py::_SQLiteSchemaMixin._create_schema`) + `hcma/_core/_sqlite_verify.py::_SQLiteVerifyMixin.verify` → `canonico_sin_autoridad` | `test_authority_invariant.py`, `test_refinement_lean.py` |
+| **I2** versión monótona | `facts.version INTEGER PRIMARY KEY` (=rowid) + `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.write` calcula `MAX(version)+1` | `test_claims_dedup.py` |
+| **I3** cadena de hash | `hcma/_core/sqlite_memory.py::HCMAMemorySQLite._append_log` + `hcma/_core/sqlite_memory.py::HCMAMemorySQLite._log`: `hash = sha256(prev\|"\|"\|payload)` | `faults.py` (`chain_break`) |
+| **I4** append-only + `last_log_hash` | triggers `facts_log_no_update`/`facts_log_no_delete` (`hcma/_core/_sqlite_schema.py::_SQLiteSchemaMixin._create_schema`) + `hcma_meta.last_log_hash` en `_append_log` | `verify()` → `last_log_hash_desincronizado` |
+| **I5** nonce único (incl. concurrencia) | `nonces_consumidos.nonce TEXT PRIMARY KEY` + `BEGIN IMMEDIATE` (`hcma/_core/sqlite_memory.py::HCMAMemorySQLite.consume_authorization_atomically`) | `test_ablation.py`, `test_refinement_lean.py` (carrera 8 hilos) |
+| **I6** reconciliación nonce↔cadena | `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.consume_authorization_atomically` **no muta `facts.value`** (hallazgo 10) + `hcma/_core/_sqlite_verify.py::_SQLiteVerifyMixin.verify` → `nonce_sin_registro` | `test_ablation.py`, `faults.py` |
+| **I7** reconciliación fact↔log | `hcma/_core/_sqlite_verify.py::_SQLiteVerifyMixin.verify` → `fact_payload_divergente` (key/value + campos inmutables `fuente`/`verified`/`meta`) / `fact_sin_evento` / `evento_sin_fact` | `test_verify_integrity.py`, `faults.py` (`store_tamper`), `test_refinement_lean.py` |
+| **I8** binding de época (estricto) | `architecture/scripts/action_governance.py::current_authorization` (igualdad estricta) + `architecture/scripts/epoch.py::increment_epoch` | `test_epoch_binding.py`, `test_action_governance.py` |
+| **I9** scope privado | `hcma/_core/_sqlite_helpers.py::_scope_sql` en `hcma/_core/_sqlite_search.py::_SQLiteSearchMixin.search` / `search_claimed` (filtro en SQL) + `verify()` → `scope_clave_invalida` | `test_alcance_privado.py`, `test_privacy_fable12.py`, `test_refinement_lean.py` |
+| **I10** identidad del claim = (key, autor) | dedup por `(key, meta.usuario)` en `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.write` (rama `chat:*`) + `verify()` → `claim_duplicado` | `test_claims_dedup.py`, `test_refinement_lean.py` |
+| **I11** source gating (chat/mcp/forecast/resp nunca canónico) | triggers `facts_{chat,mcp,forecast,resp}_claimed_bi/bu` (`hcma/_core/_sqlite_schema.py::_SQLiteSchemaMixin._create_schema`) | `test_ingesta_mcp.py`, `test_codigo_no_calculadora.py` |
+| **I12** sentinela | `hcma/_core/_sqlite_helpers.py::_is_sentinel` rechaza en `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.write` | `test_authority_invariant.py` |
+| **I13** denylist (revocado no se re-aprende) | `hcma/_core/sqlite_memory.py::HCMAMemorySQLite._denylist_match` al inicio de `write()` y `promote_claim()` | `test_similarity_denylist.py` |
+| **gate determinista** (T6) | `hcma/_core/hcma_recall.py::resolve` + `hcma/_core/hcma_recall.py::_evaluate` | `test_retrieval_entities.py`, `benchmark` recall |
 
 ## 2. Refinement de transiciones
 
 | Transición (spec) | Método | Pre guardado | Post garantizado |
 |---|---|---|---|
-| `T-Write` | `write()` (`:802`) | `¬sentinel` + `¬denylist` + source gating | nueva versión monótona, autoridad derivada, log appendeado |
-| `T-Consume` | `consume_authorization_atomically()` (`:726`) | nonce no consumido + autorización válida | nonce insertado, `facts.value` intacto |
-| `T-Promote` | `promote_claim()` (`:924`) | claim `verified=0 ∧ chat:*` | nueva versión `verified=1 ∧ authority=1` + lineage |
-| `T-Retract`/`T-Delete` | `retract()` (`:970`) / `delete()` (`:1346`) | key vigente / quorum | `stale=1` + invalidación por lineage |
-| `T-Epoch` | `increment_epoch()` (`epoch.py:49`) | archivo existe (fail-closed) | `Epoch' = Epoch + 1`, autorizaciones viejas inválidas |
+| `T-Write` | `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.write` | `¬sentinel` + `¬denylist` + source gating | nueva versión monótona, autoridad derivada, log appendeado |
+| `T-Consume` | `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.consume_authorization_atomically` | nonce no consumido + autorización válida | nonce insertado, `facts.value` intacto |
+| `T-Promote` | `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.promote_claim` | claim `verified=0 ∧ chat:*` | nueva versión `verified=1 ∧ authority=1` + lineage |
+| `T-Retract`/`T-Delete` | `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.retract` / `hcma/_core/sqlite_memory.py::HCMAMemorySQLite.delete` | key vigente / quorum | `stale=1` + invalidación por lineage |
+| `T-BatchPromote` | `hcma/_core/_sqlite_staging.py::_SQLiteStagingMixin.promote_batch` | staging `pending` + `quorum_receipt` CAS (contingentes) | consolidación DAG atómica + recibo en cadena |
+| `T-Epoch` | `architecture/scripts/epoch.py::increment_epoch` | archivo existe (fail-closed) | `Epoch' = Epoch + 1`, autorizaciones viejas inválidas |
 
 ## 3. Puente con los modelos formales
 

@@ -27,6 +27,10 @@ objective.py
 asymmetric_signature.py
 epoch.py
 monitor_facade.py
+_monitor_ops_base.py
+_monitor_ops_memory_gov.py
+_monitor_ops_incidents.py
+_monitor_ops_tools_mcp.py
 monitor_ipc.py
 monitor_multiplex.py
 monitor_channels.py
@@ -56,6 +60,18 @@ audit_observer.py
 px_observer.py
 sessions.py
 task_pool.py
+# Carril 2 (Issue #274): wiring interno del Monitor — runner real de cross_check en sandbox
+# bwrap (ngspice). El daemon ahora depende de esta cadena (fail-closed si falta el binario).
+_monitor_ops_quarantine.py
+verifier_dispatch.py
+cross_check.py
+simulator.py
+sandbox.py
+vcs.py
+topology.py
+calculator.py
+lean_verifier.py
+symbolic_verification.py
 "
 
 t "==> Deploying monitor modules to ${LIB_DIR} ..." "==> Desplegando módulos del monitor a ${LIB_DIR} ..."
@@ -88,6 +104,13 @@ done
 # top-level): en un upgrade no deben quedar .pyc viejos propiedad del daemon (cuando éste aún
 # podía escribir su propio código). El __pycache__ dentro de hcma/ se limpia más abajo.
 rm -rf "${LIB_DIR}/__pycache__"
+
+# (post-#296) install -d es idempotente: NO repara un LIB_DIR con ownership/mode rotos. Forzar
+# owner root:hcma-monitor y mode 0750/0640 del dir y los .py top-level (el paquete hcma/ se
+# chown/chmod aparte más abajo). Evita el mismo fallo de traverse que dejó el proxy caído.
+chown -R root:hcma-monitor "${LIB_DIR}"
+find "${LIB_DIR}" -type d -exec chmod 0750 {} +
+find "${LIB_DIR}" -type f -exec chmod 0640 {} +
 
 # El paquete hcma (librería core) es la fuente canónica de sqlite_memory/hcma_recall/etc.; los
 # shims de architecture/scripts re-exportan desde hcma._core, así que el monitor necesita el paquete

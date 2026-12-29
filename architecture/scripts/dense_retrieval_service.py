@@ -54,10 +54,13 @@ import dense_model_verify as MV  # noqa: E402  (verifica el modelo contra el man
 SOCK = os.environ.get("HCMA_DENSE_SOCK", "/run/hcma-dense/dense.sock")
 DB = os.environ.get("HCMA_DENSE_DB", "/var/lib/hcma-monitor/store/memoria.db")
 MODEL = os.environ.get("HCMA_DENSE_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
+RERANK_MODEL = os.environ.get("HCMA_RERANK_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
 CACHE_DIR = os.environ.get("HCMA_DENSE_CACHE_DIR", "/var/lib/hcma-dense/cache")
 
 # (A) modelo compartido, cargado UNA vez (al arrancar, ver main()). No se recarga por rebuild.
 _model = None
+# Cross-encoder de rerank (mmarco-mMiniLMv2-L12-H384-v1), carga PEREZOSA (solo si se pide op=rerank).
+_reranker = None
 
 # Cache por usuario (LRU acotado): docs + embs + firma del store. Alternar usuarios no reconstruye
 # el índice (disponibilidad). La firma es GLOBAL (MAX(seq) de facts_log): conservadora — una
@@ -382,6 +385,41 @@ def retrieve(query, top_k, user):
     return out
 
 
+def _get_reranker():
+    """Cross-encoder (mmarco-mMiniLMv2-L12-H384-v1), carga PEREZOSA + `local_files_only=True` (no
+    descarga en runtime: sin el modelo cacheado lanza y `rerank()` degrada a la lista original)."""
+    global _reranker
+    if _reranker is None:
+        from sentence_transformers import CrossEncoder
+        _reranker = CrossEncoder(RERANK_MODEL, max_length=512,
+                                 model_kwargs={"local_files_only": True})
+    return _reranker
+
+
+def rerank(query, candidates, top_k=None):
+    """Re-ordena `candidates` (hechos key/value, o dicts con 'text') por relevancia cross-encoder.
+
+    Devuelve la lista re-ordenada con `rerank_score` agregado. Degradación LIMPIA: si el modelo no
+    está disponible (no cacheado en CI / sin torch), devuelve la lista ORIGINAL sin reordenar (el
+    gateway cae a hybrid/sparse). El score se calcula sobre la representación texto del candidato.
+    """
+    if not candidates:
+        return []
+    try:
+        model = _get_reranker()
+        texts = [(_text(c) if not (isinstance(c, dict) and "text" in c) else str(c["text"]))
+                 for c in candidates]
+        scores = model.predict([(query, t) for t in texts])
+        vals = scores.tolist() if hasattr(scores, "tolist") else list(scores)
+    except Exception:
+        return list(candidates)
+    ranked = sorted(zip(candidates, vals), key=lambda x: -float(x[1]))
+    out = [dict(c, rerank_score=float(s)) for c, s in ranked]
+    if top_k:
+        out = out[:int(top_k)]
+    return out
+
+
 def _create_socket_own():
     """Crea el Unix socket en runtime (fail-closed: el listener vive y muere con el proceso)."""
     if os.path.exists(SOCK):
@@ -448,7 +486,12 @@ def _handle_conn(conn):
         frame = IPC.receive_frame(conn)
         if not isinstance(frame, dict):
             raise IPC.FrameError("frame no es dict")
-        facts = retrieve(frame.get("query", ""), frame.get("top_k", 5), frame.get("usuario"))
+        op = frame.get("op", "retrieve")
+        if op == "rerank":
+            facts = rerank(frame.get("query", ""), frame.get("candidates", []),
+                           frame.get("top_k"))
+        else:
+            facts = retrieve(frame.get("query", ""), frame.get("top_k", 5), frame.get("usuario"))
         IPC.send_frame(conn, {"ok": True, "facts": facts})
     except Exception as e:
         # Error interno (store caído, etc.) => facts vacíos; el gateway degrada a sparse.

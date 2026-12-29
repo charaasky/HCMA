@@ -19,6 +19,7 @@ anterior):
 Exit 0 = OK, 1 = FAIL.
 """
 import os
+import shutil
 import sys
 import tempfile
 
@@ -43,26 +44,29 @@ def test_public_anchor_head_atomico():
     # Concurrencia: N hilos anclando a la vez; la cadena debe quedar íntegra y sin `.tmp` residual.
     import threading
     d = tempfile.mkdtemp(prefix="hcma_anchor_")
-    a = PA.PublicAnchor(os.path.join(d, "ancla.log"))
-    n = 60
-    errs = []
+    try:
+        a = PA.PublicAnchor(os.path.join(d, "ancla.log"))
+        n = 60
+        errs = []
 
-    def _anchor(i):
-        try:
-            a.anchor(i, "h%d" % i)
-        except Exception as e:  # noqa: BLE001
-            errs.append(e)
+        def _anchor(i):
+            try:
+                a.anchor(i, "h%d" % i)
+            except Exception as e:  # noqa: BLE001
+                errs.append(e)
 
-    hilos = [threading.Thread(target=_anchor, args=(i,)) for i in range(n)]
-    for h in hilos:
-        h.start()
-    for h in hilos:
-        h.join()
-    check("anchor concurrente sin excepción", not errs, errs[:3])
-    entradas, integra = a.read()
-    check("cadena íntegra tras anclado concurrente", integra, "entradas=%d" % len(entradas))
-    check("todas las entradas ancladas", len(entradas) == n, len(entradas))
-    check("sin .tmp residual", not os.path.exists(a.head_path + ".tmp"))
+        hilos = [threading.Thread(target=_anchor, args=(i,)) for i in range(n)]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
+        check("anchor concurrente sin excepción", not errs, errs[:3])
+        entradas, integra = a.read()
+        check("cadena íntegra tras anclado concurrente", integra, "entradas=%d" % len(entradas))
+        check("todas las entradas ancladas", len(entradas) == n, len(entradas))
+        check("sin .tmp residual", not os.path.exists(a.head_path + ".tmp"))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def test_signer_uid_ignora_env():
@@ -127,6 +131,7 @@ def test_signer_home_dinamico():
             os.environ.pop("HCMA_SIGNER_USER", None)
         else:
             os.environ["HCMA_SIGNER_USER"] = old_user
+    shutil.rmtree(d, ignore_errors=True)
 
 
 def test_attest_pin_without_signature():
@@ -150,6 +155,7 @@ def test_attest_pin_without_signature():
         check("--pin sin fingerprint => exit 3 (no se ignora en silencio)", rc == 3, rc)
     finally:
         mod.MANIFEST, mod.SIG, mod._scan = old
+    shutil.rmtree(d, ignore_errors=True)
 
 
 def test_purge_user_no_nested_tombstone():

@@ -121,21 +121,26 @@ def _q4_aware_iter(w0, dw, Vt_ret, n_iter=5, group_size=GROUP_SIZE):
     """
     torch = _torch()
     w0f = w0.detach().float()
+    dev = w0f.device
     _, s0 = _quantize_q4_block(w0f.reshape(-1), group_size)  # escalas FIJAS de Q4(W0)
 
     def q4_fixed(x):
         flat = x.reshape(-1).float()
-        qs = [torch.round(flat[i * group_size:(i + 1) * group_size] / s0[i]).clamp(-7, 7)
-              for i in range(s0.numel())]
-        return _dequantize_q4_block(torch.cat(qs), s0, group_size).reshape(x.shape)
+        n = flat.numel()
+        rem = n % group_size
+        if rem:
+            flat = torch.cat([flat, torch.zeros(group_size - rem, dtype=torch.float32, device=flat.device)])
+        blocks = flat.reshape(-1, group_size)
+        q = torch.round(blocks / s0[:, None]).clamp(-7.0, 7.0).reshape(-1)[:n]
+        return _dequantize_q4_block(q, s0, group_size).reshape(x.shape)
 
     q0 = q4_fixed(w0f)                              # Q4(W0) en su propia grilla
-    Vt = torch.tensor(Vt_ret, dtype=torch.float32)
+    Vt = torch.as_tensor(Vt_ret, dtype=torch.float32, device=dev)
 
     def p_null(x):
         return x - (x @ Vt.T) @ Vt
 
-    dwf = p_null(dw.detach().float())
+    dwf = p_null(dw.detach().to(device=dev, dtype=torch.float32))
     for _ in range(n_iter):
         dwf = p_null(q4_fixed(w0f + dwf) - q0)      # ΔW_q (grilla de W0) al nullspace de Retain
     return q4_fixed(w0f + dwf).reshape(w0.shape)

@@ -11,6 +11,8 @@ third party can run it on a COPY of the store and detect tampering even if the m
 Checks (each maps to a formal invariant in docs/formal_spec.md):
   I3/I4  hash-chain append-only (replay sha256 fold)
   I1     authority (authority=1 => verified=1 & stale=0; <=1 por key; canónico = max verified&stale=0)
+  I11    source gating (chat/mcp/forecast/resp jamás verified=1)
+  verifier:* linaje/evidencia + historial append-only de configs (rotación no rompe hechos viejos)
   I7     fact <-> log reconciliation (key/value)
   I5/I6  nonce <-> chain (both directions)
   I9     private keys well-formed (u:<owner>:<key>)
@@ -126,11 +128,16 @@ def audit(path, anchor_path=None):
 
     `anchor_path`: external anchor (default HCMA_ANCLA_PATH env). If set, the anchor chain AND its
     signed head are verified independently (H1: tamper-evidence against coherent recompute)."""
+    if not isinstance(path, str) or "\x00" in path:
+        raise ValueError("invalid store path")
     if anchor_path is None:
         anchor_path = os.environ.get("HCMA_ANCLA_PATH", "")
     conn = sqlite3.connect(f"file:{quote(path, safe='/')}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA query_only=ON")
+    conn.execute("PRAGMA trusted_schema=OFF")
+    conn.execute("PRAGMA temp_store=MEMORY")
     problemas = []
 
     # ── I3/I4: replay de la cadena de hash (append-only) ──────────────────
@@ -139,7 +146,16 @@ def audit(path, anchor_path=None):
     seq_total = 0
     for r in conn.execute("SELECT seq, payload, hash FROM facts_log ORDER BY seq"):
         seq_total += 1
-        h = hashlib.sha256((prev + "|" + r["payload"]).encode()).hexdigest()
+        raw_pl = r["payload"]
+        if not isinstance(raw_pl, str) or not raw_pl.lstrip().startswith("{"):
+            problemas.append({"tipo": "payload_invalido", "seq": r["seq"]})
+        else:
+            try:
+                if not isinstance(json.loads(raw_pl), dict):
+                    problemas.append({"tipo": "payload_invalido", "seq": r["seq"]})
+            except Exception:
+                problemas.append({"tipo": "payload_invalido", "seq": r["seq"]})
+        h = hashlib.sha256((prev + "|" + str(raw_pl)).encode()).hexdigest()
         if h != r["hash"]:
             problemas.append({"tipo": "cadena_rota", "seq": r["seq"]})
             break
@@ -185,6 +201,90 @@ def audit(path, anchor_path=None):
         "  ON f.key=m.key AND f.version=m.mv WHERE f.authority != 1"
     ):
         problemas.append({"tipo": "canonico_sin_autoridad", "key": r["key"], "version": r["version"]})
+
+    # ── I11 (re-chequeo, el trigger no es suficiente para el auditor) ─────────────
+    # chat/mcp se gatean por FUENTE; resp/forecast por KEY (espejo de facts_*_claimed_bi).
+    for r in conn.execute(
+        "SELECT key, version, fuente FROM facts WHERE verified=1 AND ("
+        "fuente LIKE 'chat:%' OR fuente LIKE 'mcp:%' "
+        "OR key LIKE 'resp:%' OR key LIKE 'forecast:%')"
+    ):
+        problemas.append({"tipo": "i11_fuente_no_confiable_verificada", "key": r["key"],
+                          "version": r["version"], "fuente": r["fuente"]})
+
+    # ── Carril determinista: linaje/evidencia de verifier:* + historial de config ──
+    # La rotación sobrescribe verifier_config.config_hash (PK=verifier); el hash VIEJO queda en
+    # verifier_config_log (append-only). Un hecho histórico se re-valida contra ese log, no solo
+    # contra la config activa.
+    verifier_log_ok = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='verifier_config_log'"
+    ).fetchone() is not None
+    for r in conn.execute(
+        "SELECT version, key, fuente, derived_from, meta FROM facts "
+        "WHERE verified=1 AND fuente LIKE 'verifier:%'"
+    ):
+        meta = json.loads(r["meta"] or "{}")
+        vch = meta.get("verifier_config_hash")
+        if not vch:
+            problemas.append({"tipo": "verifier_sin_config_hash",
+                              "version": r["version"], "key": r["key"]})
+            continue
+        if r["fuente"] == "verifier:calculator" and r["derived_from"] in ("{}", ""):
+            problemas.append({"tipo": "verifier_sin_derived_from",
+                              "version": r["version"], "key": r["key"]})
+        if r["fuente"] in ("verifier:lean", "verifier:symbolic") and not meta.get("proof_digest"):
+            problemas.append({"tipo": "verifier_sin_proof_digest",
+                              "version": r["version"], "key": r["key"]})
+        if r["fuente"] == "verifier:cross_check":
+            receipt = meta.get("consolidation_receipt")
+            if not isinstance(receipt, dict):
+                problemas.append({"tipo": "cross_check_sin_receipt",
+                                  "version": r["version"], "key": r["key"]})
+            else:
+                theta = receipt.get("threshold")
+                classes = receipt.get("classes") or []
+                vetoes = receipt.get("vetoes")
+                if not isinstance(theta, int) or theta < 1:
+                    problemas.append({"tipo": "cross_check_theta_invalido",
+                                      "version": r["version"], "key": r["key"], "theta": theta})
+                if vetoes != 0:
+                    problemas.append({"tipo": "cross_check_vetoes_no_cero",
+                                      "version": r["version"], "key": r["key"], "vetoes": vetoes})
+                if isinstance(theta, int) and len(set(classes)) < theta:
+                    problemas.append({"tipo": "cross_check_clases_insuficientes",
+                                      "version": r["version"], "key": r["key"],
+                                      "n_clases": len(set(classes)), "theta": theta})
+                # cada clase participante debe existir en el historial gobernado (append-only)
+                prereg_ok = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='preregistered_sources_log'"
+                ).fetchone() is not None
+                known_sources = set()
+                if prereg_ok:
+                    known_sources = {row["source_id"] for row in conn.execute(
+                        "SELECT source_id FROM preregistered_sources_log")}
+                known_verifiers = set()
+                if verifier_log_ok:
+                    known_verifiers = {row["verifier"] for row in conn.execute(
+                        "SELECT DISTINCT verifier FROM verifier_config_log")}
+                for cls in classes:
+                    if cls.startswith("source:") and cls not in known_sources:
+                        problemas.append({"tipo": "cross_check_clase_no_registrada",
+                                          "version": r["version"], "key": r["key"], "clase": cls})
+                    elif cls.startswith("verifier:") and cls not in known_verifiers:
+                        problemas.append({"tipo": "cross_check_clase_no_registrada",
+                                          "version": r["version"], "key": r["key"], "clase": cls})
+                    elif not cls.startswith("source:") and not cls.startswith("verifier:"):
+                        problemas.append({"tipo": "cross_check_clase_invalida",
+                                          "version": r["version"], "key": r["key"], "clase": cls})
+        if verifier_log_ok:
+            known = {row["config_hash"] for row in conn.execute(
+                "SELECT config_hash FROM verifier_config_log "
+                "WHERE verifier=? AND op IN ('register','rotate')",
+                (r["fuente"],))}
+            if vch not in known:
+                problemas.append({"tipo": "verifier_config_hash_desconocido",
+                                  "version": r["version"], "key": r["key"],
+                                  "fuente": r["fuente"]})
 
     # ── I7: reconciliación fact <-> write event (key/value) ───────────────
     write_events = {}
@@ -302,7 +402,7 @@ def main(argv):
         if r["ok"]:
             # La garantía real depende del ancla: sin ancla es SOLO consistencia interna (una
             # reescritura coherente + recomputo pasaría); no afirmar "ancla firmada" sin ancla.
-            print(f"✅ AUDIT OK — cadena íntegra + invariantes (I1/I3/I4/I5/I6/I7/I9/I10) · "
+            print(f"✅ AUDIT OK — cadena íntegra + invariantes (I1/I3/I4/I5/I6/I7/I9/I10/I11 + verifier) · "
                   f"garantía={r['garantia']}")
         else:
             for p in r["problemas"]:
