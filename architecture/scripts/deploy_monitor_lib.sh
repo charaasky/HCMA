@@ -105,6 +105,13 @@ done
 # podía escribir su propio código). El __pycache__ dentro de hcma/ se limpia más abajo.
 rm -rf "${LIB_DIR}/__pycache__"
 
+# (post-#296) install -d es idempotente: NO repara un LIB_DIR con ownership/mode rotos. Forzar
+# owner root:hcma-monitor y mode 0750/0640 del dir y los .py top-level (el paquete hcma/ se
+# chown/chmod aparte más abajo). Evita el mismo fallo de traverse que dejó el proxy caído.
+chown -R root:hcma-monitor "${LIB_DIR}"
+find "${LIB_DIR}" -type d -exec chmod 0750 {} +
+find "${LIB_DIR}" -type f -exec chmod 0640 {} +
+
 # El paquete hcma (librería core) es la fuente canónica de sqlite_memory/hcma_recall/etc.; los
 # shims de architecture/scripts re-exportan desde hcma._core, así que el monitor necesita el paquete
 # (incluido hcma/_core) junto a los módulos. Sin esto, `import sqlite_memory` no arranca.

@@ -1,5 +1,5 @@
 {
- "commit": "458976b3c911d9ffa019cf53301a3f7463f51d36",
+ "commit": "8e5c8b0cf1c1f15139ffe656f39bd183a8849ffb",
  "files": {
   ".github/workflows/ci.yml": "f5f7a197122d97d15c13d1eea8a086496d0d477376f29ab002314bbfca72e286",
   "architecture/benchmark/baselines.py": "8935ea74cbea084219d73d884648635c6ac05951c2b86b8e8f7d059551cfae57",
@@ -234,8 +234,8 @@
   "architecture/scripts/dense_model_verify.py": "88828902f2d47cdfd9092ebe1d3cf6936cd77b2781c4d7bd923fb4033f2cce81",
   "architecture/scripts/dense_retrieval_service.py": "2a87c8693bdf03f23163e522fd5572355c2e911851d432ad042a0cef7a282cdc",
   "architecture/scripts/deontics.py": "d4b936277e7ebb45144c75a49b84390e183eb1db81d51cb7f204984668d26426",
-  "architecture/scripts/deploy_monitor_lib.sh": "295960a6ed6fd06bd3e412c3b1f91b0110794c507e17a2b4b5db1278493c1b49",
-  "architecture/scripts/deploy_proxy_lib.sh": "6be91ef9c27fe9071b1a2889a93cd4cad8babba2c5c94f2cfaac71d56fe8a6ff",
+  "architecture/scripts/deploy_monitor_lib.sh": "bbdfc8521d97190780f0fe25172f2cc0e15d45748fd0029abc4849e875887231",
+  "architecture/scripts/deploy_proxy_lib.sh": "e12eda442722dc7d37ae74fc082e43dad2688a4c11a32bb8ab881a7242a54099",
   "architecture/scripts/detect_shingles.py": "eb86537ddae711f3502578abd385cabdd20d3419be44f988f3e28366ac4da030",
   "architecture/scripts/detect_spanish_identifiers.py": "88cfc9e879650ba7435130add08912c274c965af07010c29cebc4ea9bd3c4901",
   "architecture/scripts/detect_spanish_names.py": "49b18c7f15b6755b11959192e7ac26fc8d4c038ddc38257d9df78f731b7455dc",
