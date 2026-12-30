@@ -194,6 +194,56 @@ def _accept_legacy_user_keyword(function):
     return wrapper
 
 
+def _is_priv_key(key):
+    return _strip_private_prefix(key or "") != (key or "")
+
+
+def _fact_sig(f):
+    return (_strip_private_prefix(f.get("key") or ""), _plain(f.get("value")), f.get("unit") or "")
+
+
+def _dedupe_scoped_items(items, get_fact=lambda x: x):
+    """Collapse redundant public duplicates when a private fact for the same visible key has the
+    exact same rendered value and unit (#294). Distinct keys (e.g. `perra:color` vs `color:perra`)
+    and private-vs-public value conflicts are preserved."""
+    if not items:
+        return []
+    priv_sigs = {_fact_sig(get_fact(it)) for it in items if _is_priv_key(get_fact(it).get("key"))}
+    if not priv_sigs:
+        return list(items)
+    out = []
+    seen_priv = set()
+    for it in items:
+        f = get_fact(it)
+        sig = _fact_sig(f)
+        if _is_priv_key(f.get("key")):
+            if sig in seen_priv:
+                continue
+            seen_priv.add(sig)
+            out.append(it)
+        elif sig in priv_sigs:
+            continue
+        else:
+            out.append(it)
+    return out
+
+
+def _colliding_visible_keys(facts):
+    by_vk = {}
+    for f in facts or []:
+        vk, val, unit = _fact_sig(f)
+        by_vk.setdefault(vk, set()).add((val, unit))
+    return {vk for vk, vals in by_vk.items() if len(vals) > 1}
+
+
+def _display_key(f, colliding):
+    vk = _strip_private_prefix(f.get("key") or "")
+    if vk in colliding:
+        scope = "private" if _is_priv_key(f.get("key")) else "public"
+        return f"{vk} [scope: {scope}]"
+    return vk
+
+
 @_accept_legacy_user_keyword
 def resolve(query, memory, top_k=5, user=None):
     """Returns a Decision {tipo, hechos, evidencia, tier} for `query` against memory.
@@ -226,11 +276,11 @@ def resolve(query, memory, top_k=5, user=None):
         base = facts or hits
         puros = [h for h in base if not h["residuo"]]
         all_puros = len(puros) == len(base)
-        chosen = _rank(base)
+        chosen = _dedupe_scoped_items(_rank(base), get_fact=lambda h: h["fact"])
         kind = "RECALL_PURO" if all_puros else "HIT_CONTEXTUAL"
         ev = {"Q": sorted(Q), "K": chosen[0]["K"], "m": chosen[0]["m"],
               "cob_key": round(chosen[0]["cob_key"], 4), "residuo": chosen[0]["residuo"],
-              "hits": len(hits), "ambiguo": len(chosen) > 1}
+              "hits": len(chosen), "ambiguo": len(chosen) > 1}
         if len(chosen) > 1:
             ev["hechos_plenos"] = [h["fact"]["key"] for h in chosen]
         return {"tipo": kind, "hechos": [h["fact"] for h in chosen], "tier": "verified",
@@ -252,11 +302,11 @@ def resolve(query, memory, top_k=5, user=None):
         base_c = facts_c or hits_c
         puros_c = [h for h in base_c if not h["residuo"]]
         all_puros_c = len(puros_c) == len(base_c)
-        chosen_c = _rank(base_c)
+        chosen_c = _dedupe_scoped_items(_rank(base_c), get_fact=lambda h: h["fact"])
         kind = "HIT_CLAIMED" if all_puros_c else "HIT_CONTEXTUAL"
         ev = {"Q": sorted(Q), "K": chosen_c[0]["K"], "m": chosen_c[0]["m"],
               "cob_key": round(chosen_c[0]["cob_key"], 4), "residuo": chosen_c[0]["residuo"],
-              "hits": len(hits_c), "ambiguo": len(chosen_c) > 1}
+              "hits": len(chosen_c), "ambiguo": len(chosen_c) > 1}
         if len(chosen_c) > 1:
             ev["hechos_plenos"] = [h["fact"]["key"] for h in chosen_c]
         return {"tipo": kind, "hechos": [h["fact"] for h in chosen_c], "tier": "claimed",
@@ -265,13 +315,15 @@ def resolve(query, memory, top_k=5, user=None):
     # 3) context: verified first, then claimed.
     if relevant:
         relevant.sort(key=lambda h: (-(h["m"] + h["m_val"]), -h["cob_key"], -h["version"], h["fact"]["key"]))
-        return {"tipo": "NO_HIT", "hechos": [h["fact"] for h in relevant], "tier": "verified",
-                "evidencia": {"Q": sorted(Q), "relevantes": len(relevant)}}
+        dedup_rel = _dedupe_scoped_items([h["fact"] for h in relevant])
+        return {"tipo": "NO_HIT", "hechos": dedup_rel, "tier": "verified",
+                "evidencia": {"Q": sorted(Q), "relevantes": len(dedup_rel)}}
 
     if relevant_c:
         relevant_c.sort(key=lambda h: (-(h["m"] + h["m_val"]), -h["cob_key"], -h["version"], h["fact"]["key"]))
-        return {"tipo": "NO_HIT", "hechos": [h["fact"] for h in relevant_c], "tier": "claimed",
-                "evidencia": {"Q": sorted(Q), "relevantes": len(relevant_c)}}
+        dedup_rel_c = _dedupe_scoped_items([h["fact"] for h in relevant_c])
+        return {"tipo": "NO_HIT", "hechos": dedup_rel_c, "tier": "claimed",
+                "evidencia": {"Q": sorted(Q), "relevantes": len(dedup_rel_c)}}
 
     return {"tipo": "NO_HIT", "hechos": [], "tier": None,
             "evidencia": {"Q": sorted(Q), "candidatos": [c["key"] for c in cands]}}
@@ -279,13 +331,15 @@ def resolve(query, memory, top_k=5, user=None):
 
 def render_recall(decision):
     """Template response for RECALL_PURO (deterministic, with provenance)."""
+    hechos = _dedupe_scoped_items(decision.get("hechos", []))
+    colliding = _colliding_visible_keys(hechos)
     parts = []
-    for f in decision.get("hechos", []):
+    for f in hechos:
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        parts.append(f"{_strip_private_prefix(f['key'])} = {val}" + (f" {unit}" if unit else ""))
+        parts.append(f"{_display_key(f, colliding)} = {val}" + (f" {unit}" if unit else ""))
     base = "According to your memory (hippocampus, verified): " + "; ".join(parts)
-    sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    sources = sorted({f.get("fuente") for f in hechos if f.get("fuente")})
     if sources:
         base += " [source: " + ", ".join(sources) + "]"
     return base
@@ -315,11 +369,13 @@ def render_claimed(decision, user=None):
     chat unverified and remains pending human validation (promotion).
 
     Atribución: 'Me dijiste' SOLO para lo propio; lo público de otro usuario se cita 'Según <autor>'."""
+    hechos = _dedupe_scoped_items(decision.get("hechos", []))
+    colliding = _colliding_visible_keys(hechos)
     propios, ajenos = [], {}
-    for f in decision.get("hechos", []):
+    for f in hechos:
         val = _plain(f.get("value"))
         unit = f.get("unit") or ""
-        txt = f"{_strip_private_prefix(f['key'])} = {val}" + (f" {unit}" if unit else "")
+        txt = f"{_display_key(f, colliding)} = {val}" + (f" {unit}" if unit else "")
         if is_own_fact(f, user):
             propios.append(txt)
         else:
@@ -331,7 +387,7 @@ def render_claimed(decision, user=None):
         label = author if author else "a user"
         trozos.append("According to %s (not yet verified): %s" % (label, "; ".join(items)))
     base = " · ".join(trozos)
-    sources = sorted({f.get("fuente") for f in decision.get("hechos", []) if f.get("fuente")})
+    sources = sorted({f.get("fuente") for f in hechos if f.get("fuente")})
     if sources:
         base += " [source: " + ", ".join(sources) + "]"
     base += " (claim: human validation is pending)"

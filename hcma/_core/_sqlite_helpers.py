@@ -651,6 +651,8 @@ def _verify_claim_promotion(key, claim, expected_value_hash=None):
         raise ValueError("claim does not exist")
     if claim["verified"] or claim["authority"] or not (claim.get("fuente") or "").startswith("chat:"):
         raise ValueError("only a claim can be promoted (verified=0, source chat:*)")
+    if claim.get("stale"):
+        raise ValueError("cannot promote a stale or superseded claim")
     if _is_sentinel(claim["value"]):
         raise ValueError("cannot promote a claim with a sentinel value (not a fact): %r"
                          % claim["value"])
@@ -662,6 +664,30 @@ def _verify_claim_promotion(key, claim, expected_value_hash=None):
         exp = expected_value_hash.strip().lower() if isinstance(expected_value_hash, str) else ""
         if not re.fullmatch(r"[0-9a-f]{64}", exp) or not hmac.compare_digest(actual_hash, exp):
             raise ValueError("claim value hash mismatch (TOCTOU)")
+    return actual_hash
+
+
+def _verify_skill_ratification(key, cand, expected_value_hash=None):
+    """Validate an unverified skill candidate (`skill:<id>`) before human ratification (#295):
+    enforces verified=0, authority=0, stale=0, sentinel rejection, BiDi/Cf hygiene, and optional
+    TOCTOU SHA-256 value binding."""
+    if cand is None:
+        raise ValueError("skill candidate does not exist")
+    if cand["verified"] or cand["authority"]:
+        raise ValueError("skill candidate is already verified/canonical")
+    if cand.get("stale"):
+        raise ValueError("cannot ratify a stale skill candidate")
+    if _is_sentinel(cand["value"]):
+        raise ValueError("cannot ratify a skill candidate with a sentinel value: %r"
+                         % cand["value"])
+    bad_cf = has_spoofing_cf(key) or has_spoofing_cf(cand["value"])
+    if bad_cf is not None:
+        raise ValueError(f"cannot ratify a skill with BiDi/invisible format character ({bad_cf})")
+    actual_hash = claim_value_sha256(cand["value"])
+    if expected_value_hash is not None:
+        exp = expected_value_hash.strip().lower() if isinstance(expected_value_hash, str) else ""
+        if not re.fullmatch(r"[0-9a-f]{64}", exp) or not hmac.compare_digest(actual_hash, exp):
+            raise ValueError("skill value hash mismatch (TOCTOU)")
     return actual_hash
 
 

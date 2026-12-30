@@ -409,30 +409,51 @@ def _skills():
         m.close()
 
 
+_CHAIN_WATERMARK = {"db_path": None, "n_entries": 0, "last_seq": 0, "last_hash": ""}
+
+
 def _verify_chain(m):
     """Verifies the facts_log hash chain (tamper-evidence).
 
-    Recomputes h = sha256(prev + '|' + payload) for each entry and compares (1) each stored hash and
-    (2) the last one against hcma_meta['last_log_hash']. Returns the state and, if broken, the first
-    corrupt seq.
-
-    Reads facts_log and hcma_meta in ONE read transaction (consistent WAL snapshot): before, the
-    monitor writes every ~1s (sessions) and the two SELECTs could straddle a write, producing a false
-    'BROKEN' (prev≠meta) without the chain actually being broken."""
+    Uses an incremental in-memory watermark (`O(delta)`) when `db_path` and the anchor row at
+    `last_seq` match; falls back to full replay (`seq=1..N`) on cold start, DB switch, or anchor
+    mismatch. Reads `facts_log` and `hcma_meta` in ONE read transaction (consistent WAL snapshot)."""
     c = m.conn
+    db_path = getattr(m, "path", None) or ""
+    cacheable = bool(db_path and db_path != ":memory:")
+    wm = dict(_CHAIN_WATERMARK)
+    use_delta = False
+    rows = []
+    n_total = 0
+    max_seq = 0
     try:
         c.execute("BEGIN")
-        rows = c.execute("SELECT seq, payload, hash FROM facts_log ORDER BY seq").fetchall()
+        n_total, max_seq = c.execute(
+            "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM facts_log").fetchone()
         last = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
+        if (cacheable and wm["db_path"] == db_path and wm["last_seq"] > 0
+                and max_seq >= wm["last_seq"] and n_total >= wm["n_entries"]):
+            anchor = c.execute(
+                "SELECT hash FROM facts_log WHERE seq=?", (wm["last_seq"],)).fetchone()
+            if anchor is not None and anchor["hash"] == wm["last_hash"]:
+                rows = c.execute(
+                    "SELECT seq, payload, hash FROM facts_log WHERE seq > ? ORDER BY seq",
+                    (wm["last_seq"],)).fetchall()
+                if n_total == wm["n_entries"] + len(rows):
+                    use_delta = True
+        if not use_delta:
+            rows = c.execute("SELECT seq, payload, hash FROM facts_log ORDER BY seq").fetchall()
     finally:
         try:
             c.execute("ROLLBACK")
         except Exception:
             pass
     stored_last = last[0] if last else ""
-    if not rows:
+    if n_total == 0:
+        if cacheable:
+            _CHAIN_WATERMARK.update(db_path=db_path, n_entries=0, last_seq=0, last_hash="")
         return {"ok": True, "entries": 0, "first_bad_seq": None}
-    prev = ""
+    prev = wm["last_hash"] if use_delta else ""
     first_bad = None
     for r in rows:
         h = hashlib.sha256((prev + "|" + r["payload"]).encode()).hexdigest()
@@ -441,7 +462,12 @@ def _verify_chain(m):
             break
         prev = h
     ok = (first_bad is None) and (prev == stored_last)
-    return {"ok": ok, "entries": len(rows), "first_bad_seq": first_bad,
+    if ok and cacheable:
+        _CHAIN_WATERMARK.update(
+            db_path=db_path, n_entries=n_total, last_seq=max_seq, last_hash=prev)
+    elif not ok and cacheable and wm["db_path"] == db_path:
+        _CHAIN_WATERMARK.update(db_path=None, n_entries=0, last_seq=0, last_hash="")
+    return {"ok": ok, "entries": n_total, "first_bad_seq": first_bad,
             "chain_matches_meta": prev == stored_last}
 
 

@@ -499,15 +499,23 @@ class HCMAMemorySQLite(
             raise
 
     def promote_claim(self, key, claimed_version, author, evidence=None, session_id=None,
-                      intent=None, expected_value_hash=None):
+                      intent=None, expected_value_hash=None, admin_override=False):
         """Promote an unverified chat claim through a human action. Create a new version
         with source 'promocion:humano' and derived_from=[claim]; the original claim remains
         unverified as lineage evidence. meta.evidence records what was approved. Binds the
         decision atomically inside BEGIN IMMEDIATE to (claimed_version, claim_value_sha256)
-        and rejects BiDi/Cf spoofing characters (#281 / V4)."""
+        and rejects BiDi/Cf spoofing characters (#281 / V4) and cross-owner promotion (I9)."""
         _validate_no_nul(key, author)
         if isinstance(key, str) and key.casefold().startswith("spec_ratificacion:"):
             raise ValueError("spec_ratificacion:* cannot be promoted (reserved for ratify_spec)")
+        owner = owner_from_key(key)
+        if owner is not None and not admin_override:
+            try:
+                caller_owner = canonical_owner_id(author)
+            except ValueError:
+                caller_owner = None
+            if caller_owner != owner:
+                raise ValueError(f"cannot promote private claim of owner {owner!r} as {author!r}")
         c = self.conn
         c.execute("BEGIN IMMEDIATE")
         try:
@@ -520,11 +528,19 @@ class HCMAMemorySQLite(
             if cur is not None and cur["value"] == claim["value"] and cur["unit"] == claim["unit"]:
                 c.execute("ROLLBACK")
                 return cur["version"]
+            newer = [r["version"] for r in c.execute(
+                "SELECT version FROM facts WHERE key=? AND version>? AND verified=0 "
+                "AND authority=0 AND stale=0 ORDER BY version",
+                (key, claimed_version)).fetchall()]
             derived_from = {key: claimed_version}
             meta = dict(claim.get("meta") or {})
             meta.update({"tipo": "promocion", "promovido_por": author,
                          "promovido_desde": claimed_version, "evidence": evidence,
                          "claim_value_sha256": val_sha})
+            if owner is not None and admin_override:
+                meta["admin_override"] = True
+            if newer:
+                meta["newer_claims"] = newer
             version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
             self._invalidate_descendants(key, cause_key=key, cause_version=version)
             c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", (key,))

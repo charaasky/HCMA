@@ -23,7 +23,9 @@ const SOURCE_DESCRIPTIONS = {
   'busqueda':'Dato de búsqueda. No verificado.',
   'monitor':'Registro interno del monitor (gobernanza).',
   'orquestador':'Dato del orquestador de tareas.',
-  'evidencia':'Evidencia registrada (no es un hecho confiable).'
+  'evidencia':'Evidencia registrada (no es un hecho confiable).',
+  'promocion:humano':'Claim promovido a canónico por decisión humana explícita (atado a sha256 del valor). Confiable.',
+  'ratificacion:humano':'Skill o spec ratificada a canónica por decisión humana gobernada. Confiable.'
 };
 function sourceCell(f){
   const d = SOURCE_DESCRIPTIONS[f] || 'Fuente de procedencia del hecho. Consultá el manual de ayuda para más detalle.';
@@ -436,7 +438,7 @@ function onQuery(el){ const id=el.dataset.id; DT[id].query=el.value; DT[id].page
 function setPage(el){
   const id = el.dataset.id; const p = Number(el.dataset.page); DT[id].page=p; renderData(id); }
 function setPageSize(el){
-  const id = el.dataset.id; const n = (el.dataset.n !== undefined) ? Number(el.dataset.n) : el.value; n=Math.max(1,Math.min(1000,Number(n)||20)); DT[id].pageSize=n; DT[id].page=0; renderData(id); }
+  const id = el.dataset.id; let n = (el.dataset.n !== undefined) ? Number(el.dataset.n) : el.value; n=Math.max(1,Math.min(1000,Number(n)||20)); DT[id].pageSize=n; DT[id].page=0; renderData(id); }
 function clearFilters(el){
   const id = el.dataset.id; const st=DT[id]; st.filters={}; st.query=''; st.page=0; renderHead(id); renderData(id); }
 
@@ -1393,10 +1395,10 @@ async function loadServices(){
         if(s.service==='hcma-dashboard'){
           btns = '<button data-action="restartDashboard">'+esc(t('service.restart'))+'</button>';
         } else {
-          btns = '<button data-action="serviceAction" data-service="'+s.service+'" data-op="restart">'+esc(t('service.restart'))+'</button>';
+          btns = '<button data-action="serviceAction" data-service="'+esc(s.service)+'" data-op="restart">'+esc(t('service.restart'))+'</button>';
           btns += s.active
-            ? '<button data-action="serviceAction" data-service="'+s.service+'" data-op="stop">'+esc(t('service.stop'))+'</button>'
-            : '<button data-action="serviceAction" data-service="'+s.service+'" data-op="start">'+esc(t('service.start'))+'</button>';
+            ? '<button data-action="serviceAction" data-service="'+esc(s.service)+'" data-op="stop">'+esc(t('service.stop'))+'</button>'
+            : '<button data-action="serviceAction" data-service="'+esc(s.service)+'" data-op="start">'+esc(t('service.start'))+'</button>';
         }
       }
       return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">'
@@ -1604,7 +1606,7 @@ function renderTreeText(treeData){
     const nd = nodesValue[nodeId]||{};
     const childNodes = (children[nodeId]||[]).sort();
     return `<div style="margin-left:${depthValue*16}px;padding:2px 0">`+
-      `<span class="mono" style="cursor:pointer;color:var(--acc)" data-action="skillDetail" data-nid="${nodeId}">${esc(nodeId)}</span> ${badge(nodeId)}`+
+      `<span class="mono" style="cursor:pointer;color:var(--acc)" data-action="skillDetail" data-nid="${esc(nodeId)}">${esc(nodeId)}</span> ${badge(nodeId)}`+
       `<span class="muted">${nd.tipo==='oraculo'?'':(' · '+t("message.uses_e932041c")+' '+(nd.usos||0))}</span>`+
       `${childNodes.map(h=>branchValue(h, depthValue+1, seenItems)).join('')}</div>`;
   }
@@ -2565,13 +2567,223 @@ async function resolveClarifications(el){
   loadClarifications();
 }
 
+async function loadMemoryDecisions(){
+  const cardsEl = $('decisions_cards');
+  const claimsEl = $('decisions_claims_wrap');
+  const skillsEl = $('decisions_skills_wrap');
+  if(!cardsEl || !claimsEl || !skillsEl) return;
+  if(!canAct()){
+    cardsEl.innerHTML = '';
+    claimsEl.innerHTML = '<span class="muted">'+esc(t('user.role.viewer'))+'</span>';
+    skillsEl.innerHTML = '';
+    return;
+  }
+  try {
+    const r = await fetch('/api/memory/decisions').then(x=>x.json());
+    if(!r || !r.available){
+      cardsEl.innerHTML = '';
+      claimsEl.innerHTML = '<span class="muted">'+t("message.memory_not_configured_084da00e")+'</span>';
+      skillsEl.innerHTML = '';
+      return;
+    }
+    const c = r.counts || {};
+    cardsEl.innerHTML = [
+      ['claims', fmtInt(c.claims||0), 'chat:* pending promotion'],
+      ['skills', fmtInt(c.skills||0), 'candidates pending ratification'],
+      ['revocations', fmtInt(c.revocations||0), 'multi-sig quorum'],
+      ['governed actions', fmtInt(c.governed_actions||0), 'security quorum'],
+      ['quarantine', fmtInt(c.staging_pending||0), 'staging pending'],
+    ].map(x=>`<div class="card"><div class="k">${esc(x[0])}</div><div class="v">${x[1]}</div><div class="s">${esc(x[2])}</div></div>`).join('');
+
+    const claims = r.claims || [];
+    if(!claims.length){
+      claimsEl.innerHTML = '<span class="muted">No pending chat claims.</span>';
+    } else {
+      const claimRows = claims.map(cl=>({
+        key: cl.key,
+        scope: cl.scope,
+        version: cl.version,
+        value: cl.value,
+        source: cl.fuente || '',
+        author: cl.author || '',
+        note: cl.newer_claim_version ? ('superseded by v'+cl.newer_claim_version) : (cl.conflicts_with ? ('conflicts v'+cl.conflicts_with) : ''),
+        sha: cl.value_sha256,
+      }));
+      const claimMeta = {
+        title:'Pending chat claims',
+        desc:'Promote to canonical (bound to version + sha256(value)).',
+        cols:[
+          {key:'key', label:'key', help:'Fact key.', filter:'text', w:'200px'},
+          {key:'scope', label:'scope', help:'privado / publico.', filter:'select', w:'85px'},
+          {key:'value', label:'value', help:'Claimed value.', filter:'text', w:'240px', fmt:v=>escTrunc(v,50)},
+          {key:'source', label:'source', help:'Claim origin.', filter:'select', w:'110px', fmt:v=>sourceCell(v)},
+          {key:'author', label:'author', help:'Authenticated author.', filter:'text', w:'95px'},
+          {key:'version', label:'v', help:'Claim version.', filter:'text', w:'50px'},
+          {key:'note', label:'status', help:'Conflict or newer concurrent claim.', filter:'text', w:'140px'},
+          {key:'action', label:'action', help:'Approve promotion (TOCTOU-bound).', filter:'none', w:'120px',
+           fmt:(v,row)=>`<button data-action="promoteClaim" data-k="${esc(row.key)}" data-v="${Number(row.version)}" data-sha="${esc(row.sha)}">Promote</button>`},
+        ]
+      };
+      mountTable('decisions_claims_wrap', claimMeta, claimRows);
+    }
+
+    const skills = r.skills || [];
+    if(!skills.length){
+      skillsEl.innerHTML = '<span class="muted">No pending skill candidates.</span>';
+    } else {
+      const skillRows = skills.map(sk=>({
+        skill_id: sk.skill_id,
+        version: sk.version,
+        value: sk.value,
+        source: sk.fuente || '',
+        sha: sk.value_sha256,
+        can_ratify: sk.can_ratify,
+      }));
+      const skillMeta = {
+        title:'Pending skill candidates',
+        desc:'Model-authored candidates awaiting admin ratification.',
+        cols:[
+          {key:'skill_id', label:'skill', help:'Candidate skill ID.', filter:'text', w:'180px'},
+          {key:'value', label:'spec', help:'Candidate declaration.', filter:'text', w:'320px', fmt:v=>escTrunc(v,60)},
+          {key:'source', label:'source', help:'Origin.', filter:'select', w:'100px', fmt:v=>sourceCell(v)},
+          {key:'version', label:'v', help:'Candidate version.', filter:'text', w:'50px'},
+          {key:'action', label:'action', help:'Ratify to canonical (admin).', filter:'none', w:'120px',
+           fmt:(v,row)=> row.can_ratify ? `<button data-action="ratifySkill" data-sid="${esc(row.skill_id)}" data-v="${Number(row.version)}" data-sha="${esc(row.sha)}">Ratify</button>` : '<span class="muted">admin only</span>'},
+        ]
+      };
+      mountTable('decisions_skills_wrap', skillMeta, skillRows);
+    }
+  } catch(e){
+    claimsEl.innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>';
+  }
+}
+
+async function promoteClaim(el){
+  const key = el.dataset.k;
+  const version = Number(el.dataset.v);
+  const expected_value_hash = el.dataset.sha;
+  try {
+    const r = await fetch('/api/memory/promote', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({key, version, expected_value_hash})
+    }).then(x=>x.json());
+    if(r.ok){ toast('Promoted: '+key+' -> v'+r.version); }
+    else { toast(t("message.error_ca00fccf")+': '+(r.error||r.detalle||'')); }
+    loadMemoryDecisions(); loadMemory(); loadMemoryTimeline(); loadMemoryMutations();
+  } catch(e){ toast(t("message.network_error_a40fae17")); }
+}
+
+async function ratifySkill(el){
+  const skill_id = el.dataset.sid;
+  const version = Number(el.dataset.v);
+  const expected_value_hash = el.dataset.sha;
+  try {
+    const r = await fetch('/api/memory/ratify_skill', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({skill_id, version, expected_value_hash})
+    }).then(x=>x.json());
+    if(r.ok){ toast('Skill ratified: '+skill_id+' -> v'+r.version); }
+    else { toast(t("message.error_ca00fccf")+': '+(r.error||r.detalle||'')); }
+    loadMemoryDecisions(); loadSkills(); loadMemory(); loadMemoryTimeline(); loadMemoryMutations();
+  } catch(e){ toast(t("message.network_error_a40fae17")); }
+}
+
+async function loadMemoryMutations(){
+  const cardsEl = $('mutations_cards');
+  const wrapEl = $('mutations_wrap');
+  const stgEl = $('mutations_staging_wrap');
+  if(!cardsEl || !wrapEl || !stgEl) return;
+  if(!isAdmin()){
+    cardsEl.innerHTML = '';
+    wrapEl.innerHTML = '<span class="muted">Admin role required for full cross-user mutation ledger.</span>';
+    stgEl.innerHTML = '';
+    return;
+  }
+  try {
+    const r = await fetch('/api/memory/mutations?limit=300').then(x=>x.json());
+    if(!r || !r.available){
+      cardsEl.innerHTML = '';
+      wrapEl.innerHTML = '<span class="muted">'+t("message.memory_not_configured_084da00e")+'</span>';
+      stgEl.innerHTML = '';
+      return;
+    }
+    const lanes = r.by_lane || {};
+    const laneCards = Object.entries(lanes).sort((a,b)=>b[1]-a[1]).map(
+      ([ln, n])=>`<div class="card"><div class="k">${esc(ln)}</div><div class="v">${fmtInt(n)}</div><div class="s">mutations</div></div>`
+    );
+    cardsEl.innerHTML = laneCards.join('');
+    const mutRows = (r.mutations || []).slice().reverse().map(m=>({
+      seq: m.seq,
+      ts: m.ts,
+      lane: m.lane,
+      op: m.op,
+      key: m.key,
+      version: m.version,
+      source: m.fuente || '',
+      value: m.value,
+      evidence: m.evidence || {},
+      hash: m.hash || '',
+    }));
+    const mutMeta = {
+      title:'Mutations by authority lane',
+      desc:'Every append-only facts_log transition classified by lane with cryptographic evidence.',
+      cols:[
+        {key:'seq', label:'seq', help:'Causal sequence.', filter:'none', w:'55px'},
+        {key:'ts', label:'ts', help:'Timestamp.', filter:'text', w:'150px'},
+        {key:'lane', label:'lane', help:'Authority lane (Carril 1, Carril 2, human, claim, revocation…).', filter:'select', w:'150px'},
+        {key:'op', label:'op', help:'Operation.', filter:'select', w:'80px'},
+        {key:'key', label:'key', help:'Fact key.', filter:'text', w:'180px'},
+        {key:'version', label:'v', help:'Version.', filter:'text', w:'50px'},
+        {key:'source', label:'source', help:'Source.', filter:'select', w:'120px', fmt:v=>sourceCell(v)},
+        {key:'value', label:'value', help:'Value.', filter:'text', w:'200px', fmt:v=>escTrunc(v,40)},
+        {key:'evidence', label:'evidence', help:'Proof/config/TOCTOU digest or human actor.', filter:'text', w:'200px', fmt:v=>escTrunc(v,44)},
+        {key:'hash', label:'hash', help:'Chained I3 digest.', filter:'text', w:'120px', fmt:v=>esc(String(v).slice(0,14))+'…'},
+      ]
+    };
+    mountTable('mutations_wrap', mutMeta, mutRows);
+
+    const stg = r.staging || [];
+    if(!stg.length){
+      stgEl.innerHTML = '';
+    } else {
+      const stgRows = stg.map(s=>({
+        seq: s.seq,
+        status: s.status,
+        key: s.key,
+        source: s.fuente,
+        kind: s.epistemic_kind,
+        votes: '+'+s.votes_pos+' / -'+s.votes_neg,
+        detail: s.reject_reason || (s.promoted_version ? ('promoted v'+s.promoted_version) : ''),
+      }));
+      const stgMeta = {
+        title:'Quarantine / staging events',
+        desc:'External ingestion & Lane 2 quarantine transitions.',
+        cols:[
+          {key:'seq', label:'seq', help:'Staging seq.', filter:'none', w:'55px'},
+          {key:'status', label:'status', help:'pending / promoted / rejected.', filter:'select', w:'95px'},
+          {key:'key', label:'key', help:'Staged key.', filter:'text', w:'190px'},
+          {key:'source', label:'source', help:'Source.', filter:'select', w:'120px'},
+          {key:'kind', label:'kind', help:'contingent / deducible.', filter:'select', w:'95px'},
+          {key:'votes', label:'votes', help:'Quarantine votes (+1 / -1).', filter:'text', w:'90px'},
+          {key:'detail', label:'resolution', help:'Promoted version or reject reason.', filter:'text', w:'200px'},
+        ]
+      };
+      mountTable('mutations_staging_wrap', stgMeta, stgRows);
+    }
+  } catch(e){
+    wrapEl.innerHTML = '<span class="muted">'+t("message.unavailable_a759af6e")+'</span>';
+  }
+}
+
 async function refresh(){
   try {
     const me = await fetch('/api/me').then(x=>x.json());
     if(!me.ok){ showLogin(); return; }
     ME = me.user;
   } catch(e){ return; }
-  await Promise.all([loadComponents(), loadObservability(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidents(), loadTools(), loadActions(), loadMemoryTimeline(), loadSocMemory(), loadRevocations(), loadDocuments(), loadServices(), loadVmConfig(), loadEgress(), loadClarifications()]);
+  await Promise.all([loadComponents(), loadObservability(), loadOverview(), loadModels(), loadLatency(), loadEvasion(), loadSkills(), loadMemory(), loadIncidents(), loadTools(), loadActions(), loadMemoryTimeline(), loadSocMemory(), loadRevocations(), loadDocuments(), loadMemoryDecisions(), loadMemoryMutations(), loadServices(), loadVmConfig(), loadEgress(), loadClarifications()]);
 }
 
 $('mem_q').addEventListener('input', ()=>loadMemory());

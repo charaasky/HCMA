@@ -120,8 +120,12 @@ def _flatten(v):
     return str(v)
 
 
-HASH_FIELDS = {"impl_hash", "spec_hash", "hash", "payload_hash", "sha256", "sha1", "md5",
-               "content_hash", "hash_value"}
+HASH_FIELDS = {
+    "impl_hash", "spec_hash", "hash", "payload_hash", "sha256", "sha1", "md5",
+    "content_hash", "hash_value", "claim_value_sha256", "verifier_config_hash",
+    "proof_digest", "receipt_hash", "hash_lean", "hash_scan", "hash_schema",
+    "hash_propuesta", "firma", "pub_hex", "pubkey_hex",
+}
 
 
 def _flatten_without_hashes(v):

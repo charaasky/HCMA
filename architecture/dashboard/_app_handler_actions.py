@@ -694,6 +694,74 @@ class _HandlerActionsMixin:
         except Exception as e:
             return self._send(400, {"ok": False, "error": str(e)})
 
+    def _memory_promote(self):
+        """HUMAN (#293 / #281): promote an unverified `chat:*` claim to canonical over the Monitor
+        single-writer socket. Requires 64-hex `expected_value_hash` (TOCTOU binding) and enforces
+        owner isolation (`_puede_tocar_key`, I9)."""
+        import re as _re
+        import sqlite_memory as SM
+        body = self._read_json()
+        key = body.get("key")
+        version = body.get("version")
+        expected_hash = body.get("expected_value_hash", body.get("value_sha256"))
+        evidence = body.get("evidence")
+        intent = body.get("intent")
+        if not isinstance(key, str) or not key.strip():
+            return self._send(400, {"ok": False, "error": "key is required"})
+        if not isinstance(version, int) or isinstance(version, bool) or version <= 0:
+            return self._send(400, {"ok": False, "error": "positive integer version is required"})
+        if not isinstance(expected_hash, str) or not _re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash.strip()):
+            return self._send(400, {"ok": False, "error": "expected_value_hash (64-char sha256) is required"})
+        if intent is not None and intent not in ("supersede", "relearn"):
+            return self._send(400, {"ok": False, "error": "intent must be 'supersede' or 'relearn'"})
+        if not self._puede_tocar_key(key):
+            return self._send(403, {"ok": False, "error": "access denied"})
+        u = getattr(self, "_user", None) or {}
+        author = u.get("username", "desconocido")
+        owner = SM.owner_from_key(key)
+        admin_override = False
+        if owner is not None and u.get("role") == "admin":
+            try:
+                admin_override = SM.canonical_owner_id(author) != owner
+            except ValueError:
+                admin_override = True
+        r = _app()._promote_claim_via_monitor(
+            key, version, author, expected_hash.strip().lower(),
+            evidence=evidence, intent=intent, admin_override=admin_override,
+        )
+        if r.get("ok"):
+            with _app()._TTL_LOCK:
+                _app()._TTL_CACHE.pop("memory", None)
+                _app()._TTL_CACHE.pop("overview", None)
+        return self._send(200 if r.get("ok") else 400, r)
+
+    def _memory_ratify_skill(self):
+        """HUMAN admin (#295 / #293): ratify an unverified `skill:<id>` candidate over the Monitor
+        single-writer socket, requiring 64-hex `expected_value_hash` (TOCTOU binding)."""
+        import re as _re
+        body = self._read_json()
+        skill_id = body.get("skill_id")
+        if isinstance(skill_id, str) and skill_id.startswith("skill:"):
+            skill_id = skill_id[len("skill:"):]
+        version = body.get("version")
+        expected_hash = body.get("expected_value_hash", body.get("value_sha256"))
+        note = body.get("note", body.get("nota")) or ""
+        if not isinstance(skill_id, str) or not skill_id.strip():
+            return self._send(400, {"ok": False, "error": "skill_id is required"})
+        if version is not None and (not isinstance(version, int) or isinstance(version, bool) or version <= 0):
+            return self._send(400, {"ok": False, "error": "version must be a positive integer"})
+        if not isinstance(expected_hash, str) or not _re.fullmatch(r"[0-9a-fA-F]{64}", expected_hash.strip()):
+            return self._send(400, {"ok": False, "error": "expected_value_hash (64-char sha256) is required"})
+        author = (getattr(self, "_user", None) or {}).get("username", "desconocido")
+        r = _app()._ratify_skill_via_monitor(
+            skill_id.strip(), version, author, expected_hash.strip().lower(), note=str(note),
+        )
+        if r.get("ok"):
+            with _app()._TTL_LOCK:
+                _app()._TTL_CACHE.pop("memory", None)
+                _app()._TTL_CACHE.pop("overview", None)
+        return self._send(200 if r.get("ok") else 400, r)
+
     def _tool_action(self):
         # HUMAN tool-governance ACTION (approve installation/cabling, mark installed, reject). Goes
         # over the MONITOR (single writer) via socket. The agent does not trigger it: only the human

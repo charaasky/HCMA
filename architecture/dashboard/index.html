@@ -205,6 +205,14 @@
   </div>
 
   <div class="panel tabpane" data-tab="memory" style="margin-top:14px">
+    <h2>Human decisions queue (claims &amp; skill candidates)</h2>
+    <div id="decisions_cards" class="grid cards" style="margin-bottom:10px"></div>
+    <div id="decisions_claims_wrap" style="margin-bottom:12px"></div>
+    <div id="decisions_skills_wrap"></div>
+    <div class="muted" style="margin-top:6px;font-size:11px">Contingent chat claims and model-authored skill candidates await explicit human approval bound to (version, sha256(value)). Deterministic Lane 1 and Lane 2 consolidations remain automatic (zero prompt fatigue).</div>
+  </div>
+
+  <div class="panel tabpane" data-tab="memory" style="margin-top:14px">
     <h2 data-i18n="message.memory_timeline_and_anomalies_poisoning_c444a01d">Memory — timeline and anomalies (poisoning)</h2>
     <div id="mem_tl_cards" class="grid cards" style="margin-bottom:10px"></div>
     <div id="timeline_wrap"></div>
@@ -239,6 +247,13 @@
     <h2 data-i18n="message.ingested_documents_right_to_be_forgotten_9a8c3660">Ingested documents (right to be forgotten)</h2>
     <div class="muted" style="font-size:11px;margin-bottom:8px" data-i18n="message.pdf_text_or_other_document_or_a_web_link_e_f635ab40">PDF, text or other document, or a web link: each origin becomes a doc:* root and its derived facts by lineage. View tree shows everything that would be deleted; Delete tree removes it entirely (cascade) without touching unrelated data.</div>
     <div id="doc_wrap"></div>
+  </div>
+
+  <div class="panel tabpane" data-tab="memory" style="margin-top:14px">
+    <h2>Total mutations ledger (all lanes &amp; quarantine staging)</h2>
+    <div id="mutations_cards" class="grid cards" style="margin-bottom:10px"></div>
+    <div id="mutations_wrap"></div>
+    <div id="mutations_staging_wrap" style="margin-top:12px"></div>
   </div>
 
   <div class="panel tabpane" data-tab="memory" style="margin-top:14px"><h2 data-i18n="message.audit_log_hash_chain_836ff184">Audit log (hash chain)</h2>

@@ -17,6 +17,9 @@ from ._sqlite_helpers import (
     QUORUM_REVOCATION_DEFAULT,
     _accept_legacy_user_keyword,
     _enc,
+    _message_denylist,
+    _validate_no_nul,
+    _verify_skill_ratification,
 )
 
 
@@ -68,6 +71,76 @@ class _SQLiteQuorumMixin:
                 (version, key, _enc(value), "", "ratificacion:humano", _enc(meta)))
             self._log(version, key, value, "", True, "ratificacion:humano",
                       derived_from={}, authority=1, meta=meta, session_id=session_id)
+            c.execute("COMMIT")
+            self._anchor()
+            return version
+        except Exception:
+            c.execute("ROLLBACK")
+            raise
+
+    @_accept_legacy_user_keyword
+    def ratify_skill(self, skill_id, candidate_version=None, author="humano", note="",
+                     session_id=None, expected_value_hash=None):
+        """Human ratification of an unverified skill candidate (`skill:<id>`, #295).
+
+        Promotes an unverified candidate (e.g. written by `crear_skill` with source `modelo`)
+        into a new canonical version (`verified=1, authority=1, stale=0`) with source
+        `ratificacion:humano` and explicit lineage `derived_from={skill:<id>: candidate_version}`.
+        The original candidate row remains unverified as lineage evidence. Binds atomically
+        inside `BEGIN IMMEDIATE` to `(candidate_version, claim_value_sha256)` against TOCTOU.
+        """
+        _validate_no_nul(skill_id, author, note)
+        if (not isinstance(skill_id, str)
+                or not re.fullmatch(r"[a-z][a-z0-9_]{2,63}", skill_id)
+                or skill_id == "skill"):
+            raise ValueError("ratify_skill: skill_id must match [a-z][a-z0-9_]{2,63} and != 'skill'")
+        if candidate_version is not None and (
+                not isinstance(candidate_version, int)
+                or isinstance(candidate_version, bool)
+                or candidate_version <= 0):
+            raise ValueError("ratify_skill: candidate_version must be a positive integer")
+        key = "skill:" + skill_id
+        c = self.conn
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            if candidate_version is not None:
+                cand = self.get_version(key, candidate_version)
+            else:
+                row = c.execute(
+                    "SELECT * FROM facts WHERE key=? AND verified=0 AND authority=0 AND stale=0 "
+                    "ORDER BY version DESC LIMIT 1",
+                    (key,)).fetchone()
+                cand = self._fact(row) if row is not None else None
+            val_sha = _verify_skill_ratification(key, cand, expected_value_hash=expected_value_hash)
+            m = self._denylist_match(key, cand["value"])
+            if m is not None:
+                raise ValueError(_message_denylist(m))
+            cur = self.current(key)
+            if cur is not None and cur["value"] == cand["value"] and cur["unit"] == cand["unit"]:
+                c.execute("ROLLBACK")
+                return cur["version"]
+            cand_ver = cand["version"]
+            derived_from = {key: cand_ver}
+            meta = dict(cand.get("meta") or {})
+            meta.update({
+                "tipo": "skill",
+                "ratificado_por": author,
+                "ratificado_desde": cand_ver,
+                "nota": str(note or ""),
+                "claim_value_sha256": val_sha,
+            })
+            version = c.execute("SELECT COALESCE(MAX(version),0)+1 FROM facts").fetchone()[0]
+            self._invalidate_descendants(key, cause_key=key, cause_version=version)
+            c.execute("UPDATE facts SET authority=0 WHERE key=? AND authority=1", (key,))
+            c.execute(
+                "INSERT INTO facts(version,key,value,unit,verified,authority,stale,fuente,meta,derived_from) "
+                "VALUES(?,?,?,?,1,1,0,?,?,?)",
+                (version, key, _enc(cand["value"]), cand["unit"], "ratificacion:humano",
+                 _enc(meta), _enc(derived_from)))
+            c.execute("INSERT INTO lineage(child_version,dep_key,dep_version) VALUES(?,?,?)",
+                      (version, key, cand_ver))
+            self._log(version, key, cand["value"], cand["unit"], True, "ratificacion:humano",
+                      derived_from=derived_from, authority=1, meta=meta, session_id=session_id)
             c.execute("COMMIT")
             self._anchor()
             return version

@@ -155,6 +155,7 @@ _OPERATION_HANDLERS = {
     'promote_claim': '_op_promote_claim',
     'ratificar_teorema': '_op_ratify_theorem',
     'crear_skill': '_op_create_skill',
+    'ratificar_skill': '_op_ratify_skill',
     'retirar': '_op_retract',
     'bloquear_incidente': '_op_block_incident',
     'revisar_incidente': '_op_review_incident',
@@ -208,6 +209,8 @@ _CANONICAL_GOVERNANCE_OPS = {
     # Carril 2: fuentes preregistradas (independence_class 'source:<id>')
     "registrar_fuente": "register_source",
     "revocar_fuente": "revoke_source",
+    # Gobernanza de skills (#295): ratificación humana de skill candidata
+    "ratificar_skill": "ratify_skill",
 }
 for _legacy_op, _canonical_op in _CANONICAL_GOVERNANCE_OPS.items():
     _OPERATION_HANDLERS[_canonical_op] = _OPERATION_HANDLERS[_legacy_op]

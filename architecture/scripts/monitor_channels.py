@@ -49,8 +49,9 @@ GOVERNANCE_OPS = {"revisar_incidente", "parchear_incidente", "rehabilitar_incide
                  "escribir_chunk",
                  # Human promotion of a claim to verified (A2, source promocion:humano)
                  "promover_claim", "promote_claim",
-                 # Explicit signal: create a skill candidate (author=modelo, unverified)
-                 "crear_skill",
+                 # Explicit signal: create a skill candidate (author=modelo, unverified) and
+                 # human ratification to canonical (#295: never reachable from AGENT_OPS).
+                 "crear_skill", "ratificar_skill",
                  # ratificacion humana del spec Lean (skill explicar_lean): solo el humano firma
                  # spec_ratificacion:<teorema> (intencion NL<->formal). Nunca el agente.
                  "ratificar_teorema",
@@ -86,6 +87,7 @@ GOVERNANCE_OPS.update({
     "list_mcp", "ingest_mcp",
     "register_verifier", "rotate_verifier", "revoke_verifier",
     "register_source", "revoke_source",
+    "ratify_skill",
 })
 
 
