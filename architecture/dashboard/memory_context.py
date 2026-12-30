@@ -13,7 +13,6 @@ import os
 import re
 import sys
 import threading
-import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(HERE, "..", "scripts")
@@ -171,11 +170,17 @@ def _scoped_key_label(f, colliding):
     return vk
 
 
-def facts_payload(facts):
+def _is_secret_fact(f):
+    return str(((f or {}).get("meta") or {}).get("sens") or "").lower() == "secret"
+
+
+def facts_payload(facts, redact_secret=False):
     """Shape for showing provenance to the user: {key, value, unit, fuente, score, alcance, autor}.
     La key se muestra SIN el prefijo de dueño (u:<dueño>:); el alcance va aparte."""
     clean = dedupe_scoped_facts(facts)
-    return [{"key": _visible_key(f["key"]), "value": _val(f.get("value")), "unit": f.get("unit") or "",
+    return [{"key": _visible_key(f["key"]),
+             "value": "[REDACTED]" if (redact_secret and _is_secret_fact(f)) else _val(f.get("value")),
+             "unit": f.get("unit") or "",
              "fuente": f.get("fuente") or "", "score": f.get("score"),
              "alcance": _alcance(f), "autor": _fact_author(f)} for f in clean]
 
@@ -547,14 +552,15 @@ def render_claimed(decision, user=None):
 
 
 def render_held(facts):
-    """Deterministic response for facts RETRIEVED but held by egress (not sent to the LLM). The user
-    is the owner: local provenance is shown to them, without lying to the model.
-
-    Fable opinion: 'there are no facts' and 'there are facts but I cannot send them' are distinct
-    states; collapsing them into no_memory_block fabricates the denial."""
-    parts = [f"{_visible_key(f['key'])} = {_val(f.get('value'))}" for f in facts]
-    sources = sorted({f.get("fuente") for f in facts if f.get("fuente")})
-    base = "Your HCMA memory contains (not sent to the model for privacy): " + "; ".join(parts)
+    """Deterministic response for facts RETRIEVED but held by egress (not sent to the LLM).
+    Omit raw held values from the assistant message so they are neither leaked to unauthenticated
+    /v1 clients nor echoed back to an external LLM provider on the next turn's chat transcript."""
+    clean = dedupe_scoped_facts(facts)
+    keys = [_visible_key(f["key"]) for f in clean]
+    sources = sorted({f.get("fuente") for f in clean if f.get("fuente")})
+    base = ("Your HCMA memory matched protected facts held by egress policy "
+            "(not sent to the model; values omitted from chat transcript): "
+            + ", ".join(keys))
     if sources:
         base += " [source: " + ", ".join(sources) + "]"
     return base

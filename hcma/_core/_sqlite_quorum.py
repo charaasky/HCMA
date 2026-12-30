@@ -232,8 +232,8 @@ class _SQLiteQuorumMixin:
                 raise ValueError("pubkey registration after bootstrap requires a signature from the active scheme")
             try:
                 ts_exp = int(ts_exp)
-            except (TypeError, ValueError):
-                raise ValueError("invalid ts_exp")
+            except (TypeError, ValueError) as err:
+                raise ValueError("invalid ts_exp") from err
             if ts_exp <= int(time.time()):
                 raise ValueError("signature has expired")
             proposal_hash = FM.hash_pubkey_rotation(user, pubkey_hex, ts_exp)
@@ -310,8 +310,8 @@ class _SQLiteQuorumMixin:
             raise ValueError("vote has no signature")
         try:
             ts_exp = int(ts_exp)
-        except (TypeError, ValueError):
-            raise ValueError("vote has no valid expiration (ts_exp)")
+        except (TypeError, ValueError) as err:
+            raise ValueError("vote has no valid expiration (ts_exp)") from err
         if ts_exp <= int(time.time()):
             raise ValueError("vote has expired")
         if not FM.verify_vote(domain, proposal_hash, author, ts_exp, signature_hex, pub):

@@ -364,24 +364,32 @@ class _HandlerActionsMixin:
         intent = body.get("intent")
         if intent not in ("supersede", "relearn"):
             return self._send(400, {"ok": False, "error": "intent debe ser 'supersede' o 'relearn'"})
+        user = (self._user or {}).get("username", "")
+        is_admin = (self._user or {}).get("role") == "admin"
         if body.get("id"):
             import writeback_queue as WB
-            r = WB.resolve_clarification(body["id"], intent)
-            return self._send(200 if r.get("ok") else 400, r)
+            r = WB.resolve_clarification(body["id"], intent, for_user=user, is_admin=is_admin)
+            status = (403 if "forbidden" in str(r.get("error", ""))
+                      else (200 if r.get("ok") else 400))
+            return self._send(status, r)
         key = body.get("key")
         value = body.get("value")
         if not isinstance(key, str) or not key or value is None:
             return self._send(400, {"ok": False, "error": "key y value son requeridos"})
-        user = (self._user or {}).get("username", "")
         alcance = "publico" if body.get("publico") is True else "privado"
         r = _app()._incident_op_via_monitor({"tipo": "escribir_hecho", "key": key, "value": value,
                                        "usuario": user, "alcance": alcance, "intent": intent})
         return self._send(200 if r.get("ok") else 400, r)
 
     def _chat_clarifications(self):
-        """Lista las clarificaciones pendientes del writeback (chat asíncrono)."""
+        """Lista las clarificaciones pendientes del writeback (chat asíncrono), aisladas por dueño."""
+        role = (self._user or {}).get("role", "")
+        if not auth.can_act(role):
+            return self._send(200, {"clarifications": []})
+        user = (self._user or {}).get("username", "")
         import writeback_queue as WB
-        return self._send(200, {"clarifications": WB.pending_clarifications()})
+        return self._send(200, {"clarifications": WB.pending_clarifications(
+            for_user=user, is_admin=(role == "admin"))})
 
     def _chat(self):
         """Dashboard chat (authenticated session): calls the gateway with optional HCMA memory.

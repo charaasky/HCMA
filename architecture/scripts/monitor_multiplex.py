@@ -122,7 +122,7 @@ def _extract_frame(peer):
         obj = json.loads(payload.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError) as e:
         # RecursionError: JSON profundamente anidado (DoS del parser del monitor).
-        raise MultiplexError(f"invalid JSON payload: {e}")
+        raise MultiplexError(f"invalid JSON payload: {e}") from e
     if not isinstance(obj, dict):
         # Regresión (revisión de seguridad #1): un JSON válido pero NO objeto (p.ej. []) llegaba a
         # op.get() en run() y tiraba el monitor entero. Un frame siempre debe ser un objeto.
@@ -276,8 +276,8 @@ class MultiAgentLoop:
             fact = peer.sock.recv(65536)
         except (socket.timeout, BlockingIOError):
             return frames
-        except OSError:
-            raise PeerClosed("peer closed")
+        except OSError as err:
+            raise PeerClosed("peer closed") from err
         if not fact:
             raise PeerClosed("EOF (peer closed)")
         if not peer.buffer:

@@ -72,7 +72,7 @@ class _MonitorToolsMcpOpsMixin:
             key = MCPC.discover_server(self.memory, server_id, descripcion=description,
                                         session_id=session_id or "humano")
         except ValueError as e:
-            raise OpError(str(e))
+            raise OpError(str(e)) from e
         return {"ok": True, "key": key}
 
     def _op_pin_mcp_server(self, op, session_id=None):
@@ -106,7 +106,7 @@ class _MonitorToolsMcpOpsMixin:
                                       descripcion=description, riesgo=risk,
                                       session_id=session_id or "humano")
         except ValueError as e:
-            raise OpError(str(e))
+            raise OpError(str(e)) from e
         return {"ok": True, "key": key}
 
     def _op_pin_mcp_tool(self, op, session_id=None):
@@ -125,7 +125,7 @@ class _MonitorToolsMcpOpsMixin:
                                   descripcion=description, riesgo=risk,
                                   autor_humano=session_id or "humano")
         except ValueError as e:
-            raise OpError(str(e))
+            raise OpError(str(e)) from e
         return {"ok": ok}
 
     def _op_revoke_mcp_tool(self, op, session_id=None):

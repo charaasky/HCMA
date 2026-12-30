@@ -64,7 +64,7 @@ def _load_private(priv_pem):
     try:
         return SS.get()["load_private"](priv_pem)
     except SS.SignatureSchemeError as e:
-        raise InvalidMultisignatureError(str(e))
+        raise InvalidMultisignatureError(str(e)) from e
 
 
 # ── canonical proposal hash (what gets signed) ──────────────────────────────

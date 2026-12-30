@@ -407,12 +407,20 @@ def _record_clarification(key, value, alcance, user, detalle):
         c.close()
 
 
-def pending_clarifications():
-    """Lista las clarificaciones pendientes (para el dashboard)."""
+def pending_clarifications(for_user=None, is_admin=False):
+    """Lista las clarificaciones pendientes (para el dashboard).
+    Cuando `for_user` se especifica y no es admin, filtra estrictamente por `usuario = for_user`."""
     c = _conn_clarif()
     try:
-        rows = c.execute("SELECT id, key, value, alcance, usuario, detalle, status, created_at "
-                         "FROM clarificaciones WHERE status='pendiente' ORDER BY created_at").fetchall()
+        if for_user is not None and not is_admin:
+            rows = c.execute(
+                "SELECT id, key, value, alcance, usuario, detalle, status, created_at "
+                "FROM clarificaciones WHERE status='pendiente' AND usuario=? ORDER BY created_at",
+                (for_user,)).fetchall()
+        else:
+            rows = c.execute(
+                "SELECT id, key, value, alcance, usuario, detalle, status, created_at "
+                "FROM clarificaciones WHERE status='pendiente' ORDER BY created_at").fetchall()
         return [{"id": r["id"], "key": r["key"], "value": json.loads(r["value"]),
                  "alcance": r["alcance"], "usuario": r["usuario"], "detalle": r["detalle"],
                  "created_at": r["created_at"]} for r in rows]
@@ -420,7 +428,7 @@ def pending_clarifications():
         c.close()
 
 
-def resolve_clarification(clarif_id, intent):
+def resolve_clarification(clarif_id, intent, *, for_user=None, is_admin=False):
     """Resuelve una clarificación: re-envía el write con `intent` y la marca 'resuelta'.
     supersede => el write se permite; relearn => el write se bloquea (intencional). Ambas resuelven."""
     if intent not in ("supersede", "relearn"):
@@ -431,6 +439,9 @@ def resolve_clarification(clarif_id, intent):
     if row is None:
         c.close()
         return {"ok": False, "error": "clarificación no encontrada o ya resuelta"}
+    if for_user is not None and not is_admin and (row["usuario"] or "") != for_user:
+        c.close()
+        return {"ok": False, "error": "forbidden: clarification belongs to another user"}
     key = row["key"]
     value = json.loads(row["value"])
     alcance = row["alcance"]

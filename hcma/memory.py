@@ -32,6 +32,7 @@ class GovernedMemory:
         self.mode = mode
         self.path = path
         self._mem = _HCMAMemorySQLite(path, read_only=read_only, anchor_path=anchor_path)
+        self._revoked_probe_counts = {}
 
     def write(self, key, value, unit="", session_id=None, *,
               source=None, author=None, verified=None, meta=None, derived_from=None):
@@ -50,6 +51,21 @@ class GovernedMemory:
             if violacion[0] == "reserved":
                 raise PermissionError(violacion[1])
             raise ValueError(violacion[1])
+        # (I13 anti-oracle) El agente no puede declarar intent='supersede' sobre una clave
+        # revocada. Rechazar de forma uniforme ANTES de inspeccionar `value` elimina el oráculo
+        # de confirmación sobre valores de baja entropía (p. ej. PINs) y oculta hash/motivo.
+        if self._mem.is_revoked(key) and self._mem.memoized_intent(key) != "supersede":
+            if not getattr(self._mem, "read_only", False):
+                sid = str(session_id or "<anon>")
+                probes = self._revoked_probe_counts.get((sid, key), 0) + 1
+                self._revoked_probe_counts[(sid, key)] = probes
+                if probes in (1, 5):
+                    try:
+                        self._mem.log_op("denylist.agent_blocked", key=key,
+                                         session_id=session_id, payload={"probes": probes})
+                    except Exception:
+                        pass
+            raise ValueError("write rejected: key is revoked (human governance required)")
         return self._mem.write(key, value, unit=unit, source="base", verified=False,
                                session_id=session_id)
 

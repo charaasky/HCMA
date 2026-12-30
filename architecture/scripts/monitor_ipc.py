@@ -51,10 +51,10 @@ def _read_exact(sock, n):
     while remaining > 0:
         try:
             data = sock.recv(remaining)
-        except socket.timeout:
-            raise FrameError("timeout")
-        except OSError:
-            raise FrameError("peer closed")
+        except socket.timeout as err:
+            raise FrameError("timeout") from err
+        except OSError as err:
+            raise FrameError("peer closed") from err
         if not data:
             raise FrameError("EOF (peer closed)")
         chunks.append(data)
@@ -70,8 +70,8 @@ def send_frame(sock, obj):
     header = struct.pack(">I", len(payload))
     try:
         sock.sendall(header + payload)
-    except OSError:
-        raise FrameError("peer closed (sendall)")
+    except OSError as err:
+        raise FrameError("peer closed (sendall)") from err
 
 
 def receive_frame(sock):
@@ -88,7 +88,7 @@ def receive_frame(sock):
         return json.loads(body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError) as e:
         # RecursionError: deeply nested JSON (parser DoS). Treated as invalid frame.
-        raise FrameError(f"invalid JSON payload: {e}")
+        raise FrameError(f"invalid JSON payload: {e}") from e
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -262,7 +262,7 @@ def _denylist_hmac_key():
                     raw = f.read().strip()
                 key = bytes.fromhex(raw.decode("ascii"))
     except (ValueError, OSError) as e:
-        raise ValueError("HCMA_DENYLIST_KEY/_FILE inválida: %s" % e)
+        raise ValueError("HCMA_DENYLIST_KEY/_FILE inválida: %s" % e) from e
     _DENYLIST_KEY = key
     return key
 

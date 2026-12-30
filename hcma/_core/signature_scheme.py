@@ -85,7 +85,7 @@ def _mldsa_factory(priv_cls, pub_cls, name):
     return generate, load_private, load_public
 
 
-SCHEMES = {}
+SCHEMES: dict[str, dict] = {}
 
 
 def _register(name, sig_size, pub_size, generate, load_private, load_public):

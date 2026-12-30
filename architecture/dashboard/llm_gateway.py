@@ -579,8 +579,23 @@ def chat_completions(body):
                     dec["tipo"] = "HIT_CONTEXTUAL"
                     tier = dec.get("tier")
         if dec.get("tipo") == "RECALL_PURO":
+            puro_facts = dec.get("hechos", [])
+            allowed = _egress_facts(puro_facts, base, provider)
+            if not user:
+                allowed = [f for f in allowed if _fact_sens(f) != "secret"]
+            if len(allowed) < len(puro_facts):
+                resp = _synthetic_response(model, MC.render_held(puro_facts))
+                resp["hcma_facts"] = MC.facts_payload(puro_facts, redact_secret=True)
+                resp["origen"] = "hipocampo"
+                resp["llm_llamado"] = False
+                resp["hcma_decision"] = "HELD"
+                resp["hcma_tier"] = "verified"
+                resp["procedencia"] = "recall_held"
+                resp["hcma_egress"] = {"injected": len(allowed),
+                                       "held": len(puro_facts) - len(allowed)}
+                return resp
             resp = _synthetic_response(model, MC.render_recall(dec))
-            resp["hcma_facts"] = MC.facts_payload(dec.get("hechos", []))
+            resp["hcma_facts"] = MC.facts_payload(puro_facts)
             resp["origen"] = "hipocampo"
             resp["llm_llamado"] = False
             resp["hcma_decision"] = dec["tipo"]
@@ -597,11 +612,13 @@ def chat_completions(body):
         # contexto relevante): sin facts, el alias no aporta nada y se sigue por la vía del recall.
         if alias_res is not None and alias_res.get("facts"):
             inject = _egress_facts(alias_res["facts"], base, provider)
+            if not user:
+                inject = [f for f in inject if _fact_sens(f) != "secret"]
             egress_info = {"injected": len(inject), "held": len(alias_res["facts"]) - len(inject)}
             if not inject:
                 resp = _synthetic_response(model, MC.render_held(alias_res["facts"]))
                 resp["origen"] = "hipocampo"
-                resp["hcma_facts"] = MC.facts_payload(alias_res["facts"])
+                resp["hcma_facts"] = MC.facts_payload(alias_res["facts"], redact_secret=True)
                 resp["llm_llamado"] = False
                 resp["hcma_decision"] = "HELD"
                 resp["hcma_tier"] = "verified"
@@ -635,15 +652,17 @@ def chat_completions(body):
                     alias_legacy_unresolved = MC.legacy_alias_surface(facts)
                 # P0-D: filter by egress policy ONLY what is injected into the LLM (the external
                 # provider does not see 'secret' facts; 'personal' from the user is injected by
-                # default). `facts` (unfiltered) remains for the `hcma_facts` shown to the USER.
+                # default). Held 'secret' values are redacted from `hcma_facts` and chat transcript.
                 inject = _egress_facts(facts, base, provider)
+                if not user:
+                    inject = [f for f in inject if _fact_sens(f) != "secret"]
                 egress_info = {"injected": len(inject), "held": len(facts) - len(inject)}
                 if not inject:
                     # P0 (Fable): facts retrieved but ALL held by egress -> do NOT lie to the LLM with
                     # no_memory_block. Answer deterministically with local provenance.
                     resp = _synthetic_response(model, MC.render_held(facts))
                     resp["origen"] = "hipocampo"
-                    resp["hcma_facts"] = MC.facts_payload(facts)
+                    resp["hcma_facts"] = MC.facts_payload(facts, redact_secret=True)
                     resp["llm_llamado"] = False
                     resp["hcma_decision"] = "HELD"
                     resp["hcma_tier"] = tier

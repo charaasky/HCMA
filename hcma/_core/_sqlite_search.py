@@ -32,10 +32,8 @@ class _SQLiteSearchMixin:
         """Return the full tree of a source such as `doc:pdf:<hash>`: root and transitive
         descendants with dependencies, for previewing the scope of legal deletion."""
         desc = self._transitive_descendants(key)
-        c = self.conn
         nodes = []
         edges = []
-        vers = {d["version"] for d in desc}
         for d in desc:
             f = self.get_version(d["key"], d["version"])
             nodes.append(f)
@@ -316,7 +314,7 @@ class _SQLiteSearchMixin:
         sc, sp = _scope_sql("f.key", user)
         try:
             rows = self.conn.execute(
-                "SELECT f.key, f.value, f.unit, f.fuente, f.version, bm25(facts_fts) AS r "
+                "SELECT f.key, f.value, f.unit, f.fuente, f.version, f.meta, bm25(facts_fts) AS r "
                 "FROM facts_fts JOIN facts f ON f.version = facts_fts.rowid "
                 "WHERE facts_fts MATCH ? AND f.authority=1 AND f.key NOT LIKE 'resp:%' "
                 "AND f.key NOT LIKE 'chunk:%' "
@@ -341,7 +339,8 @@ class _SQLiteSearchMixin:
             if min_score is not None and (score is None or score < min_score):
                 continue
             out.append({"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
-                        "fuente": r["fuente"], "version": r["version"], "score": score})
+                        "fuente": r["fuente"], "version": r["version"], "score": score,
+                        "meta": _dec(r["meta"])})
         return out
 
     @_accept_legacy_user_keyword
@@ -351,7 +350,7 @@ class _SQLiteSearchMixin:
         respetando el scope EN la query (nunca post-filtro)."""
         sc, sp = _scope_sql("key", user)
         rows = self.conn.execute(
-            "SELECT key, value, unit, fuente, version FROM facts "
+            "SELECT key, value, unit, fuente, version, meta FROM facts "
             "WHERE authority=1 AND stale=0 "
             "AND key NOT LIKE 'resp:%' AND key NOT LIKE 'chunk:%' "
             "AND key NOT LIKE 'revocado:%' AND key NOT LIKE 'u:%:revocado:%' "
@@ -361,7 +360,7 @@ class _SQLiteSearchMixin:
             "AND key NOT LIKE 'inventario:%' "
             "AND " + sc + " ORDER BY key", sp).fetchall()
         return [{"key": r["key"], "value": _dec(r["value"]), "unit": r["unit"],
-                 "fuente": r["fuente"], "version": r["version"]} for r in rows]
+                 "fuente": r["fuente"], "version": r["version"], "meta": _dec(r["meta"])} for r in rows]
 
     @_accept_legacy_user_keyword
     def search_claimed(self, query, top_k=5, user=None, strict=False):

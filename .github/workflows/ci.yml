@@ -14,6 +14,52 @@ on:
   pull_request:
 
 jobs:
+  lint-and-typecheck:
+    name: Ruff + Mypy + TCB Audit (gating)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install ruff and mypy
+        run: python3 -m pip install --upgrade ruff mypy
+      - name: Run ruff (gating on hcma, TCB monitor, and dashboard server)
+        run: |
+          ruff check \
+            hcma/ \
+            hcma_attest.py \
+            tools/audit_tcb.py \
+            architecture/scripts/monitor_facade.py \
+            architecture/scripts/monitor_channels.py \
+            architecture/scripts/monitor_ipc.py \
+            architecture/scripts/monitor_multiplex.py \
+            architecture/scripts/_monitor_ops_base.py \
+            architecture/scripts/_monitor_ops_memory_gov.py \
+            architecture/scripts/_monitor_ops_incidents.py \
+            architecture/scripts/_monitor_ops_tools_mcp.py \
+            architecture/scripts/_monitor_ops_quarantine.py \
+            architecture/scripts/epoch.py \
+            architecture/scripts/safe_mode.py \
+            architecture/scripts/incident_lifecycle.py \
+            architecture/scripts/memory_soc.py \
+            architecture/dashboard/app.py \
+            architecture/dashboard/_app_decisions.py \
+            architecture/dashboard/_app_doc_ingest.py \
+            architecture/dashboard/_app_handler_actions.py \
+            architecture/dashboard/_app_monitor_bridge.py \
+            architecture/dashboard/_app_views.py \
+            architecture/dashboard/auth.py \
+            architecture/dashboard/llm_gateway.py \
+            architecture/dashboard/memory_context.py \
+            architecture/dashboard/writeback_queue.py \
+            architecture/scripts/suite_adversarial.py \
+            tests/test_revocation_oracle_and_perf.py
+      - name: Run mypy (gating on hcma library)
+        run: mypy hcma/
+      - name: Run TCB modularity & structural audit gate
+        run: python3 tools/audit_tcb.py --check
+
   python-tests:
     name: Core Python suite + attestation (gating)
     runs-on: ubuntu-latest

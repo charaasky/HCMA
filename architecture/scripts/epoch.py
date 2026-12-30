@@ -16,11 +16,6 @@ restore) increments.
 """
 import fcntl
 import os
-import sys
-
-DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
-if DEP not in sys.path and os.path.isdir(DEP):
-    sys.path.insert(0, DEP)
 
 # Epoch file, outside the store. Overridden via env for tests.
 EPOCH_PATH = os.environ.get("HCMA_EPOCA_FILE", "/var/lib/hcma-monitor/epoca")
@@ -38,7 +33,7 @@ def _read_epoch(path=None):
         with open(path, "r", encoding="utf-8") as f:
             v = f.read().strip()
     except OSError as e:
-        raise EpochError(f"época inválida: {e}")
+        raise EpochError(f"época inválida: {e}") from e
     # Solo un contador monótono de dígitos ASCII (rechaza '-5', '1_0', '²', vacío...).
     if not v or not all("0" <= ch <= "9" for ch in v):
         raise EpochError(f"época inválida: no es un entero de dígitos ASCII: {v!r}")

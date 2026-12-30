@@ -7,6 +7,7 @@ binding (`_anchor`, `_anchor_status`).
 """
 import hashlib
 import json
+import os
 import re
 
 from ._sqlite_helpers import (
@@ -360,7 +361,7 @@ class _SQLiteVerifyMixin:
             from .public_anchor import PublicAnchor
             a = PublicAnchor(self.anchor_path)
             _inputs, integra = a.read()
-            last = a.latest()
+            last = _inputs[-1] if _inputs else None
             seq_max = self.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
             head = self.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
             head = head[0] if head else ""
@@ -368,9 +369,6 @@ class _SQLiteVerifyMixin:
             anchor_head = last.get("head_hash") if last else None
             # H-003: vincular la cadena local a la referencia externa. Si el store alcanza (o
             # supera) el seq anclado, el hash del store EN ESE seq debe coincidir con el ancla.
-            # Si no coincide, la historia previa fue recomputada/divergida aunque la cola se haya
-            # re-extendido por encima del ancla (una truncación + re-escritura es indetectable por
-            # el solo chequeo `truncada`, que solo mira seq_max < ancla_seq).
             store_head_at_anchor = None
             if anchor_seq is not None:
                 row = self.conn.execute(
@@ -378,10 +376,6 @@ class _SQLiteVerifyMixin:
                 store_head_at_anchor = row[0] if row else None
             desvinculada = bool(anchor_head is not None and store_head_at_anchor is not None
                                 and store_head_at_anchor != anchor_head)
-            # H1 (firma del ancla): si una clave pública está configurada, la firma del head se
-            # EXIGE. Congela el checkpoint (seq, head_hash) del store; un escritor del store+ancla
-            # no puede forjarla sin la privada offline. Si el store diverge en el seq firmado
-            # (historia recomputada), queda `firma_desvinculada`.
             signature = a.signed_head()
             signature_seq = signature.get("seq")
             signature_head = signature.get("head_hash")
@@ -407,4 +401,394 @@ class _SQLiteVerifyMixin:
                     "firma_desvinculada": detached_signature}
         except Exception as e:
             return {"error": str(e)}
+
+    def _snapshot_anchor_watermark(self):
+        """Capture verified byte-offset watermark of the external anchor file, if intact."""
+        if not self.anchor_path or not os.path.exists(self.anchor_path):
+            return None
+        try:
+            from .public_anchor import PublicAnchor
+            st = os.stat(self.anchor_path)
+            a = PublicAnchor(self.anchor_path)
+            inputs, integra = a.read()
+            if not integra:
+                return None
+            last = inputs[-1] if inputs else None
+            last_hash = last.get("hash", "") if last else ""
+            return {
+                "path": self.anchor_path,
+                "ino": st.st_ino,
+                "offset": st.st_size,
+                "mtime_ns": st.st_mtime_ns,
+                "last_line_hash": last_hash,
+                "last_entry": last,
+            }
+        except OSError:
+            return None
+
+    def _anchor_status_incremental(self, anchor_wm):
+        """O(delta) external anchor check using byte-offset watermark; falls back on drift."""
+        if not self.anchor_path:
+            return None, None
+        if (not isinstance(anchor_wm, dict)
+                or anchor_wm.get("path") != self.anchor_path
+                or not os.path.exists(self.anchor_path)):
+            st = self._anchor_status()
+            ok = (st is not None and not st.get("error") and st.get("integra") is not False
+                  and not st.get("desvinculada") and not st.get("truncada"))
+            return st, (self._snapshot_anchor_watermark() if ok else None)
+        try:
+            from .public_anchor import PublicAnchor, _hash_line
+            st_file = os.stat(self.anchor_path)
+            old_off = anchor_wm.get("offset", 0)
+            if (st_file.st_ino != anchor_wm.get("ino")
+                    or st_file.st_size < old_off
+                    or (st_file.st_size == old_off
+                        and st_file.st_mtime_ns != anchor_wm.get("mtime_ns"))):
+                return self._anchor_status(), None
+            a = PublicAnchor(self.anchor_path)
+            prev = anchor_wm.get("last_line_hash", "")
+            last = anchor_wm.get("last_entry")
+            with open(self.anchor_path, "r", encoding="utf-8") as f:
+                f.seek(old_off)
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    e = json.loads(line)
+                    body = {k: v for k, v in e.items() if k not in ("hash", "prev")}
+                    payload = json.dumps(body, sort_keys=True, ensure_ascii=False)
+                    if e.get("hash") != _hash_line(prev, payload) or e.get("prev") != prev:
+                        return self._anchor_status(), None
+                    prev = e.get("hash", "")
+                    last = e
+                new_offset = f.tell()
+            head_disk = a._latest_hash()
+            if last and head_disk != prev:
+                return self._anchor_status(), None
+            seq_max = self.conn.execute("SELECT COALESCE(MAX(seq),0) FROM facts_log").fetchone()[0]
+            hrow = self.conn.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
+            head = hrow[0] if hrow else ""
+            anchor_seq = last.get("seq") if last else None
+            anchor_head = last.get("head_hash") if last else None
+            store_head_at_anchor = None
+            if anchor_seq is not None:
+                row = self.conn.execute(
+                    "SELECT hash FROM facts_log WHERE seq=?", (int(anchor_seq),)).fetchone()
+                store_head_at_anchor = row[0] if row else None
+            desvinculada = bool(anchor_head is not None and store_head_at_anchor is not None
+                                and store_head_at_anchor != anchor_head)
+            signature = a.signed_head()
+            signature_seq = signature.get("seq")
+            signature_head = signature.get("head_hash")
+            detached_signature = False
+            if signature.get("esperado") and signature.get("presente") and signature.get("valida"):
+                if signature_seq is not None:
+                    row = self.conn.execute(
+                        "SELECT hash FROM facts_log WHERE seq=?", (int(signature_seq),)).fetchone()
+                    store_head_at_sig = row[0] if row else None
+                    detached_signature = bool(store_head_at_sig is None
+                                              or store_head_at_sig != signature_head)
+            status = {
+                "integra": True, "ancla_seq": anchor_seq, "ancla_head": anchor_head,
+                "store_seq": seq_max, "store_head": head,
+                "store_head_at_anchor": store_head_at_anchor,
+                "truncada": bool(last and seq_max < int(last.get("seq", 0))),
+                "desvinculada": desvinculada,
+                "firma_esperada": signature.get("esperado"),
+                "firma_presente": signature.get("presente"),
+                "firma_valida": signature.get("valida"),
+                "firma_seq": signature_seq,
+                "firma_head": signature_head,
+                "firma_error": signature.get("error"),
+                "firma_desvinculada": detached_signature,
+            }
+            next_awm = {
+                "path": self.anchor_path,
+                "ino": st_file.st_ino,
+                "offset": new_offset,
+                "mtime_ns": st_file.st_mtime_ns,
+                "last_line_hash": prev,
+                "last_entry": last,
+            }
+            return status, next_awm
+        except Exception:
+            return self._anchor_status(), None
+
+    def _snapshot_verify_watermark(self, expected_head):
+        """Capture consistent O(1) verification watermark after a clean full verify()."""
+        c = self.conn
+        c.execute("BEGIN")
+        try:
+            meta = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
+            cur_head = meta[0] if meta else ""
+            if cur_head != expected_head:
+                return None
+            n_log, max_seq = c.execute(
+                "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM facts_log").fetchone()
+            n_facts, max_ver = c.execute(
+                "SELECT COUNT(*), COALESCE(MAX(version), 0) FROM facts").fetchone()
+            n_nonces = c.execute("SELECT COUNT(*) FROM nonces_consumidos").fetchone()[0]
+            pv_mark = c.execute(
+                "SELECT MIN(seq) FROM facts_log WHERE op='payload_ver'").fetchone()[0]
+            return {
+                "last_seq": int(max_seq),
+                "last_hash": cur_head,
+                "n_log": int(n_log),
+                "max_version": int(max_ver),
+                "n_facts": int(n_facts),
+                "n_nonces": int(n_nonces),
+                "pv_mark": int(pv_mark) if pv_mark is not None else None,
+                "anchor_wm": self._snapshot_anchor_watermark(),
+            }
+        finally:
+            try:
+                c.execute("ROLLBACK")
+            except Exception:
+                pass
+
+    def verify_incremental(self, watermark=None, force_full=False):
+        """O(delta) incremental chain + fact/nonce/anchor verification from a verified watermark.
+
+        Returns `(verify_result_dict, next_watermark_or_None)`. On cold start, `force_full=True`,
+        or ANY structural/count/hash/invariant anomaly, automatically delegates to `verify(full=True)`
+        and invalidates the watermark (`None`) so diagnostics match full replay 1:1.
+        """
+        if force_full or not isinstance(watermark, dict):
+            res = self.verify(full=True)
+            wm = self._snapshot_verify_watermark(res["head_hash"]) if res.get("ok") else None
+            return res, wm
+
+        c = self.conn
+        c.execute("BEGIN")
+        fallback = False
+        try:
+            n_log, max_seq = c.execute(
+                "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM facts_log").fetchone()
+            last_seq = watermark.get("last_seq", 0)
+            if max_seq < last_seq or n_log < watermark.get("n_log", 0):
+                fallback = True
+            elif last_seq > 0:
+                arow = c.execute("SELECT hash FROM facts_log WHERE seq=?", (last_seq,)).fetchone()
+                if arow is None or arow["hash"] != watermark.get("last_hash", ""):
+                    fallback = True
+
+            rows = []
+            if not fallback:
+                rows = c.execute(
+                    "SELECT seq, op, key, version, payload, hash FROM facts_log "
+                    "WHERE seq > ? ORDER BY seq", (last_seq,)).fetchall()
+                if watermark.get("n_log", 0) + len(rows) != n_log:
+                    fallback = True
+
+            prev_h = watermark.get("last_hash", "")
+            head = prev_h
+            pv_mark = watermark.get("pv_mark")
+            new_writes = {}
+            new_nonces = {}
+            n_nonce_events = 0
+            touched_keys = set()
+            saw_stale_op = False
+
+            if not fallback:
+                for r in rows:
+                    raw_pl = r["payload"]
+                    if not isinstance(raw_pl, str) or not raw_pl.lstrip().startswith("{"):
+                        fallback = True
+                        break
+                    try:
+                        pl = json.loads(raw_pl)
+                    except Exception:
+                        fallback = True
+                        break
+                    if not isinstance(pl, dict):
+                        fallback = True
+                        break
+                    h = hashlib.sha256((prev_h + "|" + str(raw_pl)).encode()).hexdigest()
+                    if h != r["hash"]:
+                        fallback = True
+                        break
+                    prev_h = h
+                    head = h
+                    op_name = r["op"]
+                    if op_name == "payload_ver" and pv_mark is None:
+                        pv_mark = int(r["seq"])
+                    if op_name == "write":
+                        if pv_mark is not None and r["seq"] > pv_mark and pl.get("pv") != PAYLOAD_VER:
+                            fallback = True
+                            break
+                        if r["version"] > 0:
+                            new_writes[r["version"]] = (r["seq"], pl)
+                        if r["key"]:
+                            touched_keys.add(r["key"])
+                    elif op_name in ("delete", "retirar", "restore", "stale"):
+                        if r["key"]:
+                            touched_keys.add(r["key"])
+                        if op_name == "stale":
+                            saw_stale_op = True
+                    elif op_name in ("consumir_autorizacion", "nonce") and pl.get("nonce"):
+                        n_nonce_events += 1
+                        new_nonces[pl["nonce"]] = (pl.get("tool_id"), pl.get("hash_accion"))
+
+            if not fallback:
+                meta = c.execute("SELECT v FROM hcma_meta WHERE k='last_log_hash'").fetchone()
+                if meta is None or meta[0] != head:
+                    fallback = True
+
+            n_facts = 0
+            max_ver = 0
+            if not fallback:
+                n_facts, max_ver = c.execute(
+                    "SELECT COUNT(*), COALESCE(MAX(version), 0) FROM facts").fetchone()
+                if n_facts != watermark.get("n_facts", 0) + len(new_writes):
+                    fallback = True
+
+            if not fallback and new_writes:
+                new_fact_rows = c.execute(
+                    "SELECT version, key, value, fuente, verified, meta FROM facts WHERE version > ?",
+                    (watermark.get("max_version", 0),)).fetchall()
+                if len(new_fact_rows) != len(new_writes):
+                    fallback = True
+                else:
+                    for r in new_fact_rows:
+                        ev = new_writes.get(r["version"])
+                        if ev is None:
+                            fallback = True
+                            break
+                        pl = ev[1]
+                        try:
+                            val_dec = _dec(r["value"])
+                            meta_dec = _dec(r["meta"])
+                        except Exception:
+                            fallback = True
+                            break
+                        divergente = (
+                            pl.get("k") != r["key"]
+                            or json.dumps(pl.get("val"), sort_keys=True, ensure_ascii=False)
+                            != json.dumps(val_dec, sort_keys=True, ensure_ascii=False)
+                        )
+                        if pl.get("pv") == PAYLOAD_VER:
+                            divergente = (
+                                divergente
+                                or pl.get("f") != r["fuente"]
+                                or bool(pl.get("ver")) != bool(r["verified"])
+                                or json.dumps(pl.get("meta") or {}, sort_keys=True, ensure_ascii=False)
+                                != json.dumps(meta_dec, sort_keys=True, ensure_ascii=False)
+                            )
+                        if divergente:
+                            fallback = True
+                            break
+                        k = r["key"]
+                        if k.startswith("u:"):
+                            partes = k.split(":", 2)
+                            dueno = partes[1] if len(partes) >= 2 else None
+                            valido = (
+                                len(partes) == 3 and dueno
+                                and (bool(_RE_DUENO.match(dueno))
+                                     or bool(re.fullmatch(r"~[0-9a-f]{24}", dueno)))
+                            )
+                            if not valido:
+                                fallback = True
+                                break
+
+            if not fallback and touched_keys:
+                for k in touched_keys:
+                    dup = c.execute(
+                        "SELECT 1 FROM facts WHERE key=? AND stale=0 AND verified=0 "
+                        "AND authority=0 AND fuente LIKE 'chat:%' "
+                        "GROUP BY json_extract(meta,'$.usuario') HAVING COUNT(*) > 1 LIMIT 1",
+                        (k,)).fetchone()
+                    if dup is not None:
+                        fallback = True
+                        break
+                    top_v = c.execute(
+                        "SELECT authority FROM facts WHERE key=? AND verified=1 AND stale=0 "
+                        "ORDER BY version DESC LIMIT 1", (k,)).fetchone()
+                    if top_v is not None and top_v["authority"] != 1:
+                        fallback = True
+                        break
+
+            if not fallback and saw_stale_op:
+                bad_i1 = c.execute(
+                    "SELECT 1 FROM facts f "
+                    "JOIN (SELECT key, MAX(version) AS mv FROM facts "
+                    "      WHERE verified=1 AND stale=0 GROUP BY key) m "
+                    "  ON f.key=m.key AND f.version=m.mv "
+                    "WHERE f.authority != 1 LIMIT 1").fetchone()
+                if bad_i1 is not None:
+                    fallback = True
+
+            n_nonces = 0
+            if not fallback:
+                n_nonces = c.execute("SELECT COUNT(*) FROM nonces_consumidos").fetchone()[0]
+                if (n_nonce_events != len(new_nonces)
+                        or n_nonces != watermark.get("n_nonces", 0) + len(new_nonces)):
+                    fallback = True
+                else:
+                    for nonce, (c_tool, c_hash) in new_nonces.items():
+                        nrow = c.execute(
+                            "SELECT tool_id, hash_accion FROM nonces_consumidos WHERE nonce=?",
+                            (nonce,)).fetchone()
+                        if nrow is None or nrow["tool_id"] != c_tool or nrow["hash_accion"] != c_hash:
+                            fallback = True
+                            break
+
+            anchor = None
+            next_anchor_wm = None
+            if not fallback:
+                anchor, next_anchor_wm = self._anchor_status_incremental(watermark.get("anchor_wm"))
+                if anchor:
+                    if (anchor.get("error")
+                            or anchor.get("integra") is False
+                            or anchor.get("truncada")
+                            or anchor.get("desvinculada")
+                            or (anchor.get("firma_esperada") and not anchor.get("firma_presente"))
+                            or (anchor.get("firma_presente") and not anchor.get("firma_valida"))
+                            or anchor.get("firma_desvinculada")):
+                        fallback = True
+        finally:
+            try:
+                c.execute("ROLLBACK")
+            except Exception:
+                pass
+
+        if fallback:
+            return self.verify_incremental(None, force_full=True)
+
+        seq_total = int(n_log)
+        garantia = "consistencia_interna"
+        if anchor is not None:
+            if anchor.get("firma_presente") and anchor.get("firma_valida"):
+                sig_seq = anchor.get("firma_seq")
+                if sig_seq is not None and seq_total > int(sig_seq):
+                    garantia = "ancla_sin_firma"
+                else:
+                    garantia = "ancla_firmada"
+            else:
+                garantia = "ancla_sin_firma"
+        res = {
+            "ok": True,
+            "problemas": [],
+            "seq_total": seq_total,
+            "head_hash": head,
+            "ancla": anchor,
+            "tamper_evident": garantia != "consistencia_interna",
+            "garantia": garantia,
+            "firma_seq": (anchor or {}).get("firma_seq"),
+            "cola_sin_firmar": bool(
+                (anchor or {}).get("firma_seq") is not None
+                and seq_total > int((anchor or {}).get("firma_seq"))),
+        }
+        next_wm = {
+            "last_seq": int(max_seq),
+            "last_hash": head,
+            "n_log": int(n_log),
+            "max_version": int(max_ver),
+            "n_facts": int(n_facts),
+            "n_nonces": int(n_nonces),
+            "pv_mark": pv_mark,
+            "anchor_wm": next_anchor_wm,
+        }
+        return res, next_wm
+
 

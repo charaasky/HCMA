@@ -26,18 +26,13 @@ stable JSON serialization (sort_keys, allow_nan=False, no silent default=str).
 Does NOT touch `provenance.py` (provenance/objective/topology signatures). This layer is ONLY for the
 authorization of ACTIONS (deontic), where the self-consent risk is higher.
 """
+import hashlib
 import json
 import os
-import sys
-import hashlib
 
-DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
-if DEP not in sys.path and os.path.isdir(DEP):
-    sys.path.insert(0, DEP)
-
-from . import signature_scheme as SS  # noqa: E402
-from cryptography.exceptions import InvalidSignature  # noqa: E402
-from cryptography.hazmat.primitives import serialization  # noqa: E402
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import serialization
+from . import signature_scheme as SS
 
 
 class InvalidSignatureError(ValueError):
@@ -51,7 +46,7 @@ def _load_private(private_key_bytes: bytes):
     try:
         return SS.get()["load_private"](private_key_bytes)
     except SS.SignatureSchemeError as e:
-        raise InvalidSignatureError(str(e))
+        raise InvalidSignatureError(str(e)) from e
 
 
 # Backward-compat alias (tests + any external caller that used the old Ed25519-specific name).
@@ -130,7 +125,6 @@ def _pin_from_file():
     if st_dir.st_mode & 0o022:
         return None, "directorio de ancla tiene escritura de grupo/otros"
     # open WITHOUT following symlinks (O_NOFOLLOW) and validate on the descriptor (anti-TOCTOU)
-    import stat as _stat
     flags = os.O_RDONLY
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
@@ -220,7 +214,7 @@ def public_key_bytes():
         try:
             pub_bytes = bytes.fromhex(raw.strip().decode("ascii"))
         except (ValueError, UnicodeDecodeError) as e:
-            raise InvalidSignatureError(f"pública en {pub_path} no es hex válido: {e}")
+            raise InvalidSignatureError(f"pública en {pub_path} no es hex válido: {e}") from e
     if not anchor_public_valid(pub_bytes):
         raise InvalidSignatureError(
             "pública NO coincide con el pin de confianza (el ancla fue reemplazada): "

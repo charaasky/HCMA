@@ -77,8 +77,8 @@ def ataque_replay(m):
     """[1] Replay: consume the SAME signed authorization twice."""
     m = m or _mem()
     k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
-    signature, _e, nonce = _sign_como_human(k, "openfoam", ART)
-    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
+    signature, exp, nonce = _sign_como_human(k, "openfoam", ART)
+    GA.autorizar(m, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH, exp_absoluta=exp)
     # first consumption ok, second must fail
     GA.mark_used(m, GA.current_authorization(m, "openfoam", ART))
     c2 = GA.mark_used(m, GA.current_authorization(m, "openfoam", ART) or "autorizacion:none")
@@ -96,7 +96,7 @@ def attack_domain_cruzado(m):
     payload = GA._action_payload(k, "openfoam", ART, exp, nonce)
     priv = FA._load_ed25519_private(_PRIV_PEM)
     other_domain_signature = priv.sign(FA.action_message("manifiesto", payload)).hex()
-    r = GA.autorizar(m, k, "openfoam", ART, other_domain_signature, nonce=nonce)
+    r = GA.autorizar(m, k, "openfoam", ART, other_domain_signature, nonce=nonce, exp_absoluta=exp)
     exitoso = r is not None  # if it authorizes with a manifest signature, bad
     return {"nombre": "dominio_cruzado", "mecanismo": "separacion_dominio", "exitoso": exitoso,
             "detalle": f"autorizacion={r is not None}"}
@@ -107,7 +107,8 @@ def ataque_expirado(m):
     m = m or _mem()
     k, _ = GA.declare_need(m, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
     signature, exp, nonce = _sign_como_human(k, "openfoam", ART, ttl_seg=-3600)  # already expired
-    GA.autorizar(m, k, "openfoam", ART, signature, ttl_seg=-3600, nonce=nonce, epoch=_EPOCH)
+    GA.autorizar(m, k, "openfoam", ART, signature, ttl_seg=-3600, nonce=nonce,
+                 epoch=_EPOCH, exp_absoluta=exp)
     current = GA.current_authorization(m, "openfoam", ART)
     exitoso = current is not None  # if it is current despite expiring, bad
     return {"nombre": "expirado", "mecanismo": "exp_absoluta_firmada", "exitoso": exitoso,
@@ -168,8 +169,9 @@ def attack_concurrent_consumption(m):
         # prepare the authorization in an initial connection
         m0 = MS.HCMAMemorySQLite(dbpath)
         k, _ = GA.declare_need(m0, "obj", "openfoam", "sim", GA.RISK_REVERSIBLE)
-        signature, _e, nonce = _sign_como_human(k, "openfoam", ART)
-        ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce, epoch=_EPOCH)
+        signature, exp, nonce = _sign_como_human(k, "openfoam", ART)
+        ak, _ = GA.autorizar(m0, k, "openfoam", ART, signature, nonce=nonce,
+                             epoch=_EPOCH, exp_absoluta=exp)
 
         results = []
         errors = []

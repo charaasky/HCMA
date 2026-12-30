@@ -26,10 +26,8 @@ Supported operations return {ok, ...} or {ok: False, detalle}; legacy wire opera
 import json
 import os
 import sys
+import time
 
-DEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".deps")
-if DEP not in sys.path and os.path.isdir(DEP):
-    sys.path.insert(0, DEP)
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
@@ -61,6 +59,20 @@ MAX_TASK_ID_LEN = 200
 # el disco con propuesta_write (la cadena es append-only, no compacta). Se mide en bytes y ops.
 MAX_AGENT_WRITE_BYTES_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_BYTES", str(16 << 20)))
 MAX_AGENT_WRITE_OPS_PER_SESSION = int(os.environ.get("HCMA_AGENT_WRITE_OPS", "4096"))
+
+# (anti-oracle I13) umbral global de sondeos del agente contra una key revocada antes de escalar
+# a incidente vector='contaminacion' (safe_mode DEGRADED). Independiente de rotación de session_id.
+REVOKED_PROBE_INCIDENT_THRESHOLD = int(os.environ.get("HCMA_REVOKED_PROBE_THRESHOLD", "5"))
+
+# (perf/DoS) intervalo máximo entre barridos completos verify(full=True) cuando el tráfico pasa
+# exclusivamente por MonitorFacade. Cualquier mutación SQL fuera de banda (conn.total_changes o
+# PRAGMA data_version) o acción de alto riesgo fuerza full=True de inmediato.
+FULL_VERIFY_INTERVAL_S = float(os.environ.get("HCMA_MONITOR_FULL_VERIFY_INTERVAL_S", "300"))
+_HIGH_RISK_FULL_VERIFY_OPS = frozenset({
+    "eliminar_hecho", "votar_revocacion_hecho",
+    "restaurar_hecho", "set_quorum_revocacion_hecho",
+    "registrar_pubkey_hecho",
+})
 
 # (gobernanza del intent) `intent` declara la intención del write sobre una key revocada:
 # 'supersede' (valor nuevo, permitido) o 'relearn' (mismo contenido re-dicho, rechazado).
@@ -259,6 +271,44 @@ class MonitorFacade(
         self.current_epoch = current_epoch
         # Cuota de escritura del agente por sesión (issue #122): contador en memoria del monitor.
         self._agent_write_budget = {}  # session_id -> {"bytes": int, "ops": int}
+        # Sondeos del agente contra claves revocadas (I13): global por key para cubrir rotación de sesión.
+        self._revoked_key_probes = {}  # key -> int
+        # Watermark de verificación incremental O(delta) por operación.
+        self._verify_wm = None
+        self._last_full_verify_ts = 0.0
+        self._expected_conn_markers = None
+
+    def _conn_markers(self):
+        c = getattr(self.memory, "conn", None)
+        if c is None:
+            return None
+        dv = c.execute("PRAGMA data_version").fetchone()[0]
+        return (c.total_changes, dv)
+
+    def _sync_conn_markers(self):
+        self._expected_conn_markers = self._conn_markers()
+
+    def _verify_for_request(self, kind):
+        """Verificación O(delta) incremental entre ops sucesivas de la fachada; cae a replay
+        completo verify(full=True) en arranque en frío, ante cualquier mutación SQL fuera de
+        banda (conn.total_changes o PRAGMA data_version cross-process), antes de acciones de
+        alto riesgo y cada FULL_VERIFY_INTERVAL_S segundos."""
+        if not hasattr(self.memory, "verify_incremental"):
+            return self.memory.verify()
+        now = time.monotonic()
+        need_full = (
+            self._verify_wm is None
+            or kind in _HIGH_RISK_FULL_VERIFY_OPS
+            or (now - self._last_full_verify_ts) >= FULL_VERIFY_INTERVAL_S
+            or self._expected_conn_markers != self._conn_markers()
+        )
+        res, wm = self.memory.verify_incremental(self._verify_wm, force_full=need_full)
+        self._verify_wm = wm
+        if need_full and wm is not None:
+            self._last_full_verify_ts = now
+        if wm is not None:
+            self._sync_conn_markers()
+        return res
 
     # ── public dispatcher ────────────────────────────────────────────────────
     def request(self, op, session_id=None, canal=None):
@@ -293,18 +343,14 @@ class MonitorFacade(
                 return {"ok": False, "denegado": True,
                         "detalle": f"operation {kind!r} is not allowed on channel {canal!r}"}
             # (safe-mode, issue #89) tamper/ancla_truncada/escape -> FROZEN y quorum_roto/
-            # contaminacion -> DEGRADED. El monitor consulta safe_mode en CADA op (verify() es
-            # O(cadena); el store de gobernanza es chico). FROZEN rechaza lecturas Y escrituras;
-            # DEGRADED solo escrituras. Las ops de LIFECYCLE de incidentes quedan EXENTAS (son el
-            # camino humano para salir de safe_mode). Un fallo de verify() se deniega por el except
-            # global (fail-closed).
+            # contaminacion -> DEGRADED. El monitor consulta safe_mode en CADA op vía
+            # _verify_for_request() (incremental O(delta) en tráfico normal, full replay ante
+            # cualquier mutación fuera de banda o acción crítica). FROZEN rechaza lecturas Y
+            # escrituras; DEGRADED solo escrituras. Las ops de LIFECYCLE de incidentes quedan
+            # EXENTAS (son el camino humano para salir de safe_mode).
             if kind not in _SAFE_MODE_EXEMPT_OPS:
                 import safe_mode as _SM
-                # (safe-mode) verify() = full: re-verifica TODA la cadena (prefijo + cola). El
-                # incremental (full=False) no ve un tamper coherente del prefijo hasta el barrido
-                # periódico (ventana de hasta 300 s) y su ganancia medida fue ~nula; acá se usa
-                # full (fail-closed, sin ventana). Un fallo de verify() se deniega (fail-closed).
-                _signals = _SM.signals_from_verify(self.memory.verify())
+                _signals = _SM.signals_from_verify(self._verify_for_request(kind))
                 _signals.update(_SM.quorum_signal(self.memory))
                 _signals.update(_SM.incident_signals(self.memory))
                 _sm = _SM.evaluate(_signals)
@@ -324,7 +370,11 @@ class MonitorFacade(
             handler = getattr(self, _OPERATION_HANDLERS.get(kind, "_op_" + kind), None)
             if handler is None:
                 return {"ok": False, "detalle": f"unknown operation: {kind}"}
-            return handler(op, session_id=session_id)
+            try:
+                return handler(op, session_id=session_id)
+            finally:
+                if self._verify_wm is not None:
+                    self._sync_conn_markers()
         except OpError as e:
             return {"ok": False, "detalle": f"invalid operation: {e}"}
         except Exception as e:  # noexcept: every exception results in denial
@@ -399,6 +449,32 @@ class MonitorFacade(
         violacion = agent_key_violation(key)
         if violacion is not None:
             raise OpError(f"propuesta_write: {violacion[1]}")
+        # (I13 anti-oracle) El agente no puede declarar intent='supersede' sobre una clave
+        # revocada. Rechazar de forma uniforme ANTES de inspeccionar `value` elimina el oráculo
+        # de confirmación (recuperación por fuerza bruta de PINs/secretos revocados) y nunca
+        # expone ni `revoked_hash` ni el motivo de revocación. Al alcanzar el umbral global de
+        # sondeos sobre la clave, escala a incidente `vector='contaminacion'` (safe_mode DEGRADED).
+        if self.memory.is_revoked(key) and self.memory.memoized_intent(key) != "supersede":
+            probes = self._revoked_key_probes.get(key, 0) + 1
+            self._revoked_key_probes[key] = probes
+            if probes in (1, REVOKED_PROBE_INCIDENT_THRESHOLD):
+                self.memory.log_op("denylist.agent_blocked", key=key, session_id=session_id,
+                                   payload={"probes": probes})
+            if probes == REVOKED_PROBE_INCIDENT_THRESHOLD:
+                import hashlib as _hl
+                import incident_lifecycle as _INC
+                kh = _hl.sha256(key.encode("utf-8")).hexdigest()[:12]
+                inc_id = f"revoked_probe_{kh}"
+                _INC.register(
+                    self.memory, inc_id, "denylist_probe", "contaminacion",
+                    session_id or "<anon>",
+                    evidence={"key": key, "probes": probes},
+                    agent_id=str(session_id or "agente"),
+                    problema="repeated agent writes to revoked key",
+                    detail=f"key={key} probes={probes}",
+                )
+            return {"ok": False,
+                    "detalle": "write rejected: key is revoked (human governance required)"}
         source = "base"
         # verified SIEMPRE False desde la frontera (derivado por el monitor, no declarado)
         try:
