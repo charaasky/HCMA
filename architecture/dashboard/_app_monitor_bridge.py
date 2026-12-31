@@ -179,6 +179,40 @@ def _set_quorum_revocation_via_monitor(n, author):
                                       "quorum": n, "autor": author})
 
 
+def _promote_claim_via_monitor(key, version, author, expected_value_hash, evidence=None,
+                               intent=None, admin_override=False):
+    """HUMAN (#293): promotes a `chat:*` claim to canonical via the Monitor single-writer socket,
+    binding approval to `(version, expected_value_hash)` against TOCTOU (#281 / V4)."""
+    op = {
+        "operation_type": "promote_claim",
+        "key": key,
+        "version": version,
+        "author": author,
+        "expected_value_hash": expected_value_hash,
+        "admin_override": bool(admin_override),
+    }
+    if evidence is not None:
+        op["evidence"] = evidence
+    if intent is not None:
+        op["intent"] = intent
+    return _app()._incident_op_via_monitor(op)
+
+
+def _ratify_skill_via_monitor(skill_id, version, author, expected_value_hash, note=""):
+    """HUMAN admin (#295 / #293): ratifies an unverified `skill:<id>` candidate via the Monitor
+    single-writer socket, binding approval to `(version, expected_value_hash)` against TOCTOU."""
+    op = {
+        "operation_type": "ratify_skill",
+        "skill_id": skill_id,
+        "author": author,
+        "expected_value_hash": expected_value_hash,
+        "note": note or "",
+    }
+    if version is not None:
+        op["version"] = version
+    return _app()._incident_op_via_monitor(op)
+
+
 def _restore_fact_via_monitor(key, author, reason):
     """HUMAN: removes a key's denylist (allows re-learning it)."""
     return _app()._incident_op_via_monitor({"tipo": "restaurar_hecho", "key": key,

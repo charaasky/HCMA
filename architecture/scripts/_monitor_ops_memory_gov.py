@@ -285,16 +285,18 @@ class _MonitorMemoryGovOpsMixin:
         evidence = op.get("evidence")
         intent = op.get("intent")  # validado en request(): solo gobernanza
         expected_value_hash = op.get("expected_value_hash", op.get("value_sha256"))
+        admin_override = bool(op.get("admin_override"))
         if not isinstance(key, str) or not key:
             raise OpError("promover_claim requires key str")
-        if not isinstance(claimed_version, int) or claimed_version <= 0:
+        if not isinstance(claimed_version, int) or isinstance(claimed_version, bool) or claimed_version <= 0:
             raise OpError("promover_claim requires a positive integer version")
         try:
             version = self.memory.promote_claim(key, claimed_version, author,
                                                   evidence=evidence,
                                                   intent=intent,
                                                   session_id=session_id or "humano",
-                                                  expected_value_hash=expected_value_hash)
+                                                  expected_value_hash=expected_value_hash,
+                                                  admin_override=admin_override)
         except Exception as e:
             return {"ok": False, "detalle": f"promotion rejected: {e}"}
         # memoizar la intención declarada (aprender a diferenciar por key): best-effort, no bloquea.
@@ -413,7 +415,46 @@ class _MonitorMemoryGovOpsMixin:
         except Exception as e:
             return {"ok": False, "detalle": f"crear_skill: {e}"}
         return {"ok": True, "skill_id": sid, "version": version,
-                "detalle": "skill candidate created (autor=modelo, unverified; requires human ratification)"}
+                "detalle": "skill candidate created (autor=modelo, unverified; requires human ratification via ratificar_skill)"}
+
+    def _op_ratify_skill(self, op, session_id=None):
+        """Human governance action (#295): ratify an unverified skill candidate (`skill:<id>`)
+        into a canonical version (`verified=1, authority=1, fuente='ratificacion:humano'`) with
+        lineage pointing to the candidate version and optional TOCTOU `expected_value_hash`."""
+        from monitor_facade import OpError
+        skill_id = op.get("skill_id")
+        if isinstance(skill_id, str) and skill_id.startswith("skill:"):
+            skill_id = skill_id[len("skill:"):]
+        cand_ver = op.get("version")
+        author = op.get("author", op.get("autor")) or "humano"
+        note = op.get("note", op.get("nota")) or ""
+        expected_value_hash = op.get("expected_value_hash", op.get("value_sha256"))
+        if not isinstance(skill_id, str) or not skill_id.strip():
+            raise OpError("ratificar_skill requires skill_id str")
+        if cand_ver is not None and (
+                not isinstance(cand_ver, int)
+                or isinstance(cand_ver, bool)
+                or cand_ver <= 0):
+            raise OpError("ratificar_skill version must be a positive integer")
+        try:
+            version = self.memory.ratify_skill(
+                skill_id.strip(),
+                candidate_version=cand_ver,
+                author=author,
+                note=note,
+                session_id=session_id or "humano",
+                expected_value_hash=expected_value_hash,
+            )
+        except Exception as e:
+            return {"ok": False, "detalle": f"skill ratification rejected: {e}"}
+        cur = self.memory.current("skill:" + skill_id.strip())
+        return {
+            "ok": True,
+            "skill_id": skill_id.strip(),
+            "version": version,
+            "current": cur,
+            "detalle": "skill ratified to canonical (source ratificacion:humano)",
+        }
 
     def _op_create_alias(self, op, session_id=None):
         """Human action or migration: materialize a typed `alias:<surface> -> target` edge.

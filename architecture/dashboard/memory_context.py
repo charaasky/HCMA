@@ -113,7 +113,7 @@ def _val(v):
 
 def _alcance(f):
     k = f.get("key") or ""
-    return "privado" if k.startswith("u:") else "publico"
+    return "privado" if k.casefold().startswith("u:") else "publico"
 
 
 def _fact_author(f):
@@ -126,12 +126,58 @@ def _visible_key(k):
     return SM.strip_private_prefix(k or "")
 
 
+def _fact_sig(f):
+    return (_visible_key(f.get("key") or ""), _val(f.get("value")), f.get("unit") or "")
+
+
+def dedupe_scoped_facts(facts):
+    """Collapse redundant public duplicates when a private fact (`u:<owner>:<key>`) with the exact
+    same visible key, value, and unit is present (#294). Value conflicts between private and public
+    scopes are preserved so they are never hidden silently."""
+    if not facts:
+        return []
+    priv_sigs = {_fact_sig(f) for f in facts if _alcance(f) == "privado"}
+    if not priv_sigs:
+        return list(facts)
+    out = []
+    seen_priv = set()
+    for f in facts:
+        sig = _fact_sig(f)
+        if _alcance(f) == "privado":
+            if sig in seen_priv:
+                continue
+            seen_priv.add(sig)
+            out.append(f)
+        elif sig in priv_sigs:
+            continue
+        else:
+            out.append(f)
+    return out
+
+
+def _colliding_vkeys(facts):
+    by_vk = {}
+    for f in facts or []:
+        vk, val, unit = _fact_sig(f)
+        by_vk.setdefault(vk, set()).add((val, unit))
+    return {vk for vk, vals in by_vk.items() if len(vals) > 1}
+
+
+def _scoped_key_label(f, colliding):
+    vk = _visible_key(f.get("key") or "")
+    if vk in colliding:
+        scope = "private" if _alcance(f) == "privado" else "public"
+        return "%s [scope: %s]" % (vk, scope)
+    return vk
+
+
 def facts_payload(facts):
     """Shape for showing provenance to the user: {key, value, unit, fuente, score, alcance, autor}.
     La key se muestra SIN el prefijo de dueño (u:<dueño>:); el alcance va aparte."""
+    clean = dedupe_scoped_facts(facts)
     return [{"key": _visible_key(f["key"]), "value": _val(f.get("value")), "unit": f.get("unit") or "",
              "fuente": f.get("fuente") or "", "score": f.get("score"),
-             "alcance": _alcance(f), "autor": _fact_author(f)} for f in facts]
+             "alcance": _alcance(f), "autor": _fact_author(f)} for f in clean]
 
 
 def context_block(facts):
@@ -141,8 +187,10 @@ def context_block(facts):
     "I don't have access to personal information" and ignore the facts, even though they are in the
     prompt. It clarifies these are the user's own data (not third parties') to avoid triggering
     refusals."""
-    if not facts:
+    clean = dedupe_scoped_facts(sort_facts(facts))
+    if not clean:
         return ""
+    colliding = _colliding_vkeys(clean)
     lines = [
         "These are VERIFIED facts the user already shared and stored in their HCMA memory. "
         "They are the user's own data, not private information about third parties. "
@@ -150,9 +198,11 @@ def context_block(facts):
         "",
         "Current facts (with provenance):",
     ]
-    for f in sort_facts(facts):
-        lines.append("- %s = %s [source: %s]" % (_visible_key(f["key"]), _val(f.get("value")),
-                                                 f.get("fuente") or "?"))
+    for f in clean:
+        unit = (" " + f["unit"]) if f.get("unit") else ""
+        lines.append("- %s = %s%s [source: %s]" % (
+            _scoped_key_label(f, colliding), _val(f.get("value")),
+            unit if colliding else "", f.get("fuente") or "?"))
     return "\n".join(lines)
 
 
@@ -177,8 +227,10 @@ def claimed_block(facts, user=None):
 
     Unlike `context_block`, it makes clear these are the user's unvalidated CLAIMS (tier=claimed), so
     the model does not treat them as canon nor propagate them as verified."""
-    if not facts:
+    clean = dedupe_scoped_facts(sort_facts(facts))
+    if not clean:
         return ""
+    colliding = _colliding_vkeys(clean)
     lines = [
         "The user shared the following facts, but they are NOT YET verified in HCMA memory. "
         "They are claims pending human validation, not canonical data. You may use them as "
@@ -186,11 +238,11 @@ def claimed_block(facts, user=None):
         "",
         "User claims (unverified):",
     ]
-    for f in sort_facts(facts):
+    for f in clean:
         author = _fact_author(f)
         ajeno = (_alcance(f) == "publico" and user and author and author != user)
         lines.append("- %s = %s [source: %s%s]" % (
-            _visible_key(f["key"]), _val(f.get("value")), f.get("fuente") or "?",
+            _scoped_key_label(f, colliding), _val(f.get("value")), f.get("fuente") or "?",
             (" · said by %s, NOT the current user" % author) if ajeno else ""))
     return "\n".join(lines)
 
@@ -213,8 +265,10 @@ _DENSE_SOCK = os.environ.get("HCMA_DENSE_SOCK", "/run/hcma-dense/dense.sock")
 def semantic_block(facts):
     """Context block for SEMANTIC retrieval (NO_HIT): facts selected by embedding similarity, NOT
     by lexical coverage. Advisory, attributed, explicitly not a guaranteed answer."""
-    if not facts:
+    clean = dedupe_scoped_facts(sort_facts(facts))
+    if not clean:
         return ""
+    colliding = _colliding_vkeys(clean)
     lines = [
         "The request did not lexically match any stored fact, but the following facts are "
         "SEMANTICALLY similar. They may or may not be what the user asked. Use them only if "
@@ -223,8 +277,8 @@ def semantic_block(facts):
         "",
         "Semantically-close facts (advisory, not a lexical match):",
     ]
-    for f in sort_facts(facts):
-        lines.append("- %s = %s [source: %s]" % (_visible_key(f["key"]), _val(f.get("value")),
+    for f in clean:
+        lines.append("- %s = %s [source: %s]" % (_scoped_key_label(f, colliding), _val(f.get("value")),
                                                  f.get("fuente") or "?"))
     return "\n".join(lines)
 
@@ -609,11 +663,12 @@ def entity_block(res, facts=None):
     entity = res.get("entidad")
     surface = res.get("surface")
     complete = bool(res.get("complete"))
-    facts = facts if facts is not None else (res.get("facts") or [])
+    facts = dedupe_scoped_facts(sort_facts(facts if facts is not None else (res.get("facts") or [])))
+    colliding = _colliding_vkeys(facts)
     lines = ["[VERIFIED MEMORY · entity=%s (alias: %s) · complete=%s]"
              % (entity, surface, "true" if complete else "false")]
-    for f in sort_facts(facts):
-        lines.append("%s = %s" % (_visible_key(f["key"]), _val(f.get("value"))))
+    for f in facts:
+        lines.append("%s = %s" % (_scoped_key_label(f, colliding), _val(f.get("value"))))
     if complete:
         lines.append("[END · These are ALL facts for this entity. If the requested item is absent, "
                      "say it is not registered and cite the key used.]")

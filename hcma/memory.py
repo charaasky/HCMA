@@ -114,11 +114,19 @@ class Operator:
                                meta=meta, derived_from=derived_from, session_id=session_id)
 
     def promote_claim(self, key, claimed_version, evidence=None, session_id=None,
-                      expected_value_hash=None):
+                      expected_value_hash=None, admin_override=False):
         """Promueve un claim a verified usando el nombre del OPERATOR como autor (no acepta otro)."""
         return self._mem.promote_claim(key, claimed_version, self.name,
                                        evidence=evidence, session_id=session_id,
-                                       expected_value_hash=expected_value_hash)
+                                       expected_value_hash=expected_value_hash,
+                                       admin_override=admin_override)
+
+    def ratify_skill(self, skill_id, candidate_version=None, note="", session_id=None,
+                     expected_value_hash=None):
+        """Ratifica una skill candidata unverified usando el nombre del OPERATOR como autor (#295)."""
+        return self._mem.ratify_skill(skill_id, candidate_version=candidate_version,
+                                      author=self.name, note=note, session_id=session_id,
+                                      expected_value_hash=expected_value_hash)
 
     def current(self, key):
         return self._mem.current(key)

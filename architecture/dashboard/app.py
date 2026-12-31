@@ -161,10 +161,16 @@ tel = Telemetry(TELEMETRY_DB)
 
 
 import _app_cache as _ac  # noqa: E402
+import _app_decisions as _adc  # noqa: E402
 import _app_doc_ingest as _ad  # noqa: E402
 import _app_handler_actions as _aha  # noqa: E402
 import _app_monitor_bridge as _amb  # noqa: E402
 import _app_views as _av  # noqa: E402
+from _app_decisions import (  # noqa: E402, F401
+    _classify_mutation_lane,
+    _memory_decisions,
+    _memory_mutations,
+)
 from _app_cache import (  # noqa: E402, F401
     _HEAVY_LOCK,
     _TTL_CACHE,
@@ -214,8 +220,10 @@ from _app_monitor_bridge import (  # noqa: E402, F401
     _n_users_active,
     _patch_and_rehabilitate_via_monitor,
     _persist_forecast,
+    _promote_claim_via_monitor,
     _propose_action_governed_via_monitor,
     _propose_revocation_via_monitor,
+    _ratify_skill_via_monitor,
     _register_pubkey_via_monitor,
     _rehabilitar_directo_via_monitor,
     _rename_api_fields,
@@ -590,6 +598,13 @@ class Handler(_HandlerActionsMixin, BaseHTTPRequestHandler):
                 if not self._can_act():
                     return
                 return self._send(200, self._revocaciones_visibles())
+            if path == "/api/memory/decisions":
+                if not self._can_act():
+                    return
+                return self._send(200, _memory_decisions(
+                    user=(self._user or {}).get("username"),
+                    is_admin=((self._user or {}).get("role") == "admin"),
+                ))
             # Auditoría de memoria: lista TODOS los hechos (incluidos los PRIVADOS de cada usuario,
             # `u:<dueño>:*`). Solo el admin (operador de confianza: borrado legal, SOC). Un usuario
             # no-admin consulta lo suyo + lo público por el chat (recall con alcance), no acá.
@@ -615,6 +630,17 @@ class Handler(_HandlerActionsMixin, BaseHTTPRequestHandler):
                 before_seq = None
             return self._send(200, _ttl("memory_events:%d:%s" % (limit, before_seq or 0),
                                          120.0, lambda: _memory_events(limit, before_seq)))
+        if path == "/api/memory/mutations":
+            qs = parse_qs(urlparse(self.path).query)
+            try:
+                limit = max(1, min(2000, int(qs.get("limit", ["500"])[0])))
+            except ValueError:
+                limit = 500
+            try:
+                before_seq = int(qs.get("before_seq", ["0"])[0]) or None
+            except ValueError:
+                before_seq = None
+            return self._send(200, _memory_mutations(limit, before_seq))
         if path == "/api/memory/key":
             qs = parse_qs(urlparse(self.path).query)
             return self._send(200, _memory_key_history(qs.get("key", [""])[0]))
@@ -782,6 +808,14 @@ class Handler(_HandlerActionsMixin, BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             return self._memory_quorum()
+        if path == "/api/memory/promote":
+            if not self._can_act():
+                return
+            return self._memory_promote()
+        if path == "/api/memory/ratify_skill":
+            if not self._require_admin():
+                return
+            return self._memory_ratify_skill()
         if path in ("/api/tools/action", "/api/tool_lifecycle/action"):
             if not self._can_act():
                 return
@@ -808,6 +842,7 @@ class Handler(_HandlerActionsMixin, BaseHTTPRequestHandler):
 
 
 _ac._bind_app(sys.modules[__name__])
+_adc._bind_app(sys.modules[__name__])
 _ad._bind_app(sys.modules[__name__])
 _av._bind_app(sys.modules[__name__])
 _amb._bind_app(sys.modules[__name__])
